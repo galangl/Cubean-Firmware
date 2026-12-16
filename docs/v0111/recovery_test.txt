@@ -1,0 +1,1 @@
+PASS: truncated journal recovery, metadata, missing temperature, corruption rejection

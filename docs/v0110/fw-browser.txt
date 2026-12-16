@@ -1,0 +1,1 @@
+PASS: actual built OTA image uploaded byte-for-byte; detailed rejection persists after reconnect; success waits for installed version AND image hash; no premature success or page errors (device simulated)

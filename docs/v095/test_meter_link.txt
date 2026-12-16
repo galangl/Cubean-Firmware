@@ -1,0 +1,1 @@
+PASS simulated BLE service, subscribe, live check, automatic capture, stale/recovery, DROP, disconnect, timeout

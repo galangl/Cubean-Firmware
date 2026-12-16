@@ -1,0 +1,15 @@
+plant K=8 tau=95 delay=10 controller=0 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.887 t=2015.62 complete
+plant K=8 tau=95 delay=10 controller=1 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.9 t=1883.87 complete
+plant K=8 tau=95 delay=10 controller=2 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.908 t=2043.52 complete
+plant K=7.4 tau=1000 delay=18 controller=0 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=89.7944 t=2450.24 complete
+plant K=7.4 tau=1000 delay=18 controller=1 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=89.7445 t=2400.95 complete
+plant K=7.4 tau=1000 delay=18 controller=2 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=88.5755 t=2524.64 complete
+plant K=7.6 tau=1018 delay=36 controller=1 fitted K=7.58674 tau=1014.6 delay=36 R2=0.999985 held C=0.0973906/0.119984 peak=126.563 verify peak=88.711 t=2416.76 complete
+plant K=7.4 tau=1000 delay=18 controller=1 fitted K=3.01598 tau=210.897 delay=56 R2=0.980252 held C=12.292/0.248254 peak=125.292 verify peak=0 t=1903.74 failed | Heating R2 0.950818; need >= 0.97 | Heating RMSE 6.4755 C; maximum 5.8757 C | Held-out heating RMSE 12.2920 C; maximum 5.8757 C
+plant K=6 tau=65 delay=18 controller=1 fitted K=5.99903 tau=64.9226 delay=18 R2=0.999994 held C=0.105896/0.106312 peak=144.664 verify peak=119.295 t=1993.3 complete
+plant K=8 tau=250 delay=40 controller=1 fitted K=7.98783 tau=248.835 delay=40 R2=0.999977 held C=0.199158/0.147239 peak=147.26 verify peak=116.117 t=2088.74 failed | Verification 420.0 s; limit 420 s | Dwell 0.0 s; need 30 s at 120.0 +/- 2.0 C
+plant K=2 tau=95 delay=10 controller=1 fitted K=1.99845 tau=94.5874 delay=10 R2=0.99997 held C=0.0705981/0.0708714 peak=64.1611 verify peak=0 t=1663.74 failed | End heat BT 63.94 C; need >= 123.00 C
+plant K=0 tau=95 delay=10 controller=1 fitted K=0 tau=15 delay=0 R2=0 held C=0/0 peak=25 verify peak=0 t=1663.74 failed | Rise 0.00 C; need >= 15 C | End heat BT 25.00 C; need >= 123.00 C | Full gain 0.00000; require 0 < K < 30 | Full delay 0.0 s; require 0 < delay < 60 | Full tau 15.00 s; require 15 < tau < 2400 | Training gain 0.00000; require 0 < K < 30 | Training delay 0.0 s; require 0 < delay < 60 | Training tau 15.00 s; require 15 < tau < 2400 | Combined R2 0.000000; need >= 0.97 | Heating R2 0.000000; need >= 0.97
+plant K=11 tau=1600 delay=18 controller=1 fitted K=10.9818 tau=1595.88 delay=18 R2=0.999988 held C=0.0811858/0.0960782 peak=128.271 verify peak=0 t=1903.74 failed | Elapsed coverage 1781.86 s; need >= 2393.82 s (1.5 tau)
+plant K=7 tau=950 delay=72 controller=1 fitted K=7.11576 tau=983.697 delay=60 R2=0.998273 held C=0.658094/1.02286 peak=123.346 verify peak=0 t=1903.74 failed | Full delay 60.0 s; require 0 < delay < 60 | Training delay 60.0 s; require 0 < delay < 60
+PASS: known plant estimates, predictions and verification / rejection

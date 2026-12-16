@@ -1,0 +1,19 @@
+PID 0 gain 3 delay 0 s; ramp 105 s; ready 171 s; peak 201.448 C; max hold error 1.44765 C
+PID 0 gain 3 delay 3 s; ramp 108 s; ready 173 s; peak 201.315 C; max hold error 1.31522 C
+PID 0 gain 3 delay 8 s; ramp 113 s; ready 178 s; peak 201.14 C; max hold error 1.13971 C
+PID 0 gain 4 delay 0 s; ramp 64 s; ready 130 s; peak 201.428 C; max hold error 1.42792 C
+PID 0 gain 4 delay 3 s; ramp 67 s; ready 134 s; peak 201.12 C; max hold error 1.12013 C
+PID 0 gain 4 delay 8 s; ramp 72 s; ready 142 s; peak 200.767 C; max hold error 0.767189 C
+PID 0 gain 5 delay 0 s; ramp 45 s; ready 108 s; peak 201.759 C; max hold error 1.75913 C
+PID 0 gain 5 delay 3 s; ramp 48 s; ready 112 s; peak 201.314 C; max hold error 1.31371 C
+PID 0 gain 5 delay 8 s; ramp 53 s; ready 123 s; peak 202.17 C; max hold error 2.16966 C
+PID 1 gain 3 delay 0 s; ramp 105 s; ready 171 s; peak 201.448 C; max hold error 1.44765 C
+PID 1 gain 3 delay 3 s; ramp 108 s; ready 173 s; peak 201.315 C; max hold error 1.31522 C
+PID 1 gain 3 delay 8 s; ramp 113 s; ready 178 s; peak 201.14 C; max hold error 1.13971 C
+PID 1 gain 4 delay 0 s; ramp 64 s; ready 130 s; peak 201.428 C; max hold error 1.42792 C
+PID 1 gain 4 delay 3 s; ramp 67 s; ready 134 s; peak 201.12 C; max hold error 1.12013 C
+PID 1 gain 4 delay 8 s; ramp 72 s; ready 142 s; peak 200.767 C; max hold error 0.767189 C
+PID 1 gain 5 delay 0 s; ramp 45 s; ready 108 s; peak 201.759 C; max hold error 1.75913 C
+PID 1 gain 5 delay 3 s; ramp 48 s; ready 112 s; peak 201.314 C; max hold error 1.31371 C
+PID 1 gain 5 delay 8 s; ramp 53 s; ready 123 s; peak 202.17 C; max hold error 2.16966 C
+PASS: 18 synthetic models, timed hold, ramp and ceiling bounds, warm restart, total deadline, sensor loss, limit, Charge and cancellation

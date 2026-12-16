@@ -1,0 +1,4 @@
+Cubean PID: simulated final 199.623 C, peak 199.623 C
+PID_v1 standard: simulated final 200.027 C, peak 204.243 C
+LADRC experimental: simulated final 199.002 C, peak 199.03 C
+PASS: preheat defaults/custom target, bounded heater start, readiness dwell, Charge retains heat and returns manual, no roast-data reset, shared-control conflicts, controller/parameter guards, stop/fan/drum/telemetry/time/temperature cancellation, all three thermal simulations and independent PID instances

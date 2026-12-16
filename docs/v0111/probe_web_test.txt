@@ -1,0 +1,1 @@
+PASS three-page CSV round trip, 30-pair averages, signed readings, zoom, widths 1230/375/320, stale readings, offline cache, reboot isolation, no hidden GETs or control writes

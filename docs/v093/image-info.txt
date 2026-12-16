@@ -1,0 +1,47 @@
+esptool v5.7.0
+Image size: 3151824 bytes
+
+ESP32-S31 Image Header
+======================
+Image version: 1
+Entry point: 0x2f000b40
+Segments: 6
+Flash size: 16MB
+Flash freq: 80m
+Flash mode: DIO
+
+ESP32-S31 Extended Image Header
+===============================
+WP pin: 0xee (disabled)
+Flash pins drive settings: clk_drv: 0x0, q_drv: 0x0, d_drv: 0x0, cs0_drv: 0x0, hd_drv: 0x0, wp_drv: 0x0
+Chip ID: 32 (ESP32-S31)
+Minimal chip revision: v0.0, (legacy min_rev = 0)
+Maximal chip revision: v0.99
+
+Segments Information
+====================
+Segment   Length   Load addr   File offs  Memory types
+-------  -------  ----------  ----------  ------------
+      0  0x1037b4  0x501e0020  0x00000018  DROM, IROM
+      1  0x00024  0x2e0004e0  0x001037d4  RTC_IRAM, RTC_DRAM
+      2  0x0c810  0x2f000000  0x00103800  DRAM, BYTE_ACCESSIBLE, IRAM
+      3  0x1ddb60  0x50000020  0x00110018  DROM, IROM
+      4  0x0f040  0x2f00c810  0x002edb80  DRAM, BYTE_ACCESSIBLE, IRAM
+      5  0x04bdc  0x2f01b880  0x002fcbc8  DRAM, BYTE_ACCESSIBLE, IRAM
+
+ESP32-S31 Image Footer
+======================
+Checksum: 0x39 (valid)
+Validation hash: d6f7b5d4486320f1006da19afb978c6c79544be848b80ef5c493ed0e507aa9de (valid)
+
+Application Information
+=======================
+Project name: cubean_viewe_full
+App version: 0.9.3-viewe-full
+Compile time: Dec 12 2026 22:20:24
+ELF file SHA256: 9c3b4a176914ac7f4ffcd92710ce2f83e72ddad0d8bbcfeecd1a6890f28822f3
+ESP-IDF: v6.1.1
+Minimal eFuse block revision: 0.0
+Maximal eFuse block revision: 1.99
+MMU page size: 64 KB
+Secure version: 0

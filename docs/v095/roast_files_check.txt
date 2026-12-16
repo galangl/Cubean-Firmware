@@ -1,0 +1,2 @@
+Exact round trip + overlay: Reference_200g.json, 20315 bytes, SHA256 c727214b73677e21b9693f9ca095239535245470683b94e23cea4b21189b8675, 498 samples at 0..497s
+PASS: endpoint, idle races, SD errors, short/slow body, paths, extension, media, stale boot, malformed JSON, boundaries, duplicate, conflict, storage-only, overlay, history isolation.

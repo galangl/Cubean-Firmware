@@ -1,0 +1,1 @@
+PASS assist: local run, manual override, endpoints, cancellation, flat/stale rejection, bounds

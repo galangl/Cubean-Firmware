@@ -1,0 +1,1 @@
+PASS: production pre/post handshake, Web and Artisan initialization, origin rejection, browser close retains heat, Artisan exclusive lease and disconnect cooling

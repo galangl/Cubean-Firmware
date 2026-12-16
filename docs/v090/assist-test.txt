@@ -1,0 +1,4 @@
+kind 0 state complete Calibration complete; review and Save settings K 8.00042 tau 95 delay 10 peak 118.813
+kind 1 state complete Calibration complete; review and Save settings K 8.00042 tau 95 delay 10 peak 118.813
+kind 2 state complete Calibration complete; review and Save settings K 8.00042 tau 95 delay 10 peak 118.585
+PASS assist: local run, manual override, endpoints, cancellation, all controller calibration simulations, flat/stale rejection, rollback, bounds

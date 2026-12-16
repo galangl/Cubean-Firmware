@@ -1,0 +1,30 @@
+audio
+16 audio.cpp:57:6:void audio_start()
+ble
+720 ble.cpp:27:13:void gatts(esp_gatts_cb_event_t, esp_gatt_if_t, esp_ble_gatts_cb_param_t*)
+224 ble.cpp:122:6:void ble_start()
+board
+32 board.cpp:112:41:static constexpr void board_init()::<lambda(esp_lcd_touch_handle_t, uint16_t
+448 board.cpp:38:6:void board_init()
+16 board.cpp:154:6:void board_run_ui()
+diagnostics
+672 diagnostics.cpp:49:6:void diagnostics_boot()
+688 diagnostics.cpp:72:6:void diagnostics_note(const char*, int, int)
+800 diagnostics.cpp:93:6:void diagnostics_sample(const cubean::Core&)
+main
+16 main.cpp:5:17:void app_main()
+network
+16 network.cpp:601:6:void {anonymous}::restartTask(void*)
+48 network.cpp:638:18:{anonymous}::update(httpd_req_t*)::<lambda(char*, size_t)>
+2928 network.cpp:606:11:esp_err_t {anonymous}::update(httpd_req_t*)
+roastsense
+runtime
+32 core.hpp:334:16:cubean::Core::command(std::string, cubean::Source, uint64_t)::<lambda(bool)>
+544 runtime.cpp:172:13:void settings_io(bool)
+16 runtime.cpp:259:6:void runtime_start()
+320 core.hpp:329:14:std::string cubean::Core::command(std::string, cubean::Source, uint64_t)
+704 runtime.cpp:87:13:std::string app_command(const std::string&, cubean::Source, uint32_t, uint3
+160 core.hpp:237:7:void cubean::Core::tick(uint64_t)
+448 runtime.cpp:133:13:void control_task(void*)
+ui
+16 ui.cpp:696:6:void ui_start()

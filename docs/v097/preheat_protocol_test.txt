@@ -1,0 +1,1 @@
+PASS: production WebSocket JSON -> actual Core preheat/Charge/config/hold/cancel, strict types/ranges/required fields, no heating from setting edits, stale revisions rejected, emergency cancel accepted, fresh temperature enforced without manual confirmation

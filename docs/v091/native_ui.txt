@@ -1,0 +1,33 @@
+(0, 1, 0) OK PASS theme 0: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(0, 1, 180) OK PASS theme 0: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(0, 8, 0) OK 
+(0, 8, 180) OK 
+(0, 12, 0) OK 
+(0, 12, 180) OK 
+(0, 24, 0) OK 
+(0, 24, 180) OK 
+(1, 1, 0) OK PASS theme 1: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(1, 1, 180) OK PASS theme 1: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(1, 8, 0) OK 
+(1, 8, 180) OK 
+(1, 12, 0) OK 
+(1, 12, 180) OK 
+(1, 24, 0) OK 
+(1, 24, 180) OK 
+(2, 1, 0) OK PASS theme 2: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(2, 1, 180) OK PASS theme 2: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(2, 8, 0) OK 
+(2, 8, 180) OK 
+(2, 12, 0) OK 
+(2, 12, 180) OK 
+(2, 24, 0) OK 
+(2, 24, 180) OK 
+(3, 1, 0) OK PASS theme 3: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(3, 1, 180) OK PASS theme 3: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(3, 8, 0) OK 
+(3, 8, 180) OK 
+(3, 12, 0) OK 
+(3, 12, 180) OK 
+(3, 24, 0) OK 
+(3, 24, 180) OK 
+PASS: 32 native LVGL test runs

@@ -1,0 +1,10 @@
+# ESP-IDF outputs and local dependencies
+/build/
+/managed_components/
+/firmware/
+/rollback/
+sdkconfig.old
+__pycache__/
+*.pyc
+.env
+.env.*

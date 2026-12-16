@@ -1,0 +1,32 @@
+[1/18] Performing build step for 'bootloader'
+[1/1] cd <project>/build/bootloader && <sdk-root>/idf-tools/python_env/idf6.1_py3.12_env/bin/python <sdk-root>/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x2000 <project>/build/bootloader/bootloader.bin
+Bootloader binary size 0x38d0 bytes. 0x2730 bytes (41%) free.
+[2/18] No install step for 'bootloader'
+[3/18] Completed 'bootloader'
+[4/18] Generating ../../index.html.S
+[5/18] Building ASM object esp-idf/main/CMakeFiles/__idf_main.dir/__/__/index.html.S.obj
+[6/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/main.cpp.obj
+[7/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/board.cpp.obj
+[8/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/ble.cpp.obj
+[9/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/audio.cpp.obj
+[10/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/diagnostics.cpp.obj
+[11/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/network.cpp.obj
+[12/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/runtime.cpp.obj
+[13/18] Building CXX object esp-idf/main/CMakeFiles/__idf_main.dir/ui.cpp.obj
+[14/18] Linking C static library esp-idf/main/libmain.a
+[15/18] Generating esp-idf/esp_system/ld/sections.ld
+Skipping linker script generation, section names unchanged
+[16/18] Linking CXX executable cubean_viewe_full.elf
+[17/18] Generating binary image from built executable
+esptool v5.7.0
+Creating ESP32-S31 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S31 image.
+Generated <project>/build/cubean_viewe_full.bin
+[18/18] cd <project>/build && <sdk-root>/idf-tools/python_env/idf6.1_py3.12_env/bin/python <sdk-root>/esp-idf/components/partition_table/check_sizes.py --offset 0x8000 partition --type app <project>/build/partition_table/partition-table.bin <project>/build/cubean_viewe_full.bin
+cubean_viewe_full.bin binary size 0x303aa0 bytes. Smallest app partition is 0x600000 bytes. 0x2fc560 bytes (50%) free.
+Executing action: all (aliases: build)
+Running ninja in directory <project>/build
+Executing "ninja all"...
+
+Project build complete.

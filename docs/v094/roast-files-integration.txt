@@ -1,0 +1,4 @@
+PASS read-only live comparison at second 236 and draft; maximum curve error 0.875
+PASS real HTTP MCP session: list, prepared file, direct JSON, exact paginated read-back with SHA256 740b327060ba84f957460a17a2cb673a509e127ca062e83429ca340dd0a1d937
+PASS draft data and batch match across MCP and web without staging or starting
+PASS dashboard and Connect browser UI: prepare, preview, upload, collision, download, overlay, phone width, zero control or history writes

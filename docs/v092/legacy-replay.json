@@ -1,0 +1,102 @@
+{
+  "input_sha256": "730529abbd31b226668f3adb88bd81a3f0d8209bceb668f7107b39f45e02ff94",
+  "run_id": 3,
+  "sample_count": 673,
+  "trace_last_second": 675,
+  "exported_elapsed_seconds": 16753,
+  "calibration_plan": {
+    "baselineSeconds": 60,
+    "stepSeconds": 600,
+    "maxSeconds": 1800,
+    "heat": 30,
+    "fan": 30,
+    "tempLimit": 140,
+    "verifyTarget": 90,
+    "band": 2,
+    "dwellSeconds": 30,
+    "kind": 1
+  },
+  "baseline": {
+    "mean_c": 27.69942283630371,
+    "standard_deviation_c": 0.15283121539179093,
+    "end_minus_start_c": -0.42335700988769176,
+    "samples": 60
+  },
+  "step_samples": 597,
+  "step_last_temperature_c": 123.20475769042969,
+  "legacy_replay": {
+    "gain": 3.3890078083486475,
+    "tau_seconds": 305,
+    "delay_seconds": 36,
+    "rmse_c": 4.899329963946954,
+    "r2": 0.9668498170148987
+  },
+  "exported_fit": {
+    "gain": 0,
+    "tau": 0,
+    "delay": 0,
+    "rmse": 4.899330139160156,
+    "r2": 0.9668498039245605,
+    "verificationPeak": 0,
+    "verified": false
+  },
+  "checks_passed": {
+    "sample_count": true,
+    "delay": true,
+    "time_constant": false,
+    "temperature_rise": true,
+    "fit_r2": false,
+    "fit_rmse": true,
+    "observation_length": true,
+    "verification_target_in_measured_range": true
+  },
+  "failed_checks": [
+    "time_constant",
+    "fit_r2"
+  ],
+  "expanded_offline_fits": [
+    {
+      "training_seconds": 300,
+      "gain": 2.5327117966900947,
+      "tau_seconds": 269.0953025024825,
+      "delay_seconds": 6.261683936748654,
+      "training_rmse_c": 0.6361116506135869,
+      "withheld_rmse_c": 16.52623968320473,
+      "full_trace_r2": 0.8114408160039346,
+      "verified": false
+    },
+    {
+      "training_seconds": 420,
+      "gain": 4.795822397963762,
+      "tau_seconds": 637.956304148152,
+      "delay_seconds": 5.813151375208017e-22,
+      "training_rmse_c": 1.4637522004185797,
+      "withheld_rmse_c": 5.296217703530183,
+      "full_trace_r2": 0.9863130926506573,
+      "verified": false
+    },
+    {
+      "training_seconds": 480,
+      "gain": 5.843258348728793,
+      "tau_seconds": 808.9604473956068,
+      "delay_seconds": 8.42046516890869e-18,
+      "training_rmse_c": 1.546097741614714,
+      "withheld_rmse_c": 2.8279290316241674,
+      "full_trace_r2": 0.9951552214838089,
+      "verified": false
+    },
+    {
+      "training_seconds": 600,
+      "gain": 7.090308865976944,
+      "tau_seconds": 1017.7947168186072,
+      "delay_seconds": 1.3199156332184566e-20,
+      "training_rmse_c": 1.4996107685429687,
+      "withheld_rmse_c": null,
+      "full_trace_r2": 0.9968942274193061,
+      "verified": false
+    }
+  ],
+  "expanded_required_observation_seconds": 1526.6920752279107,
+  "new_settings_generated": false,
+  "device_changes": false
+}

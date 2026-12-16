@@ -1,0 +1,6 @@
+30 s MPC steps 76, heat trims 76, fan trims 0
+30 s MPC steps 76, heat trims 76, fan trims 45
+Closed loop 0: 231 optimizations, end BT 184.521
+Closed loop 1: 231 optimizations, end BT 185.77
+Closed loop 2: 229 optimizations, end BT 182.326
+PASS ARC model validation, observer, heat, phase-gated exhaust, standard resume and seven termination paths

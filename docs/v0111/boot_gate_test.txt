@@ -1,0 +1,1 @@
+PASS: ordinary boot, pending image, UI/control stall, server rejection, mark-valid failure, heat inhibited during checks, STOP available.

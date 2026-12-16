@@ -1,0 +1,2 @@
+PASS: timing/plan guardrails, separate review, failed verification, disabled Save, 4801-row JSON download with 27 pages
+PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout

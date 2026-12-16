@@ -1,0 +1,1 @@
+PASS dashboard: meter data, color gaps, stale values hidden, mobile width, session reset, no writes

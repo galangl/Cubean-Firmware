@@ -1,0 +1,3 @@
+PASS PT100 conversion, SPI transfers, RTD fault, missing module, checksum, timing, steady windows, controller idle guard, SD collision, RAM fallback and 3600-row stop
+PASS range trace 193 ordered frames, checksums, queue bounds and cross-check of every paired reading
+PASS all 66 simulated rows match SD and paged HTTP byte for byte, including an unpaired row. Empty packet fields verified.

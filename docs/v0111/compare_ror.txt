@@ -1,0 +1,11 @@
+Synthetic constant slopes, 300 ms RX, 1 s sample, 15 s RoR. No hardware data.
+Mean absolute RoR error (C/min), 37 readings per run near and after the nominal switch.
+Low-curve error up to +0.0 C, 96 cases, v0.11.0 0.189, v0.11.1 0.043
+Low-curve error up to +0.5 C, 96 cases, v0.11.0 0.609, v0.11.1 0.459
+Low-curve error up to +1.0 C, 96 cases, v0.11.0 0.983, v0.11.1 0.746
+All 288 cases, v0.11.0 0.594, v0.11.1 0.416. Improved 193, worse 95, tied 0.
+Cooling v0.11.0 0.564, v0.11.1 0.210, worse on 0 of 144 cases.
+Heating v0.11.0 0.624, v0.11.1 0.622, worse on 95 of 144 cases.
+Largest increase in an individual run's mean absolute error 0.136 C/min.
+Cooling mean largest one-second RoR change 2.018 -> 0.273 C/min, mean peak RoR error 2.236 -> 0.616 C/min, worst one-second BT reversal 0.667 -> 0.000 C.
+Heating mean largest one-second RoR change 2.169 -> 0.982 C/min, mean peak RoR error 2.574 -> 2.052 C/min, worst one-second BT reversal 0.462 -> 0.122 C.

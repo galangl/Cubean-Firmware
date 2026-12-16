@@ -1,0 +1,1 @@
+PASS: framing, resync, stop/PID, input validation, ownership, timeout, units, milestones, RoR, decoder, checksum

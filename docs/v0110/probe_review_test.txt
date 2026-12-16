@@ -1,0 +1,1 @@
+PASS offline HTML demo, real file input, steady CSV export, corrupt frame rejection and no external requests

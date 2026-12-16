@@ -1,0 +1,1 @@
+PASS dashboard: meter data, color gaps, stale values hidden, reconnect without resetting the roast, mobile width, session reset, no writes

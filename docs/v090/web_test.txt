@@ -1,0 +1,1 @@
+PASS: four themes, responsive graph, controls, milestone dispatch, history overlay, network form, restart reason and JSON download, OTA gating, wrong-file rejection, disconnect disables controls; no browser errors

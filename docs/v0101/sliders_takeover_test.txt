@@ -1,0 +1,1 @@
+PASS: no control handoff buttons, controls available on page open, two browsers remain active, physical/other-browser changes cancel old slider drag, unseen stale changes rejected, roast retained, mouse/touch release-only dispatch, keyboard/endpoints, telemetry sync, rejected values, Escape/STOP/Drop/cancelled-touch/disconnect/stale-data cancellation, mobile fit and layout gating

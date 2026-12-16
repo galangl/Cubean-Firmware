@@ -1,0 +1,1 @@
+PASS: main/board.cpp, partitions.csv and complete Decoder definition match the starting Full v0.8.0 source. GPIO33/34 route and Atom S3 Lite decoder retained.

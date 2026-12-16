@@ -1,0 +1,1 @@
+PASS: Artisan exclusive lease and timeout, stale socket isolation, web cannot claim or refresh Artisan deadline, units, milestones, OTA/network idle guards, emergency cooling, legacy Web mode aliases shared Standalone

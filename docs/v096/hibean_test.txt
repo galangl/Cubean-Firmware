@@ -1,0 +1,1 @@
+PASS: HiBean + local + web, independent supervision, timeout boundaries, partial and completed batch restart, cooling and fault guards

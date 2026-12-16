@@ -1,0 +1,3 @@
+Reproduced in unchanged v0.10.0. One simulated boot, 1 WebSocket, no clicks, no writes. Ignored only Roast Assist detail reads.
+getData, assist get, getData, getData, getData, getData, getData, getData, getData, getData, getData
+No acknowledgement. The operation was not retried. Read status before another action.

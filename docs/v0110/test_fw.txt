@@ -1,0 +1,9 @@
+PASS image digest, dashboard bytes and unchanged controller, decoder, runtime apart from RX snapshot, board pins, partitions, fault handling and settings
+PASS boot_gate_test
+PASS ws_handshake_test
+PASS recovery_test
+PASS diagnostics_test
+PASS ota_uploader_test
+PASS Cubean_VIEWE_S31_Full_v0.10.0 updater
+PASS Cubean_VIEWE_S31_Full_v0.10.1 updater
+PASS fw updater

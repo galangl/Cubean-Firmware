@@ -1,0 +1,11 @@
+PASS: complete 3601-sample graph in bounded 240-sample chunks, one in-flight poll under 1.6s latency, stale controls disabled, silent-socket watchdog and repeated reconnects, no command replay, record retained, unchanged graph dimensions reuse canvas
+{
+  "htmlBytes": 130672,
+  "graph3601Samples": {
+    "canvasAllocations": 0,
+    "meanMs": 0.36799999997019767,
+    "maxMs": 0.7000000011175871
+  },
+  "connections": 6,
+  "maxPending": 1
+}

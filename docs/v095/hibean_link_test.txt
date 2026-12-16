@@ -1,0 +1,1 @@
+PASS: simulated GATT RX, MTU 23, notify on local change, poll-only feedback, real disconnect vs meter disconnect, stale screen, SD partial close without false DROP and next CHARGE

@@ -1,0 +1,5 @@
+esptool v5.7.0
+HINT: Consider using --format hex to avoid flashing unused 0xFF padding between input regions.
+SHA digest in image updated.
+Wrote 0x33e850 bytes to file 'firmware/Cubean_VIEWE_S31_Full_v0.11.1_full.bin', ready to flash to offset 0x0.
+Verified merged regions. Full: 3401808 bytes; OTA: 3270736 bytes

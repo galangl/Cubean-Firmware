@@ -1,0 +1,1 @@
+PASS: simultaneous screen/web adjustments, implicit manual control from all modes, roast/output/PID continuity, browser close and heartbeat independence, stale web edit rejection after screen/second browser/STOP, emergency bypass, validation and sensor-fault guards

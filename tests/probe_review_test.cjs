@@ -1,0 +1,26 @@
+const {chromium}=require('playwright'),assert=require('assert'),path=require('path'),fs=require('fs')
+const {pathToFileURL}=require('url')
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']})
+ try{
+  const p=await browser.newPage(),external=[],errors=[]
+  p.setDefaultTimeout(3500)
+  p.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+  p.on('request',r=>{if(!r.url().startsWith('file:'))external.push(r.url())})
+  await p.goto(pathToFileURL(path.join(__dirname,'../Probe_Review.html')).href)
+  await p.click('#demo')
+  assert((await p.innerText('#pStatus')).startsWith('Simulation only'))
+  assert.equal(await p.innerText('#pDelta'),'+0.51 °C')
+  assert((await p.innerText('#means')).includes('1–30'))
+  const f=path.join(__dirname,'../examples/probe_simulated.csv')
+  await p.setInputFiles('#file',f)
+  await p.waitForFunction(()=>document.querySelector('#pStatus').textContent.startsWith('probe_simulated.csv'))
+  assert((await p.innerText('#pStats')).includes('65 valid pairs / 66 rows'))
+  const [csv]=await Promise.all([p.waitForEvent('download'),p.click('#pPoints')])
+  assert(fs.readFileSync(await csv.path(),'utf8').includes('1,30,23.7050'))
+  await p.setInputFiles('#file',{name:'wrong.csv',mimeType:'text/csv',buffer:Buffer.from(fs.readFileSync(f,'utf8').replace('FE EF 0E 10','FE EF 0E 11'))})
+  await p.waitForFunction(()=>document.querySelector('#warning').textContent.includes('Check CSV row'))
+  assert.deepEqual(external,[]);assert.deepEqual(errors,[])
+  console.log('PASS offline HTML demo, real file input, steady CSV export, corrupt frame rejection and no external requests')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

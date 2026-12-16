@@ -1,0 +1,16 @@
+Sampled-packet replay. Unlogged frames and closed-loop range responses cannot be reconstructed.
+probe_386639a6d3914c6f_1 (1).csv: 258 valid NTC frames, 257 PT100 pairs
+  Largest replay difference, C: 0.0
+probe_0f461205c2e0f951_1.csv: 216 valid NTC frames, 216 PT100 pairs
+  28->29 high->low  PT100 -0.688  measured S31 +0.233  replay old +1.081  replay new -0.447 C
+probe_31110a1cbad6f8df_1.csv: 645 valid NTC frames, 629 PT100 pairs
+  Largest replay difference, C: 0.0
+probe_587268937fdd0bf6_1.csv: 472 valid NTC frames, 472 PT100 pairs
+  260->261 high->low  PT100 -0.034  measured S31 +0.221  replay old +1.441  replay new -0.153 C
+  383->384 low->high  PT100 +0.378  measured S31 -0.047  replay old -1.441  replay new +0.307 C
+probe_f4d33f7900fca1ca_1.csv: 449 valid NTC frames, 449 PT100 pairs
+  268->269 high->low  PT100 -0.172  measured S31 +0.421  replay old +1.442  replay new -0.030 C
+  Guarded raw 2227 at sample 293
+  293->294 low->high  PT100 +0.585  measured S31 +0.360  replay old -1.080  replay new +0.717 C
+  435->436 high->low  PT100 -0.651  measured S31 -0.052  replay old +1.081  replay new -0.568 C
+Total NTC frames 2040 | direction matches on switch intervals 6 of 6

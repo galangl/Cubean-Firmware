@@ -1,0 +1,1 @@
+PASS: simulated BLE, saved address, backoff, boot, warm pair, mid-roast join and recovery, stale gap, DROP race, cancel/forget, NVS retry, HiBean manual control and timeout, no output or timeline changes

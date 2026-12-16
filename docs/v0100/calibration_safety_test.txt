@@ -1,0 +1,5 @@
+PASS 98 interruption/limit cases across all 7 phases, restoration, frozen clock and cold restart
+PASS drift, missing window, stable recovery, early cut, delayed peak, forced airflow, phase limits, infeasible verification, overshoot, continuous dwell, cooling, save and rollback
+Heater-off 15.0 s; need >= 1197 s
+Heater-off samples 16; need >= 960
+PASS run 3: old trace insufficient for dual-phase identification

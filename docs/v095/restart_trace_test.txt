@@ -1,0 +1,1 @@
+PASS: retained trace CRC, bounded action history, interrupted-write fallback, corruption rejection, sequence wrap, persisted reset-record validation (1248 bytes RTC)

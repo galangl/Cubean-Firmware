@@ -1,0 +1,5 @@
+PASS dropped read and duplicate tab openings, quiet idle startup, one manual detail refresh, no false command warning
+PASS interrupted detail read, stale controls and reviews cleared, same boot and new detail on reconnect
+PASS lost write, no replay, unrelated operation ignored, exact same-boot operation readback
+PASS new boot ID, unconfirmed action retained, STOP remains accessible, explicit review does not send anything
+PASS export interruption and stale socket, no automatic writes, no JavaScript exceptions

@@ -1,0 +1,1 @@
+PASS structured protocol: strict inputs, explicit confirmation, stale/duplicate starts, emergency cancellation, read-only requests

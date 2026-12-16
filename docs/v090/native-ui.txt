@@ -1,0 +1,4 @@
+PASS theme 0: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+PASS theme 1: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+PASS theme 2: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+PASS theme 3: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained

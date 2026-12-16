@@ -1,0 +1,2 @@
+Exact round trip + overlay: roast_ref_Antigua_La_Folie_200g.json, 24281 bytes, SHA256 740b327060ba84f957460a17a2cb673a509e127ca062e83429ca340dd0a1d937, 498 samples at 0..497s
+PASS: endpoint, idle races, SD errors, short/slow body, paths, extension, media, stale boot, malformed JSON, boundaries, duplicate, conflict, storage-only, overlay, history isolation.

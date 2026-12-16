@@ -1,0 +1,1 @@
+PASS: no BT confirmation, all three controllers; fault stops heat; 3-second continuous healthy recovery and overtemperature hysteresis; no data/reconnect/external-command auto-resume; stale/invalid edits rejected; explicit screen/web restart or non-heating STOP/cooling-off; no heating restored at boot

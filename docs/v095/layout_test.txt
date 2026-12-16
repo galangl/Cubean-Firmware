@@ -1,0 +1,1 @@
+PASS: real mouse/touch drag/drop, within-area reorder, compatible zones, graph resizing, keyboard move, save/reload, cancel/reset, four themes, mobile profile, fixed emergency stop, activity/disconnect cancellation, corrupt/blocked storage, no layout control commands

@@ -1,0 +1,9 @@
+(0, 23, 0) OK PASS theme 0 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(0, 23, 180) OK PASS theme 0 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(1, 23, 0) OK PASS theme 1 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(1, 23, 180) OK PASS theme 1 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(2, 23, 0) OK PASS theme 2 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(2, 23, 180) OK PASS theme 2 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(3, 23, 0) OK PASS theme 3 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(3, 23, 180) OK PASS theme 3 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+PASS: 8 native LVGL test runs

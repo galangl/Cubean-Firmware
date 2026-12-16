@@ -1,0 +1,2 @@
+PASS: interrupted hold did not persist test gains; verified Save and rollback retained tested ranges over simulated restarts
+PASS: production settings round trip, v0.4.2 migration, selected controller/gains/limits/preheat target retained, invalid blobs rejected, commit failure shown, PID/preheat/output never restored after restart (NVS simulated)

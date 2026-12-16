@@ -1,0 +1,1118 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cubean • Roast control</title>
+<style>
+:root{--bg:#fff5e6;--panel:#f4e5d2;--ink:#51301c;--accent:#dc773b;--other:#258b7c;--line:#51301c28;--radius:18px;color-scheme:light}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:26px 32px}header{display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-size:25px;font-weight:850;letter-spacing:5px}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:750;text-transform:uppercase;opacity:.7}h1{font-size:30px;margin:4px 0 20px;letter-spacing:-1px}h2{font-size:20px;margin:0 0 12px}p{margin:8px 0 18px}.sub{opacity:.72;font-size:14px}nav{display:flex;gap:8px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:24px}button,input{font:inherit}button{cursor:pointer;min-height:52px;padding:10px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font-weight:700;touch-action:manipulation}button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{opacity:.4;cursor:not-allowed}nav button{min-width:110px;background:transparent;border-color:transparent}nav button[aria-selected=true],.accent{background:var(--accent);color:var(--bg)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}.metrics{display:flex;gap:38px;flex-wrap:wrap;margin:0 0 20px}.metric strong{display:block;font-size:38px;font-weight:650;letter-spacing:-1px}.metric span{font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.75}.chartbox{height:390px;position:relative}canvas{display:block;width:100%;height:100%}.legend{display:flex;gap:22px;font-size:13px}.legend b{color:var(--accent)}.legend i{color:var(--other);font-style:normal}.control{margin-bottom:20px}.control .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.control strong{font-size:28px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair button{font-size:27px;min-height:64px;background:var(--bg);border-color:var(--accent)}.toggles button{font-size:16px;min-height:70px}.danger{background:#a81d35;color:white;border-color:#a81d35;width:100%;min-height:62px;margin-top:18px}.marks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-top:22px}.marks button{min-height:78px;font-size:14px;position:relative}.marks small{display:block;font-size:12px;font-weight:400}.marks button.done{border-color:var(--accent)}.paw{display:none;position:absolute;top:-34px;left:10px;font-size:35px;pointer-events:none;animation:paw 1.4s ease-in-out infinite}.cat .paw{display:block}@keyframes paw{50%{transform:translateY(6px) rotate(-8deg)}}.catpic{display:none;width:68px;height:68px;object-fit:contain;vertical-align:middle}.cat .catpic{display:inline-block}.topline{display:flex;justify-content:space-between;gap:18px;align-items:center}.badge{border:1px solid var(--line);padding:8px 14px;border-radius:99px;font-size:13px}.notice{margin-top:18px;padding:12px 16px;border-left:3px solid var(--accent);font-size:14px}.wide{max-width:850px}.fields{display:grid;gap:18px}label{display:block;font-size:14px;font-weight:650}input{display:block;width:100%;padding:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;margin-top:6px;min-height:52px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.historyrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.historyrow span{overflow-wrap:anywhere}.historyrow button{font-size:13px;padding:8px 12px;min-height:44px}.historyrow .actions{margin:0}code{overflow-wrap:anywhere}progress{width:100%;height:18px;accent-color:var(--accent)}[hidden]{display:none!important}.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);max-width:90%;background:#a81d35;color:white;border-radius:12px;padding:12px 22px;z-index:10}.statusline{min-height:24px}.footer{display:flex;justify-content:space-between;gap:12px;margin:20px 0;color:var(--ink);opacity:.65;font-size:12px}.disconnected{color:#b12e42}.auth{max-width:500px;margin:45px auto}.empty{padding:40px 0;text-align:center;opacity:.7}
+@media(max-width:1000px){main{padding:18px}.layout{grid-template-columns:1fr 250px;gap:14px}.card{padding:16px}.chartbox{height:330px}.metrics{gap:24px}.metric strong{font-size:30px}.marks{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){main{padding:14px}header{align-items:flex-start}.brand{font-size:20px}nav{gap:0}nav button{min-width:0;flex:1;padding:10px}.layout{grid-template-columns:1fr}.chartbox{height:300px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:16px}.controls .control{margin:0}.controls .danger{grid-column:1/-1;margin:0}.controls .toggles{grid-column:1/-1}.metrics{gap:22px}.metric strong{font-size:28px}.topline{align-items:flex-start;flex-direction:column}.historyrow{align-items:flex-start;flex-direction:column}h1{font-size:26px}.footer{flex-direction:column}}@media(prefers-reduced-motion:reduce){.paw{animation:none}}
+
+/* Movable dashboard sections; theme colors continue to follow the touchscreen. */
+.sticky-header{position:sticky;top:0;z-index:30;background:var(--bg);padding:14px 0;border-bottom:1px solid var(--line)}
+.header-actions{display:flex;align-items:center;gap:18px}.danger.fixed-stop{width:auto;min-width:210px;min-height:60px;margin:0;font-size:18px;padding:12px 24px;white-space:nowrap}.ownership-actions{margin:0 0 20px}
+.layout-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;margin-bottom:22px}
+.layout-toolbar strong{font-size:18px}.layout-toolbar #layoutProfile{display:block;font-size:12px}.layout-actions{display:flex;flex-wrap:wrap;gap:8px}.layout-toolbar p{flex-basis:100%;margin:0;font-size:13px}.layout-toolbar #layoutStatus{opacity:.8}
+.layout-board{display:grid;gap:20px}.main-zones{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}.layout-board[data-graph-zone="left"] .main-zones{grid-template-columns:minmax(0,1fr) 320px}.layout-board[data-graph-zone="top"] .main-zones,.layout-board[data-graph-zone="bottom"] .main-zones{grid-template-columns:repeat(2,minmax(0,1fr))}
+.drop-zone{min-width:0;border:2px solid transparent;border-radius:calc(var(--radius) + 4px);padding:0}.zone-contents{display:grid;gap:16px;min-width:0}.layout-board:not(.editing) .drop-zone.is-empty{display:none}.layout-board:not(.editing) .main-zones:has(>.is-empty){grid-template-columns:minmax(0,1fr)}.layout-board:not(.editing) .main-zones:has(>.is-empty):not(:has(>.drop-zone:not(.is-empty))){display:none}
+.zone-title,.zone-target,.move-options,.drag-handle{display:none}.layout-module{position:relative;min-width:0;padding:18px;container-type:inline-size}.module-heading{display:flex;align-items:center;gap:10px;margin-bottom:16px;min-width:0}.module-heading h2{margin:0;font-size:18px;line-height:1.25}.module-heading .drag-handle{font-size:26px;min-height:44px;width:44px;flex-shrink:0;padding:0;line-height:1;touch-action:none;cursor:grab;border-color:var(--accent);background:var(--bg)}
+.layout-module .metrics{margin:0;gap:24px;justify-content:space-between}.layout-module .metric strong{font-size:34px}.layout-module .metric span{font-size:11px}.layout-module .control:last-child{margin-bottom:0}.layout-module .chartbox{height:350px}.layout-module .legend{flex-wrap:wrap;gap:14px}.layout-module .marks{margin:0;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.layout-module .marks button{padding:8px 4px;min-width:0}.layout-module[data-module="milestones"] .module-heading{margin-bottom:30px}.layout-module[data-module="milestones"] .paw{top:-27px;font-size:29px}
+.drop-zone[data-zone="top"] .heatfan-module,.drop-zone[data-zone="bottom"] .heatfan-module{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}.drop-zone[data-zone="top"] .heatfan-module .module-heading,.drop-zone[data-zone="bottom"] .heatfan-module .module-heading,.heatfan-module .move-options{grid-column:1/-1}.drop-zone[data-zone="top"] .heatfan-module .control,.drop-zone[data-zone="bottom"] .heatfan-module .control{margin:0}
+.editing .drop-zone{border:2px dashed var(--accent);padding:12px;min-height:105px;transition:background-color .12s,box-shadow .12s}.editing .zone-title{display:block;text-transform:uppercase;letter-spacing:1.4px;font-size:11px;font-weight:800;margin:0 0 12px;color:var(--ink)}.editing .zone-target{display:block;width:100%;min-height:58px;background:var(--bg);border:1px dashed var(--accent);font-size:13px;margin-top:12px;padding:10px;white-space:normal}.editing .is-empty .zone-target{margin-top:0}.editing .zone-target:disabled{opacity:.7;cursor:default}.editing .compatible{box-shadow:0 0 0 2px var(--accent)}.editing .compatible .zone-target{opacity:1;border-style:solid;cursor:pointer}.editing .incompatible{opacity:.45}.editing .drop-active{box-shadow:0 0 0 4px var(--accent);background:var(--panel)}.editing .selected-module{outline:2px solid var(--accent);outline-offset:2px}.editing .drop-before{box-shadow:0 -5px 0 var(--other)}
+.editing .drag-handle{display:block}.editing .move-options{display:flex;align-items:end;flex-wrap:wrap;gap:8px;padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}.move-options label{flex:1;min-width:115px;font-size:11px;letter-spacing:.5px;text-transform:uppercase}.move-options select{display:block;width:100%;margin-top:4px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px;font:inherit;font-size:13px;text-transform:none}.move-options button{padding:6px;min-height:44px;min-width:44px;font-size:20px}.layout-ghost{position:fixed;z-index:80;width:230px;pointer-events:none;background:var(--panel);color:var(--ink);opacity:.94;border:2px solid var(--accent);border-radius:12px;padding:15px;box-shadow:0 8px 30px #0004;font-weight:700}.dragging{user-select:none}.customizing .sticky-header{box-shadow:0 6px 20px #0001}
+@container (max-width: 380px){.layout-module .metrics{display:grid;gap:12px;grid-template-columns:1fr}.layout-module .metric strong{font-size:30px}}
+@media(max-width:1100px) and (min-width:761px){.main-zones{grid-template-columns:260px minmax(0,1fr)}.layout-board[data-graph-zone="left"] .main-zones{grid-template-columns:minmax(0,1fr) 260px}.layout-module{padding:14px}.editing .drop-zone{padding:8px}.layout-module .chartbox{height:320px}.layout-module .metrics{gap:12px}.layout-module .metric strong{font-size:26px}}
+@media(max-width:760px){main{padding:10px 12px}.sticky-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;padding:10px 0}.brand-block{grid-column:1;grid-row:1}.brand-block .brand{font-size:20px;letter-spacing:2px}.brand-block .eyebrow{display:none}.header-actions{display:contents}.header-actions #connection{grid-column:1;grid-row:2;font-size:11px;max-width:max-content;padding:3px 8px}.danger.fixed-stop{grid-column:2;grid-row:1 / span 2;min-width:155px;min-height:60px;font-size:15px;padding:12px}.layout-board .main-zones{grid-template-columns:minmax(0,1fr)!important;gap:16px}.layout-board,.zone-contents{gap:16px}.layout-module{padding:14px}.layout-module .chartbox{height:300px}.layout-module .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.layout-module .metric strong{font-size:27px}.layout-module .marks{grid-template-columns:repeat(3,minmax(0,1fr))}.layout-module .marks button{font-size:13px}.layout-toolbar{padding:12px;margin-bottom:16px}.layout-toolbar strong{font-size:16px}.layout-actions{width:100%;display:grid;grid-template-columns:1fr 1fr 1.4fr}.layout-actions button{padding:8px;font-size:13px}.editing .drop-zone{padding:8px}.module-heading h2{font-size:17px}.ownership-actions{gap:8px}.drop-zone[data-zone="top"] .heatfan-module,.drop-zone[data-zone="bottom"] .heatfan-module{grid-template-columns:minmax(0,1fr)}nav{padding:14px 0;margin-bottom:18px}}
+
+
+/* Percent sliders share the current theme and move with the heat/fan section. */
+.level-control{margin-top:10px}.level-slider{appearance:none;-webkit-appearance:none;width:100%;height:44px;min-height:44px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;cursor:pointer;touch-action:pan-y;accent-color:var(--accent)}
+.level-slider::-webkit-slider-runnable-track{height:8px;border-radius:99px;background:linear-gradient(to right,var(--accent) 0 var(--level),var(--line) var(--level) 100%)}
+.level-slider::-moz-range-track{height:8px;border-radius:99px;background:var(--line)}.level-slider::-moz-range-progress{height:8px;border-radius:99px;background:var(--accent)}
+.level-slider::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:28px;height:28px;margin-top:-10px;border-radius:50%;background:var(--accent);border:3px solid var(--bg);box-shadow:0 1px 5px #0004}
+.level-slider::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--bg);box-shadow:0 1px 5px #0004}
+.level-slider:disabled{opacity:.4;cursor:not-allowed}.level-scale{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;line-height:1.4}.level-scale output{text-align:center;font-weight:650;min-width:0}.level-scale span{opacity:.65}.level-slider:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+
+
+nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.auto-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.auto-fields .full{grid-column:1/-1}.auto-card{margin-bottom:18px}.auto-card select{display:block;width:100%;font:inherit;min-height:54px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}.auto-card h3{margin:0 0 10px}.auto-card .actions{flex-wrap:wrap}.auto-card .danger{width:auto;margin:0}.auto-form-actions{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.preheat-dialog{max-width:570px;width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto;background:var(--bg);color:var(--ink);border:1px solid var(--accent);border-radius:var(--radius);padding:24px}.preheat-dialog::backdrop{background:#0009}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.dialog-heading h2{margin:0}.preheat-dialog .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.preheat-dialog input{font-size:28px}.preheat-dialog .auto-fields{grid-template-columns:1fr 1fr}.preheat-dialog .auto-fields label{display:flex;flex-direction:column;justify-content:space-between;min-width:0}.preheat-dialog .auto-fields select,.preheat-dialog .auto-fields input{margin-top:8px;height:54px;min-height:54px;padding:7px;display:block;width:100%;font-size:16px;font-weight:600;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}.preheat-dialog .actions{flex-wrap:wrap}.preheat-dialog .actions button{flex:1;min-width:180px}.preheat-dialog .danger{margin-top:14px}.auto-status{font-weight:650;color:var(--other)}
+@media(max-width:760px){.auto-grid{grid-template-columns:1fr}.auto-fields{gap:10px}.auto-fields label{font-size:13px}nav button{min-width:0;flex:1;padding:10px 11px;font-size:14px}.preheat-dialog{padding:16px}}
+#profileChart{display:block;width:100%;height:210px;margin-top:12px}#assist input[type=checkbox]{display:inline-block;width:26px;height:26px;min-height:26px;padding:0;margin:12px 12px 12px 0;vertical-align:middle;accent-color:var(--accent)}#assist a{color:var(--other)}#assist pre{overflow-wrap:anywhere}#assist .auto-card{min-width:0}
+.rfCols{display:grid;grid-template-columns:minmax(280px,2fr) minmax(0,3fr);align-items:start;gap:20px;overflow-wrap:anywhere}
+.rfCols .card{min-width:0}.rfCols input{width:100%;max-width:100%;margin:8px 0 18px}.rfCols .actions{align-items:center;flex-shrink:0;max-width:100%}.rfCols .historyrow>div{min-width:0}.rfCols .historyrow{align-items:flex-start;flex-direction:column}.rfCols small{display:block;opacity:.75}.rfCols a{color:var(--ink);padding:10px}.rfCols h2{margin:0}#rfUpload{background:var(--accent);color:var(--bg);font-weight:700}#rfStatus{font-weight:650}.rfCols p{margin:12px 0}nav{flex-wrap:wrap}
+@media(max-width:900px){.rfCols{grid-template-columns:minmax(0,1fr)}}@media(max-width:1100px){.rfCols .historyrow{align-items:flex-start;flex-direction:column}}
+.arcRow{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+.arcRow h2{margin-bottom:0}.arcRow b{font-size:13px;text-transform:uppercase;letter-spacing:1px}
+.arcStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:16px 0 8px}
+.arcStats div{padding-left:12px;border-left:2px solid var(--line)}.arcStats div:nth-child(2){border-color:var(--accent)}
+.arcStats dt{font-size:13px;opacity:.78}.arcStats dd{font-size:clamp(18px,2vw,28px);margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+#arcBox summary{cursor:pointer;font-weight:650;padding:8px 0}#arcBox input[type=file]{width:100%;max-width:100%;min-width:0;font-size:14px;margin:8px 0}
+#arcBox details{border-top:1px solid var(--line);margin-top:14px;overflow-wrap:anywhere}
+#arcBox .actions{display:flex;flex-wrap:wrap;margin:8px 0}
+#arcBox p{margin:8px 0}#arcBox select{max-width:100%}#arcBox[hidden],#arcReady[hidden],#arcBox [hidden]{display:none}
+@media(max-width:780px){.arcStats{grid-template-columns:repeat(2,minmax(0,1fr))}.arcRow{gap:6px}.arcStats div:nth-child(5){grid-column:1/-1}}
+#probes{--pt:var(--other);--ntc:var(--accent);font-variant-numeric:tabular-nums}
+#probes .pbar,#probes .pTitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+#probes h1{margin:3px 0}#probes h2{font-size:17px;margin:0}#probes p{margin:6px 0}#probes [hidden]{display:none}
+#probes .card{min-width:0;overflow-wrap:anywhere;padding:18px}
+#probes .pGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 12px}
+#probes .pGrid strong{font-size:clamp(22px,3.25vw,44px);display:block;letter-spacing:-1px;line-height:1.35}
+#probes small,#pStats,#pNote{opacity:.86;font-size:14px}
+#probes .pBtns{display:flex;gap:6px;flex-wrap:wrap}#probes .pBtns button{padding:9px 12px;font-size:14px;min-height:40px}
+#probes .pBtns button[aria-pressed=true]{background:var(--bg);border-color:var(--accent)}
+#probes .pKey{margin-right:8px;display:inline-block;width:21px;border-top:3px solid var(--ntc);vertical-align:middle}
+#probes .pDash{border-top:3px dashed var(--pt)}
+#probes .pPlot{width:100%;height:206px;margin:8px 0}#probes #pDiff{height:135px}
+#probes .pFooter{border-top:1px solid var(--line);padding-top:10px;font-size:14px}
+#probes .pData{margin-top:12px;display:grid;gap:12px;grid-template-columns:1fr 1fr}
+#probes code{font-size:14px;letter-spacing:.15px}#probes #pStatus{font-weight:650;margin-top:12px}
+#pArchive{border:1px solid var(--line);padding:10px;margin-top:12px}
+@media(max-width:660px){#probes .pGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#probes .pGrid>div:last-child{grid-column:1/-1}#probes .card{padding:12px}#probes .pData{grid-template-columns:1fr}
+#probes small,#probes .pGrid>div{font-size:13px}#probes .pPlot{height:175px}#probes h1{font-size:25px}}
+#pStats{overflow-wrap:anywhere}
+@media(max-width:970px){
+ #app nav[role=tablist]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ #app nav[role=tablist] button{min-width:0;font-size:14px;line-height:1.25;padding:6px 3px;min-height:43px}
+}
+@media(max-width:430px){
+ #app nav[role=tablist] button{font-size:12px;white-space:normal}
+ #app nav[role=tablist]{gap:3px;padding:9px 0 12px}
+}
+</style>
+<main><header class="sticky-header"><div class="brand-block"><div class="brand">CUBEAN</div><div class="eyebrow">A little more connected</div></div><div class="header-actions"><span id="connection" class="badge">Disconnected</span><button class="danger fixed-stop" id="stop" disabled>STOP + COOL</button></div></header>
+<div id="app"><nav role="tablist" aria-label="Dashboard"><button role="tab" aria-selected="true" data-tab="roast">Roast</button><button role="tab" aria-selected="false" data-tab="control">Control</button><button role="tab" aria-selected="false" data-tab="history">History</button><button role="tab" aria-selected="false" data-tab="storage">Roast Files</button><button role="tab" aria-selected="false" data-tab="network">Network</button><button role="tab" aria-selected="false" data-tab="update">Update</button><button data-tab="assist" role="tab" aria-selected="false">Roast Assist</button><button data-tab="probes" role="tab" aria-selected="false">Probe log</button></nav>
+<p id="linkEvent" class="sub" role="status" hidden></p>
+<div id="assistUnknown" class="notice" role="alert" hidden><span id="assistUnknownText"></span> <button id="assistChecked" disabled>I checked the screen</button></div>
+<section id="roast" role="tabpanel">
+<div class="topline"><div><div class="eyebrow" id="themeName">Cat Cafe</div><h1>Your roast, in view. <img class="catpic" alt="" src="data:image/png;base64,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"></h1></div><div class="actions ownership-actions"><span id="controlMode" class="badge">Screen + Web</span></div></div>
+<div class="layout-toolbar"><div><strong>Make room for your roast.</strong><span id="layoutProfile" class="sub">Desktop layout</span></div><button id="customizeLayout" disabled>Customize layout</button><div id="layoutActions" class="layout-actions" hidden><button id="resetLayout">Reset</button><button id="cancelLayout">Cancel</button><button id="saveLayout" class="accent">Save layout</button></div><p id="layoutInstructions" hidden>Drag a six-dot handle into a highlighted area, or use Move to. STOP + COOL stays fixed.</p><p id="layoutStatus" role="status" aria-live="polite">Layouts are saved in this browser. Customize while idle with all outputs off.</p></div>
+<div id="layoutBoard" class="layout-board" data-graph-zone="right" data-profile="desktop"><section class="drop-zone" data-zone="top" aria-label="Top layout area"><div class="zone-title">Top area</div><div class="zone-contents"></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section><div class="main-zones"><section class="drop-zone" data-zone="left" aria-label="Left layout area"><div class="zone-title">Left area</div><div class="zone-contents"><article class="card layout-module heatfan-module" data-module="heatfan"><div class="control"><div class="row"><span>HEAT</span><strong id="heat">0%</strong></div><div class="pair"><button data-adjust="heat:-1" aria-label="Decrease heat">−</button><button data-adjust="heat:1" aria-label="Increase heat">+</button></div><div class="level-control"><input type="range" class="level-slider" id="heatSlider" data-level="heat" min="0" max="100" step="1" value="0" aria-label="Heat percentage" aria-describedby="heatPreview" style="--level:0%" disabled><div class="level-scale"><span>0%</span><output id="heatPreview" for="heatSlider">0%</output><span>100%</span></div></div></div><div class="control"><div class="row"><span>FAN</span><strong id="fan">0%</strong></div><div class="pair"><button data-adjust="fan:-1" aria-label="Decrease fan">−</button><button data-adjust="fan:1" aria-label="Increase fan">+</button></div><div class="level-control"><input type="range" class="level-slider" id="fanSlider" data-level="fan" min="0" max="100" step="1" value="0" aria-label="Fan percentage" aria-describedby="fanPreview" style="--level:0%" disabled><div class="level-scale"><span>0%</span><output id="fanPreview" for="fanSlider">0%</output><span>100%</span></div></div></div></article><article class="card layout-module " data-module="drumcool"><div class="pair toggles"><button id="drum" data-toggle="Drum">Drum<br>OFF</button><button id="cool" data-toggle="Cool">Cool<br>OFF</button></div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section><section class="drop-zone" data-zone="right" aria-label="Right layout area"><div class="zone-title">Right area</div><div class="zone-contents"><article class="card layout-module " data-module="metrics"><div class="metrics"><div class="metric"><span>Bean temperature</span><strong id="bt">—</strong></div><div class="metric"><span>Rate of rise</span><strong id="ror">—</strong></div><div class="metric"><span>Roast time</span><strong id="clock">00:00</strong></div></div></article><article class="card layout-module " data-module="graph"><div class="legend"><b>● Bean temp</b><i>● RoR</i><span id="agLegend" hidden>● Agtron</span><span id="refLabel" hidden>··· Reference</span></div><div class="chartbox"><canvas id="graph" aria-label="Bean temperature and rate of rise over roast time" role="img"></canvas></div><div id="meterStrip" hidden style="border-top:1px solid var(--line);padding:12px 0;line-height:1.65;overflow-wrap:anywhere"><strong id="meterHead"></strong><div id="meterStats" class="sub"></div></div><div class="sub" id="graphHint">Press Charge to start recording.</div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div><section class="drop-zone" data-zone="bottom" aria-label="Bottom layout area"><div class="zone-title">Bottom area</div><div class="zone-contents"><article class="card layout-module " data-module="milestones"><div class="marks" id="marks"><button id="preheat"><span id="heatAction">PREHEAT</span><small id="preheatStatus">Set temperature</small></button></div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div>
+<p id="roastAssistLine" class="auto-status"></p><div class="actions"><button onclick="tab('assist')">Roast Assist · profile / calibration</button></div><div class="notice" id="notice">Connecting…</div><p class="sub" id="controlHint">Screen and web controls work together.</p></section>
+<section id="assist" role="tabpanel" hidden>
+<div class="eyebrow">Roast Assist</div><h1>Prepare. Test. Roast. Learn.</h1>
+<p id="assistReadNote" class="sub" role="status" hidden></p>
+<p id="assistStatus" class="auto-status" aria-live="polite">Reading controller…</p>
+<div class="actions auto-form-actions"><button id="assistRefresh">Refresh details</button><button data-assist-op="profileStart" class="accent">Start profile</button><button data-assist-op="profilePause">Pause to manual</button><button data-assist-op="profileResume">Resume at current time</button><button id="assistStop" class="danger">STOP + COOL</button></div>
+<p class="sub">CHARGE keeps your current heat in manual control. Start profile is separate. A heat, fan or drum adjustment pauses automatic following. The screen continues running a profile if the browser or Connect disconnects. Use the touchscreen to pause or stop.</p>
+<article id="arcBox" class="card auto-card" hidden>
+<div class="arcRow"><h2>Adaptive Roast Control</h2><b id="arcBadge">Observer</b></div>
+<dl class="arcStats">
+<div><dt>BT in 15 s</dt><dd id="arc15">—</dd></div><div><dt>BT in 30 s</dt><dd id="arc30">—</dd></div>
+<div><dt>BT in 60 s</dt><dd id="arc60">—</dd></div><div><dt>RoR in 30 s</dt><dd id="arcRate">—</dd></div>
+<div><dt>Gap vs target in 30 s</dt><dd id="arcGap">—</dd></div>
+</dl>
+<p id="arcWhy" class="sub"></p>
+<details><summary>Model and supervised start</summary>
+<p>Observe any roast after CHARGE. For predictive control, first save the matching batch and stage a profile. Load a reviewed model from Connect while idle. Models stay in RAM and clear on STOP, DROP, profile end or reboot.</p>
+<label>ARC model from Learning review<input type="file" id="arcFile" accept=".json,application/json"></label>
+<p id="arcFileNote" role="status"></p><p id="arcMismatch" role="status"></p>
+<div class="actions"><button id="arcLoad" disabled>Load model only</button><button id="arcClear" disabled>Unload model</button></div>
+<div id="arcReady" hidden>
+<p id="arcModel"></p>
+<label>Profile control<select id="arcChoice"><option value="heat">Predictive heat</option><option value="hybrid">Heat + fan after Dry end</option></select></label>
+<p class="sub">Use Standalone and a 1,000 ms controller period. ARC can trim heat by up to 3 points within the profile limits. Hybrid can add up to 2 fan points between Dry end and FC start. Outside the learned range the standard profile continues. Pause or a manual change cancels ARC. Resume uses standard control.</p>
+<label><input type="checkbox" id="arcReviewed">I reviewed this model and profile and will supervise the roast.</label>
+<p id="arcHold"></p><button id="arcStart" disabled>Start ARC profile after CHARGE</button>
+</div></details></article>
+<div class="auto-grid"><div class="card auto-card"><h2>Profile builder</h2>
+<label>Starting point<select id="profileSource"><option value="custom">Custom curve</option><option value="saved">Saved roast</option><option value="ai">AI draft from ChatGPT</option></select></label>
+<p id="sourceHint" class="sub">Enter time, target temperature, base heat and fan. Temperatures use Celsius.</p>
+<p id="fileDraftReview" role="status" hidden></p><label>Import Cubean profile or roast JSON<input id="profileImport" type="file" accept=".json,.alog"></label>
+<div class="auto-fields"><label>Name<input id="profileName" maxlength="64" value="My profile"></label><label>Batch weight (g)<input id="profileWeight" type="number" min="0" max="5000" value="150"></label><label class="full">Bean / machine context<input id="profileContext" maxlength="128" placeholder="Beans, process, drum, sensor, charge condition"></label><label>Track after (s)<input id="profileTrack" type="number" min="30" max="300" value="90"></label><label>Heat ceiling (%)<input id="profileCap" type="number" min="1" max="100" value="70"></label><label>Maximum correction (±%)<input id="profileTrim" type="number" min="0" max="20" value="10"></label><label>Minimum fan (%)<input id="profileMinFan" type="number" min="10" max="100" value="30"></label><label>Temperature ceiling (°C)<input id="profileMaxTemp" type="number" min="80" max="240" value="230"></label><label>Maximum time (s)<input id="profileMaxTime" type="number" min="60" max="3600" value="900"></label></div>
+<label>Points: seconds, BT °C, heat %, fan % (2–64 rows)<textarea id="profilePoints" rows="8" spellcheck="false" style="width:100%;font:inherit;background:var(--bg);color:var(--ink);padding:12px" placeholder="Import a saved roast or enter your reviewed points"></textarea></label>
+<div class="actions auto-form-actions"><button id="profilePreview">Preview curve</button><button id="profileStage" class="accent">Stage reviewed profile</button><button id="profileExport">Export draft</button></div><canvas id="profileChart" height="210" style="width:100%" aria-label="Draft target curve"></canvas><p id="profileReview" class="sub"></p>
+</div><div class="card auto-card"><h2>Empty-drum calibration</h2><p class="sub">Start idle at or below 60°C. Keep the drum empty throughout. A supported response requires a second review before verification can heat. This test does not calibrate the probe or validate loaded roasting.</p>
+<div class="auto-fields" id="calFields"></div><label>Controller to test<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option></select></label>
+<pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
+<label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
+<div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div><pre id="calResult" style="white-space:pre-wrap"></pre><div id="calVerification" hidden><h3>Review target hold</h3>
+<pre id="calVerifyPlan" style="white-space:pre-wrap;font:inherit"></pre>
+<label><input type="checkbox" id="calVerifyCheck"> Drum is empty. I reviewed this candidate and will supervise verification.</label>
+<button class="accent" id="calVerify" disabled>Start supervised verification</button></div>
+<button id="calExport">Export test data</button>
+</div></div>
+<div class="auto-grid"><div class="card auto-card"><h2>PID / ADRC presets</h2><p class="sub">Apply and rollback require idle outputs. Empty-drum verification covers the tested temperature and fan range; it does not validate roasting with beans.</p><label>Preset name<input id="presetName" value="My preset" maxlength="64"></label><label>Intended use<select id="presetScope"><option value="preheat">Preheat</option><option value="beans">Beans — requires loaded validation</option></select></label><div class="actions auto-form-actions"><button id="presetSave">Save current settings as revision</button><button data-assist-op="presetRollback">Restore previous settings</button></div><div id="presetList"></div><p id="persistStatus"></p></div>
+<div class="card auto-card"><h2>Learning review</h2><p>Keep Cubean Connect running on Windows or Pi to record and analyse each roast. Comparable roasts can produce a bounded heater-schedule revision while keeping fan and PID settings fixed.</p><p class="sub">A manual roast informs the response model; it cannot prove how inactive PID gains perform. Tracking and cup quality are reviewed separately. No candidate starts or changes heating automatically.</p><div class="actions"><a href="http://127.0.0.1:8880/review" target="_blank" rel="noopener">Open Windows learning review</a></div><p class="sub">For the Pi, use its Cubean Connect review link. In ChatGPT, ask to review roast history, assess your curve, or prepare a profile from the available evidence.</p>
+<label>Bean / batch name<input id="assistBeans" maxlength="63"></label><label>Notes<input id="assistNotes" maxlength="127"></label><button id="assistBatch">Save batch details using profile weight</button>
+</div></div></section>
+
+<section id="control" role="tabpanel" hidden><div class="eyebrow">Temperature control</div><h1>Preheat, hold, and experiment.</h1><p id="autoStatus" class="auto-status" aria-live="polite"></p>
+<div class="card auto-card"><h2>Temperature hold</h2><div class="auto-fields"><label>Target (°C)<input id="holdTarget" type="number" min="1" max="220" step="1" value="200"></label><div class="actions"><button id="setHoldTarget">Apply target</button><button id="toggleHold">Enable hold</button><button id="openPreheat">Preheat…</button></div></div><p class="sub">Applying a target does not start heating. Temperature is checked automatically before heating. A manual heat adjustment returns to manual control.</p></div>
+<form id="advancedForm"><div class="card auto-card"><label>Controller<select id="control-kind"><option value="0">Cubean PID · existing</option><option value="1">PID_v1 · standard library</option><option value="2">LADRC · experimental</option></select></label><p class="sub">Turn temperature hold off before changing the controller or its settings. Settings are saved on the device; heating always starts off after a restart.</p></div><div class="auto-grid"><div class="card auto-card"><h3>PID gains</h3><div class="auto-fields"><label>Kp<input id="control-kp" type="number" min="0" max="100" step="any" value="12" required></label><label>Ki<input id="control-ki" type="number" min="0" max="100" step="any" value="1.5" required></label><label>Kd<input id="control-kd" type="number" min="0" max="100" step="any" value="5" required></label></div></div><div class="card auto-card"><h3>Heat limits</h3><div class="auto-fields"><label>Heat ceiling (%)<input id="control-limit" type="number" min="1" max="100" step="any" value="70" required></label><label>Heat slew (% per second)<input id="control-slew" type="number" min="1" max="100" step="any" value="10" required></label><label>Sample interval (ms)<input id="control-period" type="number" min="500" max="2000" step="1" value="1000" required></label></div></div><div class="card auto-card"><h3>ADRC · experimental</h3><div class="auto-fields"><label>Process gain b0 (°C/s per heat %)<input id="control-b0" type="number" min="0" max="10" step="any" value="0" required></label><label>Control bandwidth (rad/s)<input id="control-wc" type="number" min="0.001" max="0.1" step="any" value="0.03" required></label><label>Observer bandwidth (rad/s)<input id="control-wo" type="number" min="0.001" max="0.5" step="any" value="0.15" required></label></div><p class="sub">Enter a measured process gain before enabling ADRC. A value of 0 leaves it unconfigured. Observer bandwidth must be at least control bandwidth.</p></div><div class="card auto-card"><h3>Preheat</h3><div class="auto-fields"><label>Minimum fan (%)<input id="control-fan" type="number" min="10" max="100" step="1" value="30" required></label><label>Ready band (±°C)<input id="control-band" type="number" min="0.5" max="5" step="any" value="2" required></label><label>Ready dwell (seconds)<input id="control-dwell" type="number" min="5" max="120" step="any" value="15" required></label><label>Time limit (minutes)<input id="control-timeout" type="number" min="5" max="60" step="any" value="30" required></label></div></div></div><div class="auto-form-actions"><button type="submit" id="saveControl" class="accent">Apply & save settings</button><button type="button" id="reloadControl">Reload current settings</button></div><p id="controlFormStatus" role="status"></p></form>
+<details class="card auto-card"><summary>About autotuning with beans</summary><p>Relay autotuning deliberately cycles heat around one temperature. A changing roast is a poor steady tuning condition; treat a loaded test as sacrificial. This build provides controller settings and does not run an automatic heat-cycling tuner.</p></details></section>
+<section id="storage" role="tabpanel" hidden>
+ <div class="topline"><div><div class="eyebrow">SD card · Storage</div><h1>Roast Files</h1></div><button id="rfRefresh">Refresh</button></div>
+ <div class="rfCols">
+  <div class="card">
+   <h2>Save a JSON file</h2>
+   <p class="sub">Store a roast, reference curve or recipe. This leaves History, learning and controls alone.</p>
+   <input type="file" id="rfPick" accept=".json,application/json" aria-label="Choose JSON file">
+   <div id="rfChoice" hidden>
+    <label for="rfName">Save as</label><input id="rfName" maxlength="72" spellcheck="false" autocomplete="off">
+    <p id="rfPreview"></p>
+   </div>
+   <button id="rfUpload" disabled>Upload to SD card</button>
+   <p class="sub" id="rfHint"></p>
+   <p id="rfStatus" role="status"></p>
+  </div>
+  <div class="card"><div class="topline"><h2>On this screen</h2><span id="rfCount"></span></div>
+   <div id="rfList" aria-live="polite"></div>
+   <p class="sub">Overlay shows a Cubean v2 background curve. Create draft opens a complete roast in Roast Assist for review. Other JSON files are for download.</p>
+  </div>
+ </div>
+</section>
+<section id="history" role="tabpanel" hidden><div class="topline"><div><div class="eyebrow">Roast library</div><h1>A good roast is worth keeping.</h1></div><button id="refreshHistory">Refresh</button></div><div class="card"><p class="sub">Completed roasts saved on the device’s SD card. Download Artisan JSON or overlay a roast on your live graph.</p><button id="clearReference" hidden>Clear reference</button><div id="files" class="empty">Loading…</div></div></section>
+<section id="probes" role="tabpanel" hidden>
+ <div class="pTitle"><div><div class="eyebrow">Bench comparison · Read only</div><h1>Probe log</h1></div>
+ <div class="pBtns"><button id="pPoints" disabled>Steady points CSV</button><button id="pSave" disabled>Download CSV</button></div></div>
+ <p id="pStatus" role="status">Checking the S31…</p>
+ <p id="pStats"></p>
+ <div id="pArchive" hidden>A new session began. The previous browser copy may be incomplete. <button id="pPrevious">Save previous CSV</button></div>
+ <div class="pGrid">
+  <div class="card"><span class="pKey"></span>Stock NTC<strong id="pBT">—</strong><small id="pRX">Atom S3 Lite</small></div>
+  <div class="card"><span class="pKey pDash"></span>PT100<strong id="pPT">—</strong><small id="pRTD">MAX31865</small></div>
+  <div class="card">NTC minus PT100<strong id="pDelta">—</strong><small id="pSteady">Waiting for both probes</small></div>
+ </div>
+ <div class="card">
+  <div class="pbar"><h2>Temperature · °C</h2><div class="pBtns"><button id="pRecent" aria-pressed="true">Last 2 min</button><button id="pAll" aria-pressed="false">Full run</button></div></div>
+  <canvas id="pTemps" class="pPlot" role="img" aria-label="Stock NTC and PT100 temperatures in degrees Celsius over elapsed time"></canvas>
+  <h2>Difference · °C</h2>
+  <canvas id="pDiff" class="pPlot" role="img" aria-label="Stock NTC minus PT100 in degrees Celsius over elapsed time"></canvas>
+  <div class="pFooter" id="pNote">Elapsed time in minutes and seconds. A positive difference means the S31 reads higher. Gaps mark missing or invalid readings.</div>
+ </div>
+ <div class="pData">
+  <div class="card"><h2>Packet and decoder</h2><p id="pMode">Waiting for an NTC packet.</p><code id="pFrame">—</code><p id="pConfig"></p></div>
+  <div class="card"><h2>Steady points</h2><p id="pPlateau">Each point averages 30 consecutive steady pairs.</p>
+   <small>Both readings must stay within a 0.30 °C span on the same decoder range. Verify equal probe placement before treating any difference as calibration error.</small>
+  </div>
+ </div>
+ <p>Start and stop on the S31 under <b>Settings → Diagnostics → Probe log</b>. Keep CAN and RS485 disconnected. Export before another run or restart. For switch analysis, an SD card also saves a <code>range_*.csv</code> packet trace alongside the paired CSV.</p>
+</section>
+<section id="network" role="tabpanel" hidden><div class="eyebrow">Connection settings</div><h1>At home. Or right here.</h1><div class="wide fields"><form class="card" id="wifiForm"><h2>Join home Wi-Fi</h2><p class="sub">Add your roaster to your home network here. Use Standalone or Standalone Web without an active controller, finish the roast and turn all outputs off. The hotspot stays available during setup.</p><label>Network name (SSID)<input id="ssid" maxlength="32" autocomplete="off" required></label><label>Password<input id="wifiPassword" type="password" maxlength="63" autocomplete="new-password"></label><button class="accent" style="margin-top:20px">Join network</button><p id="wifiResult" class="statusline" aria-live="polite"></p></form><div class="card"><h2>Current connection</h2><p id="networkInfo">Loading…</p><p class="sub">Screen and web controls work together. Select HiBean or Artisan mode on the touchscreen when using those clients. Touchscreen STOP + COOL remains available in every mode.</p><label>Artisan WebSocket address<input id="artisanAddress" readonly></label><p class="sub">No pairing key is required. Devices on this network can access the dashboard. Use a trusted local network.</p></div><div class="card"><h2>Direct hotspot</h2><p>Join the Cubean hotspot shown on the touchscreen using <strong>Capybara1</strong>, then open <strong>http://192.168.4.1</strong>. The dashboard opens directly.</p><p class="sub">The hotspot can be turned off from the touchscreen when idle. It is available again after a restart.</p></div>
+<div class="card"><h2>HiBean · shared controls</h2>
+<p>Choose <strong>Connect → HiBean BLE</strong> on the screen. In HiBean, select Cubean / CUBEAN_ESP32.</p>
+<details><summary>App sliders not following the screen?</summary>
+<p class="sub">Optional: import this file as a custom TC4 device in HiBean. Confirm the scan ID for CUBEAN_ESP32. On iOS use the UUID shown by the phone instead of a Bluetooth address.</p>
+<label>Bluetooth ID on this phone<input id="hiBeanId" maxlength="40" autocomplete="off"></label>
+<button id="hiBeanProfile">Download HiBean profile</button>
+<p class="sub">Maps BT, heat and fan. Importing and verifying controls in HiBean are separate steps. Verification can run the heater and fan.</p>
+</details></div></div></section>
+<section id="update" role="tabpanel" hidden><div class="eyebrow">Firmware</div><h1>Keep Cubean up to date.</h1><div class="card wide"><h2 id="version">Installed version —</h2><p>Select the <strong>_ota.bin</strong> application file from a Cubean VIEWE S31 Full release.</p><p class="sub">First select Standalone on the touchscreen, finish the roast and cooling, and stop all outputs. Keep power connected throughout the upload and restart.</p><label>Application firmware<input id="firmware" type="file" accept=".bin"></label><button class="accent" id="upload" style="margin:20px 0" disabled>Upload & restart</button><progress id="uploadProgress" max="100" value="0" hidden></progress><p id="updateResult" aria-live="polite">Checking roaster state…</p><p class="sub">The merged <strong>_full.bin</strong> image is for USB installation only. The first installation of this VIEWE Full edition must use USB. Later updates use its matching _ota.bin.</p></div><div class="card wide" style="margin-top:20px"><h2>Restart diagnostics</h2><p id="bootInfo" class="sub" style="overflow-wrap:anywhere"></p><p id="restartInfo">Open this tab to check the last boot reason.</p><p><a id="downloadRestart" href="/api/diagnostics" download="Cubean_restart_report.json">Download restart report</a></p><p class="sub">After an unexpected restart, download this report and send it with a description of what happened. It contains recent controls and memory readings, without Wi-Fi passwords or roast notes.</p></div></section>
+<div class="footer"><span id="footer">Cubean • Local network dashboard</span><span>Touchscreen STOP + COOL is always available.</span></div></div></main><div id="toast" class="toast" hidden role="alert"></div>
+<dialog id="resetDialog" class="preheat-dialog" aria-labelledby="resetTitle">
+<div class="dialog-heading"><h2 id="resetTitle">Start a new roast?</h2></div>
+<p>This ends the timer, turns off heat and clears this batch’s graph and milestones. An unfinished recording closes without a DROP. Cooling stays on until you finish it.</p>
+<p id="resetCard"></p><p id="resetStatus" role="status"></p>
+<div class="actions"><button id="keepBatch">Keep current roast</button><button class="accent" id="endBatch">Confirm new roast</button></div>
+<button id="resetStop" class="danger">STOP + COOL</button></dialog>
+<dialog id="preheatDialog" class="preheat-dialog" aria-labelledby="preheatTitle"><div class="dialog-heading"><h2 id="preheatTitle">Preheat your roaster</h2><button id="closePreheat" aria-label="Close preheat dialog">Close</button></div><p class="sub">Choose a target, then start. CHARGE switches to manual and keeps the current heat output.</p><label>Target temperature (°C)<input id="preheatTarget" type="number" inputmode="decimal" min="80" max="220" step="1" value="200"></label><div class="presets"><button data-preheat-preset="180">180°C</button><button data-preheat-preset="200">200°C</button><button data-preheat-preset="210">210°C</button></div><div class="auto-fields"><label>Warm-up<select id="fastRamp"><option value="on">Fast · 80% cap</option><option value="off">Normal</option></select></label>
+<label>Hold after ready (min)<input id="heatMinutes" type="number" min="0" max="15" step="1" required value="3"></label></div>
+<p id="preheatInfo" class="sub"></p><p id="preheatAvailability" role="status"></p><div class="actions"><button id="startPreheat" class="accent">Start preheat</button><button id="cancelPreheat">Cancel preheat / heat off</button></div><div class="actions"><button id="finishCool" hidden>Finish cooling / COOL off</button><button id="newBatch">New roast</button></div><button id="preheatStop" class="danger">STOP + COOL</button></dialog>
+<script src="/layout.js"></script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const palettes=[['#090b0e','#20242b','#f4f4f4','#e63946','#39d5c4'],['#f3efe5','#e6e0d5','#30332e','#6023a5','#007f78'],['#140b12','#25101d','#f7f3f5','#3ce6cf','#ffdf00'],['#fff5e6','#f4e5d2','#51301c','#dc773b','#258b7c']];
+const themeNames=['Vader','Jedi Linen','Cyberpunk','Cat Cafe'],tags=['CHARGE','DRY','FCs','FCe','SCs','DROP'],names=['Charge','Dry end','FC start','FC end','SC start','DROP'];
+let layoutEditor=null,sliders=null;
+let meterCurve=[],meterPoints=0;
+function meterColor(){return [1,3].includes(state?.theme)?'#8537ac':'#ddaaff'}
+function drawMeterStatus(connected){
+ const m=state?.roastSense,strip=$('#meterStrip'),tag=$('#agLegend');
+ tag.hidden=!meterPoints;tag.style.color=meterColor();
+ strip.hidden=(!m||m.state==='off')&&!meterPoints;
+ if(strip.hidden)return;
+ const row=connected&&m?.state==='live'&&Array.isArray(m.values)&&m.values.length===6&&m.values.every(Number.isFinite)?m.values:null;
+ const head=$('#meterHead');head.style.color=meterColor();
+ const s={off:'Off',scanning:'Searching',select:'Choose a meter on screen',connecting:'Connecting',ready:'Ready for CHARGE',starting:'Waiting for data',live:'No data',stale:'No fresh data',stopping:'Stopping',lost:'Meter disconnected'};
+ head.textContent='RoastSense · '+(row?'Agtron '+row[0].toFixed(1):connected?(m?.reconnecting?'Reconnecting':s[m?.state]||'No data'):'Screen disconnected');
+ $('#meterStats').textContent=row?['Crack '+row[1],'Yellow '+row[2],row[3]+' mm','Color RoR '+row[4].toFixed(1),'Meter '+row[5].toFixed(1)+' s'].join(' · '):connected&&m?.reconnecting?'Looking for your saved meter. You can also use Connect → RoastSense.':meterPoints?meterPoints+' recorded color samples':'Pair on the screen under Connect → RoastSense.';
+}
+let ws=null,state=null,samples=[],session=-1,reference=[],poll=null,reconnect=null,lastReceived=0,requestId=0,pendingRead=null,retryDelay=1000,busyUpdate=false,updateMessage="",toastTimer;
+const time=n=>`${Math.floor(n/60).toString().padStart(2,'0')}:${Math.floor(n%60).toString().padStart(2,'0')}`;
+function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,6000)}
+function send(command,extra={}){if(layoutEditor?.editing&&!['getData','stop'].includes(command))return;if(ws?.readyState!==WebSocket.OPEN){toast('Disconnected. Use the touchscreen controls.');return}if(command==='getData'&&pendingRead)return;const id=++requestId;if(command==='getData')pendingRead={id,at:Date.now()};ws.send(JSON.stringify({command,id,epoch:state?.controlEpoch,revision:state?.controlRevision,...extra}));return id}
+async function api(path,options={}){const r=await fetch(path,options);if(!r.ok){let j=await r.json().catch(()=>({error:r.statusText}));throw Error(j.error)}return r}
+// Separate from completed recording history. No automatic overlay or command.
+const roastFiles=(()=>{
+ const $pick=$('#rfPick'), $send=$('#rfUpload'), $name=$('#rfName'), $status=$('#rfStatus');
+ const path='/api/roast-files';
+ let chosen=null, saving=false, mounted=false, generation=0;
+ const usable=s=>/^[a-z0-9][a-z0-9._-]{0,66}\.json$/i.test(s)&&!s.includes('..')&&!/^(con|prn|aux|nul|com\d|lpt\d)\./i.test(s);
+ const isCurve=j=>j?.cubean_schema===2&&j.mode==='C'&&Array.isArray(j.cubean_rows)&&j.cubean_rows.length>=2&&j.cubean_rows.length<=3601&&
+  j.cubean_rows.every((r,i,a)=>Array.isArray(r)&&r.length===8&&Number.isInteger(r[0])&&r[0]>(i?a[i-1][0]:-1)&&r[0]<=3600&&
+  (r[1]===null||(Number.isFinite(r[1])&&r[1]>=-10&&r[1]<=300))&&(r[2]===null||(Number.isFinite(r[2])&&Math.abs(r[2])<=1e5))&&
+  r.slice(3,6).every(v=>Number.isInteger(v)&&v>=0&&v<=100)&&typeof r[6]==='boolean'&&Number.isInteger(r[7])&&r[7]>=-2&&r[7]<=5)&&
+  j.cubean_rows.filter(r=>r[1]!==null).length>=2;
+ function profile(j){
+  if(!isCurve(j)||'dataList'in j)throw Error('Use a Cubean v2 roast with BT, heat and fan.');
+  const rows=j.cubean_rows,n=rows.length,idx=j.timeindex;
+  const marked=(event,slot,t)=>rows.some(r=>r[7]===event&&r[0]===t)||
+   (Array.isArray(idx)&&idx.length===8&&Number.isInteger(idx[slot])&&rows[idx[slot]]?.[0]===t);
+  if(rows.at(-1)[0]<=90||!marked(0,0,0)||!marked(5,6,n-1)||
+     rows.some((r,i)=>r[0]!==i||r[1]==null||r[1]<1||r[1]>220||r[4]<10||(r[6]&&i<n-1)||r[7]===-2))
+   throw Error('Draft requires complete CHARGE-to-DROP data, more than 90 s, BT 1–220 °C and fan at least 10%.');
+  const weight=j.weight??[0,0,'g'];
+  if(!Array.isArray(weight)||weight.length!==3||weight[2]!=='g'||!Number.isFinite(weight[0])||weight[0]<0||weight[0]>5000)
+   throw Error('Check the source batch weight in grams.');
+  // Same rule as the MCP draft: anchor output edges and events, then
+  // split the remaining interval with the greatest temperature error.
+  const keep=new Set([0,n-1,rows.reduce((p,r,i)=>r[1]<rows[p][1]?i:p,0)]),rapid=[];
+  const markers=[0,1,2,3,4,5].map((event,k)=>{
+   const r=rows.findLast(v=>v[7]===event);
+   return r?r[0]:Array.isArray(idx)&&idx.length===8?idx[[0,1,2,3,4,6][k]]:-1
+  });
+  rows.forEach((r,i)=>{
+   if(r[7]>=0||markers.includes(i))keep.add(i);
+   if(i&&(r[3]!==rows[i-1][3]||r[4]!==rows[i-1][4])){keep.add(i-1);keep.add(i)}
+   if(i&&Math.abs(r[3]-rows[i-1][3])>=30)rapid.push(time(i))
+  });
+  if(keep.size>64)throw Error('Use Overlay. The 64-point draft cannot preserve all output changes and events.');
+  let keys,worst;
+  for(;;){
+   keys=[...keep].sort((a,b)=>a-b);worst=0;let split=null;
+   for(let k=1;k<keys.length;k++){
+    const a=keys[k-1],b=keys[k];
+    for(let i=a+1;i<b;i++){
+     const error=Math.abs(rows[i][1]-(rows[a][1]+(rows[b][1]-rows[a][1])*(i-a)/(b-a)));
+     if(error>worst){worst=error;split=i}
+    }
+   }
+   if(keys.length===64||split===null||worst<.001)break;
+   keep.add(split)
+  }
+  const title=Array.from(typeof j.beans==='string'?j.beans.replace(/[\u0000-\u001f\s]+/g,' ').trim():'');
+  while(new TextEncoder().encode(title.join('')).length>60)title.pop();
+  const label=title.join('')||'Roast file';
+  const p={name:label,context:label,weight:weight[0],trackAfter:90,maxSeconds:n-1,heatLimit:Math.max(1,...rows.map(r=>r[3])),
+    trim:10,fanMinimum:Math.min(...rows.map(r=>r[4])),tempLimit:Math.min(240,Math.max(80,...rows.map(r=>r[1]+10))),
+    points:keys.map(i=>[i,rows[i][1],rows[i][3],rows[i][4]])};
+  const notes=['Draft only. Review the batch, heat, fan and controller limits before staging.',
+    keys.length+' points from '+n+' samples. Maximum curve approximation error: '+worst.toFixed(2)+' °C.'];
+  if(rapid.length)notes.push('Check rapid heat changes at '+rapid.slice(0,6).join(', ')+'.');
+  if(Number.isFinite(state?.autoControl?.limit)&&p.heatLimit>state.autoControl.limit)notes.push('Recorded heat exceeds your current controller limit. Review the schedule.');
+  return {p,notes:notes.join(' ')}
+ }
+ function gate(live){
+  const reason=saving?'Saving and checking the file…':!live||!state?.bootId?'Waiting for the screen…':
+   !mounted||state.sd===false?'No SD card mounted.':!state.layoutIdle||state.mode!==0||busyUpdate?'Upload while idle in Standalone, with all outputs off.':
+   !chosen?'Choose a JSON file up to 512 KiB.':!usable($name.value)?'Start with a letter or digit. Use letters, digits, dots, _ or - and end in .json.':'';
+  $send.disabled=!!reason;
+  $pick.disabled=$name.disabled=saving;
+  if($('#rfHint').textContent!==reason)$('#rfHint').textContent=reason;
+ }
+ function update(){gate(ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500)}
+ $name.oninput=update;
+ $pick.onchange=async()=>{
+  chosen=null;$('#rfChoice').hidden=true;$status.textContent='';update();
+  const f=$pick.files[0];if(!f)return;
+  try{
+   if(!/\.json$/i.test(f.name)||!f.size||f.size>524288)throw Error('Choose a nonempty .json file up to 512 KiB.');
+   const j=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));
+   if(!j||typeof j!=='object')throw Error('Choose a JSON object or array.');
+   if(f!==$pick.files[0])return;
+   const base=f.name.slice(0,-5).replace(/[^A-Za-z0-9._-]+/g,'_').replace(/\.{2,}/g,'_').replace(/^[^A-Za-z0-9]+/,'').slice(0,67);
+   $name.value=(base||'roast')+'.json';
+   const details=isCurve(j)?[typeof j.beans==='string'?j.beans.slice(0,80):'Cubean v2',
+     Number.isFinite(j.weight?.[0])&&j.weight?.[2]==='g'?j.weight[0]+' g':'',time(j.cubean_rows.at(-1)[0]),j.cubean_rows.length+' samples'].filter(Boolean).join(' · '):'JSON · storage only';
+   $('#rfPreview').textContent=details+' · '+f.size.toLocaleString()+' bytes';
+   $('#rfChoice').hidden=false;chosen=f;
+  }catch(e){if(f===$pick.files[0])$status.textContent=e instanceof SyntaxError||e instanceof TypeError?'Invalid UTF-8 JSON. Check the file and try again.':e.message}
+  update()
+ };
+ async function refresh(){
+  const gen=++generation, list=$('#rfList');
+  try{
+   const j=await(await api(path)).json();if(gen!==generation)return;
+   mounted=j.sd;list.replaceChildren();
+   $('#rfCount').textContent=j.sd?j.files.length+' / '+j.capacity+' files':'Offline';
+   if(!j.files.length)list.textContent=j.sd?'No files saved yet.':'Insert an SD card in the VIEWE screen.';
+   for(const file of j.files){
+    const row=document.createElement('div'), title=document.createElement('div'), actions=document.createElement('div');
+    row.className='historyrow';actions.className='actions';
+    title.textContent=file.name;const size=document.createElement('small');
+    size.textContent=file.bytes.toLocaleString()+' bytes';title.append(size);
+    const url=path+'?name='+encodeURIComponent(file.name);
+    const a=document.createElement('a');a.href=url;a.download=file.name;a.textContent='Download';
+    const b=document.createElement('button');b.textContent='Overlay';b.onclick=async()=>{
+     try{
+      b.disabled=true;
+      const j=await(await api(url)).json();
+      if(!isCurve(j))throw Error('This file is stored. Overlay needs Cubean v2 data in °C.');
+      reference=j.cubean_rows;$('#refLabel').hidden=false;$('#clearReference').hidden=false;tab('roast');
+     }catch(e){$status.textContent=e.message}finally{b.disabled=false}
+    };
+    const draft=document.createElement('button');draft.textContent='Create draft';
+    draft.onclick=async()=>{
+     try{
+      draft.disabled=true;
+      const {p,notes}=profile(await(await api(url)).json());
+      tab('assist');fillProfile(p);
+      $('#fileDraftReview').textContent=notes;$('#fileDraftReview').hidden=false;
+      $('#fileDraftReview').scrollIntoView({block:'center'})
+     }catch(e){$status.textContent=e.message}finally{draft.disabled=false}
+    };
+    actions.append(a,b,draft);row.append(title,actions);list.append(row)
+   }
+  }catch(e){if(gen===generation){list.textContent='Cannot list files. '+e.message;mounted=false;$('#rfCount').textContent=''}}
+  update()
+ }
+ $send.onclick=async()=>{
+  update();if($send.disabled)return;
+  const f=chosen,name=$name.value;saving=true;$status.textContent='';update();
+  try{
+   const r=await fetch(path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Cubean-File':name,'X-Cubean-Boot':state.bootId},body:f,signal:AbortSignal.timeout(25000)});
+   const result=await r.json();
+   if(!r.ok){$status.textContent=result.error||'Upload rejected.';return}
+   if(!result.verified||result.bytes!==f.size||result.name.toLowerCase()!==name.toLowerCase())throw Error('Unknown response');
+   $status.textContent=(result.duplicate?'Already saved: ':'Saved and verified: ')+result.name;
+   chosen=null;$pick.value='';$('#rfChoice').hidden=true;
+   await refresh()
+  }catch(e){$status.textContent='Could not confirm the save. Refresh the file list before retrying.'}
+  finally{saving=false;update()}
+ };
+ $('#rfRefresh').onclick=refresh;
+ return {gate,refresh}
+})();
+function controls(){
+ const live=ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500;
+ if(!live&&state&&!waitingForBoot&&!busyUpdate&&!linkWasLost){
+  linkWasLost=true;linkMessage('Live status is late. Check the touchscreen.');
+ }
+ expireAssist();
+ gateAssist(live&&!busyUpdate);
+ drawMeterStatus(live);
+ drawArc(live);
+ roastFiles.gate(live);
+ layoutEditor?.update(live&&state?.layoutIdle===true&&!busyUpdate);
+ const editing=!!layoutEditor?.editing,own=live&&state?.sharedControl&&state?.canControl&&!busyUpdate;
+ updateAutoControls(live,editing);
+ $$('[data-adjust],[data-toggle],[data-mark]').forEach(b=>b.disabled=!own||editing);
+ sliders?.update(own&&!editing);
+ $('#stop').disabled=!live||!state?.sharedControl||busyUpdate;
+ $('#connection').textContent=live?'Connected':'Disconnected';$('#connection').classList.toggle('disconnected',!live);
+ $('#upload').disabled=!live||!state?.otaAllowed||!$('#firmware').files.length||busyUpdate||editing;
+ $('#controlHint').textContent=!live?'Disconnected. The roast continues on the controller; use its touchscreen.':!state?.sharedControl?'Reload the dashboard after updating Cubean.':!state.canControl?state.controlBlock||'Check the device status.':(state.mode===0?'Web and touchscreen work together. Closing this page does not stop the roast.':state.mode===1?'HiBean, screen and web share heat and fan.'+(state.hiBeanHeating?' HiBean is supervising heat.':''):`Adjusting an output switches from ${state.owner} to Screen + Web without resetting the roast.`)+(state.pid?' PID is active; adjusting heat switches to manual.':'');
+ if(!busyUpdate)$('#updateResult').textContent=updateMessage||(state?.otaAllowed?'Ready for an application firmware upload.':'Select local Standalone and stop the roast and all outputs to enable updates.');
+}
+
+function createSliders(){
+ const entries=$$('[data-level]').map(input=>({input,kind:input.dataset.level,active:null,pending:null,pointer:null,blocked:false}));
+ let enabled=false;
+ const available=()=>enabled&&ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500&&state?.canControl&&state?.sharedControl&&!busyUpdate&&!layoutEditor?.editing;
+ const current=e=>Math.max(0,Math.min(100,Number(state?.data[e.kind==='heat'?'Heat':'Fan'])||0));
+ function paint(e,value,message=''){
+  e.input.value=String(value);e.input.style.setProperty('--level',value+'%');
+  e.input.setAttribute('aria-valuetext',value+' percent'+(message?', '+message:''));
+  $('#'+e.kind+'Preview').textContent=value+'%'+(message?' · '+message:'');
+ }
+ function restore(e){e.active=null;e.pending=null;e.blocked=e.pointer!==null;paint(e,current(e));}
+ function start(e){
+  if(!available()||e.blocked||(!Number.isInteger(state?.controlEpoch)||!Number.isInteger(state?.controlRevision)))return false;
+  e.active={epoch:state.controlEpoch,revision:state.controlRevision,socket:ws};e.pending=null;return true;
+ }
+ function valid(e){return available()&&!e.blocked&&e.active?.epoch===state?.controlEpoch&&e.active?.revision===state?.controlRevision&&e.active?.socket===ws;}
+ for(const e of entries){
+  e.input.addEventListener('pointerdown',event=>{
+   if(!event.isPrimary||event.button!==0)return;
+   e.pointer=event.pointerId;e.blocked=false;start(e);
+  });
+  e.input.addEventListener('input',()=>{
+   // Also supports accessibility input that does not emit pointer/key events.
+   if(!e.active&&!start(e)){paint(e,current(e));return;}
+   if(!valid(e)){restore(e);return;}
+   const value=Number(e.input.value);paint(e,value,e.pointer!==null?'release to apply':'ready to apply');
+  });
+  e.input.addEventListener('change',()=>{
+   if(!valid(e)){restore(e);return;}
+   const value=Number(e.input.value);e.active=null;
+   if(!Number.isInteger(value)||value<0||value>100){restore(e);return;}
+   const id=send(e.kind==='heat'?'setHeat':'setFan',{value});
+   if(id===undefined){restore(e);return;}
+   e.pending={id,value,epoch:state.controlEpoch,socket:ws,at:Date.now(),ack:false};
+   paint(e,value,'applying…');
+  });
+  e.input.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();restore(e);return;}
+   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key))start(e);
+  });
+  window.addEventListener('pointerup',event=>{
+   if(e.pointer!==event.pointerId)return;
+   e.pointer=null;
+   // Let the native range commit event finish before clearing a cancelled gesture.
+   setTimeout(()=>{if(e.pointer===null){e.blocked=false;if(e.active)restore(e);}},0);
+  });
+  window.addEventListener('pointercancel',event=>{
+   if(e.pointer!==event.pointerId)return;
+   restore(e);e.pointer=null;setTimeout(()=>e.blocked=false,0);
+  });
+ }
+ return {
+  update(canUse){
+   enabled=!!canUse;
+   for(const e of entries){
+    e.input.disabled=!enabled;
+    if(!available()||(e.active&&(e.active.epoch!==state.controlEpoch||e.active.revision!==state.controlRevision||e.active.socket!==ws))||(e.pending&&(e.pending.epoch!==state.controlEpoch||e.pending.socket!==ws))){restore(e);continue;}
+    if(e.pending&&Date.now()-e.pending.at>3500){restore(e);toast('Slider change was not confirmed. Showing the device value.');}
+    if(!e.active&&!e.pending)paint(e,current(e));
+   }
+  },
+  response(reply){for(const e of entries)if(e.pending&&e.pending.id===reply.id){if(reply.ok)e.pending.ack=true;else restore(e);}},
+  received(){for(const e of entries)if(e.pending?.ack){e.pending=null;if(!e.active)paint(e,current(e));}},
+  cancel(){for(const e of entries)restore(e);}
+ };
+}
+
+let waitingForBoot=true,bootChanges=0,sameBootReconnects=0,linkWasLost=false;
+function linkMessage(message){
+ const el=$('#linkEvent');el.hidden=!message;el.textContent=message;
+}
+function lostConnection(){
+ waitingForBoot=true;lastReceived=0;
+ if(state)linkMessage('Connection lost. S31 restart status unknown. Check the touchscreen.');
+ resetAssistConnection();
+}
+function observeBoot(s){
+ const old=state?.bootId,now=s.bootId;
+ const changed=!!(old&&now&&old!==now);
+ const differentDevice=!!(state?.arcController&&s.arcController&&state.arcController!==s.arcController);
+ if(changed||differentDevice){
+  resetAssistConnection();
+  sliders?.cancel();session=-1;samples=[];meterCurve=[];meterPoints=0;
+  if(differentDevice){
+   bootChanges=sameBootReconnects=0;
+   linkMessage('Different controller detected. Verify the device address before use.');
+  }else{
+   bootChanges++;
+   linkMessage('New S31 boot detected. Check the screen and download the restart report under Update.');
+  }
+ }else if((waitingForBoot||linkWasLost)&&old&&now){
+  sameBootReconnects++;
+  linkMessage('Reconnected to the same S31 boot. The boot ID is unchanged.');
+ }else if(waitingForBoot&&state){
+  linkMessage('Reconnected. Boot ID unavailable.');
+ }
+ waitingForBoot=false;linkWasLost=false;
+ if(now){
+  const age=Number.isFinite(s.uptimeSeconds)?' · Uptime '+time(s.uptimeSeconds):'';
+  $('#bootInfo').textContent='Boot '+now+age+' · New boots seen on this page '+bootChanges+' · Same-boot recoveries '+sameBootReconnects;
+  if(s.resetReason)$('#restartInfo').textContent='Current boot reason · '+s.resetReason;
+ }
+}
+function connect(){lostConnection();sliders?.cancel();preheatPending=null;resetPending=null;$('#resetDialog').close();configPending=null;pendingRead=null;clearTimeout(reconnect);clearInterval(poll);if(ws){ws.onclose=null;ws.close()}ws=new WebSocket(`ws://${location.host}/ws`);lastReceived=0;
+ const socket=ws;ws.onopen=()=>{if(socket!==ws)return;send('getData',{since:samples.length,session});poll=setInterval(()=>send('getData',{since:samples.length,session}),1000)};
+ ws.onmessage=e=>{if(socket!==ws||socket.readyState!==WebSocket.OPEN||busyUpdate)return;let s;try{s=JSON.parse(e.data)}catch{return}if(s.id===pendingRead?.id)pendingRead=null;if(typeof s.ok==='boolean'){
+   sliders?.response(s);autoReply(s);const readOnly=assistReply(s);
+
+   if(s.error)toast(s.error);
+   if(!readOnly)send('getData',{since:samples.length,session});controls();return;
+ }
+ if(s.error){toast(s.error);return}if(!s.data)return;pendingRead=null;retryDelay=1000;lastReceived=Date.now();
+ observeBoot(s);
+ state=s;
+ if(refreshConfig){refreshConfig=false;loadControlForm()}
+ if(session!==s.session||s.offset===0){samples=[];meterCurve=[];meterPoints=0}
+ session=s.session;if(s.offset!==samples.length){samples=[];session=-1;return}
+ const colors=new Map((s.roastSense?.rows||[]).map(r=>[r[0],r[1]]));
+ for(const row of s.samples){
+  const ag=colors.get(row[0]);
+  if(Number.isFinite(ag))meterPoints++;
+  if(meterCurve.length&&row[0]>meterCurve.at(-1)[0]+1)meterCurve.push([row[0]-1,null]);
+  meterCurve.push([row[0],ag??null]);
+ }
+ samples.push(...s.samples);sliders?.received();render();if(s.more)setTimeout(()=>send('getData',{since:samples.length,session}),50);};
+ ws.onclose=()=>{if(socket!==ws)return;lostConnection();clearInterval(poll);pendingRead=null;sliders?.cancel();controls();if(!busyUpdate&&navigator.onLine){reconnect=setTimeout(connect,retryDelay+Math.random()*250);retryDelay=Math.min(8000,retryDelay*2)}};ws.onerror=()=>{toast('Connection failed. Check your Wi-Fi connection and device address.');};
+}
+let paintedTheme=-1;
+function render(){let s=state,d=s.data,t=Math.max(0,Math.min(3,s.theme));if(t!==paintedTheme){paintedTheme=t;palettes[t].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent','--other'][i],v));document.documentElement.style.setProperty('--line',palettes[t][2]+'28');document.documentElement.style.setProperty('--radius',t===2?'3px':'18px');document.body.classList.toggle('cat',t===3);}$('#themeName').textContent=themeNames[t];let temp=x=>s.fahrenheit?x*1.8+32:x;$('#bt').textContent=s.fresh?`${temp(d.BT).toFixed(1)}°${s.fahrenheit?'F':'C'}`:'—';$('#ror').textContent=s.fresh&&Number.isFinite(d.RoR)?`${(d.RoR*(s.fahrenheit?1.8:1)).toFixed(1)}°/min`:'—';$('#clock').textContent=time(s.elapsed);$('#heat').textContent=d.Heat+'%';$('#fan').textContent=d.Fan+'%';$('#drum').innerHTML='Drum<br>'+(d.Drum?'ON':'OFF');$('#cool').innerHTML='Cool<br>'+(d.Cool?'ON':'OFF');$('#controlMode').textContent=s.mode===0?'Screen + Web':s.owner;$('#notice').textContent=s.notice;$('#graphHint').textContent=s.running?'Recording on device · '+samples.length+' samples':samples.length?'Roast retained · choose Charge to begin a new recording':'Press Charge to start recording.';$$('[data-mark]').forEach((b,i)=>{b.classList.toggle('done',s.events[i]>=0);b.querySelector('small').textContent=s.events[i]>=0?time(s.events[i]):'—'});controls();assistLive();requestDraw();}
+let drawPending=false;function requestDraw(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;draw()})}
+function draw(){if(document.hidden||$('#roast').hidden)return;const c=$('#graph'),rect=c.getBoundingClientRect();if(!rect.width)return;const ratio=devicePixelRatio||1;const pw=Math.round(rect.width*ratio),ph=Math.round(rect.height*ratio);if(c.width!==pw)c.width=pw;if(c.height!==ph)c.height=ph;const ctx=c.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,rect.width,rect.height);const w=rect.width,h=rect.height,L=47,R=48,T=28,B=32,W=w-L-R,H=h-T-B,style=getComputedStyle(document.documentElement);const color=k=>style.getPropertyValue(k).trim();let maxSec=Math.max(600,Math.ceil(Math.max(samples.at(-1)?.[0]||0,reference.at(-1)?.[0]||0)/300)*300);const x=s=>L+s/maxSec*W,y=t=>T+H-t/300*H,yr=r=>T+H-(r+30)/90*H;ctx.font='11px system-ui';ctx.fillStyle=color('--ink');ctx.strokeStyle=color('--line');ctx.lineWidth=1;for(let i=0;i<=6;i++){let yy=y(i*50);ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(w-R,yy);ctx.stroke();ctx.textAlign='right';ctx.fillText(Math.round(state?.fahrenheit?i*90+32:i*50),L-9,yy+4);ctx.textAlign='left';ctx.fillText(Math.round((-30+i*15)*(state?.fahrenheit?1.8:1)),w-R+9,yy+4)}for(let i=0;i<=5;i++){let xx=x(maxSec*i/5);ctx.beginPath();ctx.moveTo(xx,T);ctx.lineTo(xx,h-B);ctx.stroke();ctx.textAlign='center';ctx.fillText(time(maxSec*i/5),xx,h-9)}ctx.textAlign='left';ctx.fillText(state?.fahrenheit?'BT °F':'BT °C',0,12);if(meterPoints){ctx.fillStyle=meterColor();ctx.textAlign='center';ctx.fillText(state?.fahrenheit?'Agtron':'Agtron · left scale',w/2,12);if(state?.fahrenheit){ctx.textAlign='left';for(let a=0;a<=200;a+=50)ctx.fillText(String(a),L+4,y(a)-3)}ctx.fillStyle=color('--ink')}ctx.textAlign='right';ctx.fillText(state?.fahrenheit?'RoR °F/min':'RoR °C/min',w,12);
+ ctx.save();ctx.beginPath();ctx.rect(L,T,W,H);ctx.clip();function line(rows,col,index,scale,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.setLineDash(dash);ctx.beginPath();let started=false;rows.forEach(p=>{if(!Number.isFinite(p[index])){started=false;return}let xx=x(p[0]),yy=scale(p[index]);if(started)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy);started=true});ctx.stroke();ctx.setLineDash([])}line(reference,color('--ink'),1,y,[5,5]);if(meterPoints)line(meterCurve,meterColor(),1,y);line(samples,color('--accent'),1,y);if(state?.showRor!==false)line(samples,color('--other'),2,yr);ctx.restore();(state?.events||[]).forEach((s,i)=>{if(s<0)return;let xx=x(s);ctx.strokeStyle=color('--accent');ctx.globalAlpha=.5;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(xx,T);ctx.lineTo(xx,h-B);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;ctx.fillStyle=color('--ink');ctx.textAlign='center';ctx.fillText(['CH','DE','FCs','FCe','SCs','DROP'][i],Math.max(L+10,Math.min(w-R-10,xx)),T+14+(i%2)*15)});}
+function tab(name){if(name!=='roast')layoutEditor?.cancel('Unsaved layout edits cancelled when leaving Roast.');$$('[role=tabpanel]').forEach(e=>e.hidden=e.id!==name);$$('[data-tab]').forEach(e=>e.setAttribute('aria-selected',String(e.dataset.tab===name)));if(name==='storage')roastFiles.refresh();if(name==='history')loadHistory();if(name==='network'||name==='update')loadNetwork();if(name==='roast')requestDraw();if(name==='control')loadControlForm();if(name==='assist')assistRequest('get')}
+function hiBeanConfig(identifier){
+ const suffix='-b5a3-f393-e0a9-e50e24dcca9e';
+ const range=cmd=>({enabled:true,mode:'range',commandTemplate:cmd+';{value}',safeValue:0,range:{min:0,max:100,step:1}});
+ return {kind:'hibean.tc4.custom.profile',profileVersion:1,config:{
+  schemaVersion:2,transportType:'ble',
+  transport:{identifier,serviceUuid:'6e400001'+suffix,writeCharacteristicUuid:'6e400002'+suffix,notifyCharacteristicUuid:'6e400003'+suffix},
+  initializationCommands:[],actuatorCommandSeparator:'\n',
+  statusPolling:{command:'READ;POLL',intervalMillis:1000,messageSeparator:'\r\n',fields:[
+   {index:2,type:'double',signal:'bean_temperature'},
+   {index:3,type:'integer',signal:'heater_power'},
+   {index:4,type:'integer',signal:'fan_speed'}]},
+  actuators:{heater:range('OT1'),fan:range('OT2')}
+ }};
+}
+$('#hiBeanProfile').onclick=()=>{
+ const id=$('#hiBeanId').value.trim();
+ if(!/^(?:[a-f0-9]{2}:){5}[a-f0-9]{2}$|^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))return toast('Enter the Bluetooth address or UUID from the HiBean scan.');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(hiBeanConfig(id),null,2)],{type:'application/json'}));
+ link.download='Cubean_HiBean_TC4.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+};
+async function loadNetwork(){try{const j=await(await api('/api/network')).json();if(!$('#hiBeanId').value)$('#hiBeanId').value=j.hiBeanAddress||'';$('#networkInfo').textContent=`${j.status}. Home IP: ${j.ip||'not connected'}. Hotspot: ${j.ap||'off'}.`;$('#artisanAddress').value=`ws://${j.ip||location.hostname}/artisan`;$('#version').textContent='Installed version '+j.version;$('#restartInfo').textContent=j.resetReason?`This boot: ${j.resetReason}. Uptime: ${Math.floor((j.uptimeSeconds||0)/60)} minutes.`:'Restart details need firmware 0.5.2 or later.';$('#footer').textContent='Cubean '+j.version+' • Local network dashboard'}catch(e){toast(e.message)}}
+async function loadHistory(){try{const j=await(await api('/api/history')).json(),list=$('#files');list.replaceChildren();list.className=j.files.length?'':'empty';if(!j.files.length)list.textContent=j.sd?'No completed roasts yet.':'Insert an SD card to save roast history.';for(const name of [...j.files].reverse()){const row=document.createElement('div');row.className='historyrow';const text=document.createElement('span');text.textContent=name;row.append(text);const a=document.createElement('div');a.className='actions';for(const mode of ['Overlay','Download','Use profile']){const b=document.createElement('button');b.textContent=mode;b.onclick=async()=>{try{const r=await api('/api/download?name='+encodeURIComponent(name));if(mode==='Download'){const url=URL.createObjectURL(await r.blob()),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}else if(mode==='Use profile'){fillProfile(profileFromRoast(await r.json()));tab('assist')}else{const data=await r.json();reference=data.cubean_rows||data.timex.map((t,i)=>[t,data.temp2[i]<0?null:data.temp2[i]]);$('#refLabel').hidden=false;$('#clearReference').hidden=false;tab('roast')}}catch(e){toast(e.message)}};a.append(b)}row.append(a);list.append(row)}}catch(e){toast(e.message)}}
+$$('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('#stop').onclick=()=>{sliders?.cancel();send('stop')};$$('[data-adjust]').forEach(b=>b.onclick=()=>{const [kind,sign]=b.dataset.adjust.split(':');send(kind==='heat'?'setHeat':'setFan',{value:Math.max(0,Math.min(100,state.data[kind==='heat'?'Heat':'Fan']+Number(sign)*state.step))})});$$('[data-toggle]').forEach(b=>b.onclick=()=>send('set'+b.dataset.toggle,{value:state.data[b.dataset.toggle]?0:100}));tags.forEach((tag,i)=>{const b=document.createElement('button');b.dataset.mark=tag;b.textContent=names[i];const small=document.createElement('small');small.textContent='—';b.append(small);if(i===0){const paw=document.createElement('span');paw.className='paw';paw.textContent='🐾';b.append(paw)}b.onclick=()=>{if(tag==='DROP')sliders?.cancel();send('mark',{event:tag})};$('#marks').append(b)});
+$('#refreshHistory').onclick=loadHistory;$('#clearReference').onclick=()=>{reference=[];$('#refLabel').hidden=true;$('#clearReference').hidden=true;requestDraw()};$('#wifiForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:$('#ssid').value,password:$('#wifiPassword').value})});$('#wifiPassword').value='';$('#wifiResult').textContent='Settings queued. Check the touchscreen for the home IP address.';setTimeout(loadNetwork,3000)}catch(e){$('#wifiResult').textContent=e.message}};
+$('#firmware').onchange=()=>{updateMessage='';controls()};
+
+async function confirmUpdatedImage(expected){
+ let observed='unavailable';
+ for(let attempt=0;attempt<20;attempt++){
+  await new Promise(resolve=>setTimeout(resolve,2000));
+  try{
+   const response=await fetch('/api/network',{cache:'no-store',signal:AbortSignal.timeout(2000)});
+   if(!response.ok)continue;
+   const info=await response.json();observed=info.version||'unknown';
+   if(info.firmwareSha===expected.sha&&info.version===expected.version){
+    busyUpdate=false;updateMessage=`Update complete. Running firmware ${info.version} confirmed.`;
+    $('#updateResult').textContent=updateMessage;connect();loadNetwork();return;
+   }
+  }catch{}
+ }
+ busyUpdate=false;updateMessage=`Upload was accepted, but the new firmware could not be confirmed. Last reported version: ${observed}. Check the touchscreen before retrying.`;
+ $('#updateResult').textContent=updateMessage;connect();
+}
+$('#upload').onclick=async()=>{
+ const file=$('#firmware').files[0];if(!file||!state?.otaAllowed||busyUpdate)return;
+ if(!/_ota\.bin$/i.test(file.name)){toast('Select the release application file ending in _ota.bin.');return}
+ let expected;
+ try{
+  const header=new Uint8Array(await file.slice(0,288).arrayBuffer());
+  if(file.size<1024||file.size>0x600000||header[0]!==0xe9||header[12]!==0x20||header[13]!==0)throw Error('Select a Cubean VIEWE S31 Full application _ota.bin, not the merged USB image.');
+  expected={version:new TextDecoder().decode(header.slice(48,80)).split('\0')[0],sha:[...header.slice(176,208)].map(n=>n.toString(16).padStart(2,'0')).join('')};
+ }catch(e){toast(e.message);return}
+ if(!state?.otaAllowed||busyUpdate)return;
+ busyUpdate=true;resetAssistConnection();updateMessage='';clearInterval(poll);if(ws){ws.onclose=null;ws.close()}pendingRead=null;controls();
+ $('#uploadProgress').hidden=false;$('#uploadProgress').value=0;$('#updateResult').textContent='Uploading. Keep device power connected.';
+ const xhr=new XMLHttpRequest();xhr.open('POST','/api/update');xhr.timeout=240000;xhr.setRequestHeader('Content-Type','application/octet-stream');
+ xhr.upload.onprogress=e=>{if(e.lengthComputable)$('#uploadProgress').value=e.loaded/e.total*100};
+ const fail=msg=>{busyUpdate=false;updateMessage=msg;$('#updateResult').textContent=msg;connect()};
+ xhr.onload=()=>{
+  if(xhr.status===200){
+   let result;try{result=JSON.parse(xhr.responseText)}catch{}
+   if(result?.ok!==true){fail('The device did not confirm image validation. Check the touchscreen and current firmware before retrying.');return}
+   $('#updateResult').textContent='Image verified. Restarting and checking the installed firmware…';confirmUpdatedImage(expected);
+  }else{
+   let msg=`Update failed (HTTP ${xhr.status}); current firmware retained.`;
+   try{const detail=JSON.parse(xhr.responseText).error;if(detail)msg=detail}catch{const detail=xhr.responseText.trim().slice(0,240);if(detail)msg+=' '+detail}
+   fail(msg);
+  }
+ };
+ xhr.onerror=()=>fail('Connection lost. Check the touchscreen and installed firmware before retrying.');
+ xhr.ontimeout=()=>fail('Upload timed out. Check the touchscreen and installed firmware before retrying.');xhr.send(file);
+};
+
+
+const autoFieldNames=['kind','kp','ki','kd','limit','slew','period','b0','wc','wo','fan','band','dwell','timeout'];
+let resetPending=null,reviewedBatch=null;
+function needsNewBatch(){return !state?.autoControl?.preheating&&(state?.running||state?.events?.[5]>=0)}
+function reviewBatch(){
+ sliders?.cancel();$('#preheatDialog').close();
+ reviewedBatch={epoch:state?.controlEpoch,revision:state?.controlRevision};
+ $('#resetStatus').textContent='';
+ $('#resetCard').textContent=state?.sd&&!state?.sdFailed?'Saved files and your background stay available.':'Unsaved data will be lost if SD recording is unavailable.';
+ $('#resetDialog').showModal();controls();
+}
+$('#newBatch').onclick=reviewBatch;
+$('#keepBatch').onclick=()=>$('#resetDialog').close();
+$('#endBatch').onclick=()=>{resetPending=send('newRoast',{...reviewedBatch,confirm:true});controls()};
+$('#resetStop').onclick=()=>send('stop');
+$('#finishCool').onclick=()=>{sliders?.cancel();send('setCool',{value:0})};
+let configEpoch=null,configRevision=null,configPending=null,preheatPending=null,refreshConfig=false;
+function loadControlForm(){
+ const ac=state?.autoControl;if(!ac)return;
+ for(const name of autoFieldNames)$('#control-'+name).value=String(ac[name]);
+ $('#holdTarget').value=String(ac.target);configEpoch=state.controlEpoch;configRevision=state.controlRevision;
+ $('#controlFormStatus').textContent='Current device settings loaded.';
+}
+function updateAutoControls(live,editing){
+ const ac=state?.autoControl,available=live&&!!ac&&!busyUpdate&&!editing;
+ $('#preheat').disabled=!available;$('#openPreheat').disabled=!available;
+ $('#heatAction').textContent=needsNewBatch()?'NEW ROAST':'PREHEAT';
+ $('#preheatStatus').textContent=needsNewBatch()?'Reset batch':ac?.preheating?
+  (ac.ready?'Ready · ':ac.ramping?'Ramp · ':'Holding · ')+ac.target+'°C'+(ac.holdRemaining?' · '+time(ac.holdRemaining):''):'Set temperature';
+ $('#newBatch').disabled=$('#endBatch').disabled=!available||!!resetPending;
+ $('#resetStop').disabled=!live||!state?.sharedControl||busyUpdate;
+ $('#finishCool').hidden=!state?.data?.Cool;$('#finishCool').disabled=!available||!state?.canControl;
+ $('#startPreheat').hidden=!!state?.data?.Cool;
+ $('#autoStatus').textContent=ac?`${ac.name} · ${ac.preheating?(ac.ready?'Preheat ready':'Preheating'):ac.active?'Temperature hold active':'Manual heat'} · ${ac.target}°C`:'';
+ $('#saveControl').disabled=!available||!state.canControl||ac.active||!!configPending;
+ $('#reloadControl').disabled=!available;$('#setHoldTarget').disabled=!available||!state.canControl;
+ $('#toggleHold').disabled=!available||!state.canControl||(!ac?.active&&!ac?.canStart);
+ $('#toggleHold').textContent=ac?.active?'Hold OFF / heat off':'Enable temperature hold';
+ $('#startPreheat').disabled=!available||!ac?.canPreheat||!!preheatPending;
+ $('#startPreheat').textContent=preheatPending?'Applying…':ac?.preheating?'Update target':'Start preheat';
+ $('#cancelPreheat').disabled=!available||!ac?.preheating;$('#preheatStop').disabled=!live||!state?.sharedControl||busyUpdate;
+ $('#preheatInfo').textContent=ac?`${ac.name} · ${ac.limit}% heat ceiling · fan ≥${ac.fan}%. Ready after ±${ac.band}°C for ${ac.dwell}s. Hold ends in cooling. 0 uses only the ${ac.timeout} min total limit.`+(ac.limit<80?' Raise Heat ceiling in Control to allow 80%.':''):'';
+ $('#preheatAvailability').textContent=!live?'Disconnected. Use the touchscreen.':state?.fault&&!state?.faultRestartReady?'Heat stopped. Wait for healthy temperature and cooling, then retry.':state?.running?'A roast is already recording.':state?.data?.Cool?'Finish cooling before preheating.':ac?.kind===2&&ac.b0<=0?'Set a measured ADRC process gain in Control first.':!ac?.canPreheat?state?.controlBlock||'Preheat is unavailable; check device status.':'';
+ if(ac&&configRevision===null&&!$('#control').hidden)loadControlForm();
+}
+function openPreheat(){sliders?.cancel();$('#fastRamp').value=state?.autoControl?.fast===false?'off':'on';$('#heatMinutes').value=state?.autoControl?.holdMinutes??3;$('#preheatTarget').value=String(state?.autoControl?.preheatTarget??200);$('#preheatDialog').showModal();controls()}
+$('#preheat').onclick=()=>needsNewBatch()?reviewBatch():openPreheat();$('#openPreheat').onclick=openPreheat;
+$('#closePreheat').onclick=()=>$('#preheatDialog').close();
+$$('[data-preheat-preset]').forEach(b=>b.onclick=()=>$('#preheatTarget').value=b.dataset.preheatPreset);
+$('#startPreheat').onclick=()=>{
+ const input=$('#preheatTarget');if(!input.reportValidity()||!input.value)return;
+ const minutes=$('#heatMinutes');if(!minutes.reportValidity())return;
+ sliders?.cancel();preheatPending=send('preheat',{value:Number(input.value),fast:$('#fastRamp').value==='on',holdMinutes:Number(minutes.value)});controls();
+};
+$('#cancelPreheat').onclick=()=>{sliders?.cancel();send('cancelPreheat')};
+$('#preheatStop').onclick=()=>{sliders?.cancel();send('stop')};
+$('#reloadControl').onclick=loadControlForm;
+$('#setHoldTarget').onclick=()=>{const input=$('#holdTarget');if(input.reportValidity()&&input.value)send('setTarget',{value:Number(input.value)})};
+$('#toggleHold').onclick=()=>send('automatic',{value:!state?.autoControl?.active});
+$('#advancedForm').onsubmit=event=>{
+ event.preventDefault();if(!$('#advancedForm').reportValidity())return;
+ const config={};for(const name of autoFieldNames){const value=Number($('#control-'+name).value);if(!Number.isFinite(value))return;config[name]=value;}
+ configPending=send('controlConfig',{...config,epoch:configEpoch,revision:configRevision});$('#controlFormStatus').textContent='Applying settings…';controls();
+};
+function autoReply(reply){
+ if(resetPending!=null&&reply.id===resetPending){
+  resetPending=null;
+  if(reply.ok){$('#resetDialog').close();openPreheat()}
+  else $('#resetStatus').textContent=reply.error||'Review the current batch and try again.';
+ }
+ if(preheatPending!==null&&reply.id===preheatPending){preheatPending=null;if(reply.ok)$('#preheatDialog').close();}
+ if(configPending!==null&&reply.id===configPending){configPending=null;$('#controlFormStatus').textContent=reply.ok?'Settings applied and queued for saving.':reply.error||'Settings were not applied.';if(reply.ok)refreshConfig=true;}
+}
+const calSpecs=[['baselineSeconds','Stable window (s)',60,30,120],['stepSeconds','Maximum heating (s)',600,180,600],['heat','Heat (%)',30,5,40],['fan','Fixed fan (%)',30,10,100],['tempLimit','Ceiling (°C)',140,100,220],['verifyTarget','Verification target (°C)',90,80,205],['band','Band (±°C)',2,1,3],['dwellSeconds','Continuous hold (s)',30,15,90],['maxSeconds','Total ceiling (s)',4200,3690,4800]];
+const calLimits={settleSeconds:300,observeSeconds:1200,computeSeconds:90,reviewSeconds:300,verifySeconds:420,coolSeconds:1200};
+const calKinds=['Cubean PID','Standard PID_v1','LADRC experimental'];
+function reviewedPlan(){
+ const p={...calLimits,kind:+$('#calKind').value};
+ for(const [key,label,,min,max] of calSpecs){
+  const value=$('#cal-'+key).valueAsNumber;
+  if(!Number.isInteger(value)||value<min||value>max)throw Error(label+': enter a whole number from '+min+' to '+max+'.');
+  p[key]=value;
+ }
+ if(!calKinds[p.kind])throw Error('Select a controller.');
+ const required=Object.values(calLimits).reduce((a,b)=>a+b,p.stepSeconds);
+ if(p.maxSeconds<required)throw Error('Total time needs at least '+required+' seconds for this plan.');
+ if(p.verifyTarget>p.tempLimit-15)throw Error('Target must be at least 15°C below the ceiling.');
+ return p;
+}
+function calReview(){
+ $('#calEmpty').checked=$('#calSupervised').checked=false;
+ try{
+  const p=reviewedPlan();
+  $('#calReview').textContent=`${calKinds[p.kind]} · Total ceiling ${p.maxSeconds} s (${Math.floor(p.maxSeconds/60)} min ${p.maxSeconds%60} s)
+Settle up to ${p.settleSeconds} s for ${p.baselineSeconds} stable seconds. Drum on, fan ${p.fan}%.
+Heat ${p.heat}% for at most ${p.stepSeconds} s. Cut at ${p.tempLimit-5}°C; hard stop at ${p.tempLimit}°C.
+Heat OFF for ${p.observeSeconds} s at the same airflow. Fit up to ${p.computeSeconds} s.
+Review within ${p.reviewSeconds} s. No automatic restart.
+Separate verification: ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s, ${p.verifySeconds} s maximum, stop above ${p.verifyTarget+10}°C.
+Cool to 50°C or less within ${p.coolSeconds} s. Save separately.`;
+ }catch(e){$('#calReview').textContent=e.message}
+}
+for(const [key,label,value,min,max]of calSpecs){
+ const l=document.createElement('label');l.textContent=label;
+ const i=document.createElement('input');Object.assign(i,{type:'number',id:'cal-'+key,value,min,max,step:'1'});
+ i.oninput=calReview;l.append(i);$('#calFields').append(l);
+}
+$('#calKind').onchange=calReview;calReview();
+let verificationKey='',calExportBoot='',calExportRun=null,calRows=[];
+function verifyControls(a){
+ const review=assistDetail;
+ const show=a?.calibrationState==='review_verification'&&review?.runId===a.runId&&
+    review?.calibrationState===a.calibrationState&&review?.candidate&&review?.calibrationPlan;
+ const key=show?[state.bootId,a.runId,a.calibrationState].join(':'):'';
+ if(key!==verificationKey){$('#calVerifyCheck').checked=false;verificationKey=key}
+ $('#calVerification').hidden=!show;
+ if(show){
+  const p=review.calibrationPlan;
+  $('#calVerifyPlan').textContent=`Run ${a.runId} · ${calKinds[p.kind]} · ${a.phaseRemaining} s to confirm
+Hold ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Fan ${p.fan}%, heat capped at ${p.heat}%. Stop above ${p.verifyTarget+10}°C or at the ${p.tempLimit}°C ceiling.
+${a.canVerify?'Confirmation starts heating.':'Waiting for live BT at or below '+(p.verifyTarget-p.band)+'°C.'}`;
+ }
+ $('#calVerify').disabled=!show||!a.canVerify||!$('#calVerifyCheck').checked||!assistConnected()||assistBlocked();
+}
+$('#calVerifyCheck').onchange=()=>verifyControls(state?.assist);
+$('#calVerify').onclick=()=>{
+ const a=state?.assist;
+ verifyControls(a);if($('#calVerify').disabled)return;
+ $('#calVerifyCheck').checked=false;$('#calVerify').disabled=true;
+ assistRequest('calibrationVerify',{runId:a.runId,emptyDrumConfirmed:true,supervised:true,verificationReviewed:true});
+};
+let arcFile=null,arcKey='';
+function drawArc(live){
+ const a=state?.assist,x=a?.arc;
+ $('#arcBox').hidden=!x;
+ if(!x)return;
+ const f=(n,u='°C')=>Number.isFinite(n)?n.toFixed(1)+u:'—';
+ const fresh=live&&state.fresh&&state.running&&!state.fault&&!state.updating;
+ const label=x.mode==='hybrid'?'ARC heat + fan':x.mode==='heat'?'ARC heat':'Observer';
+ $('#arcBadge').textContent=live?(x.mode==='observe'&&a.profileState==='running'?'Standard profile · ARC observing':label):'Disconnected';
+ for(const k of [15,30,60])$('#arc'+k).textContent=fresh?f(x['bt'+k]):'—';
+ $('#arcRate').textContent=fresh?f(x.ror30,'°C/min'):'—';
+ const gap=fresh&&Number.isFinite(x.target30)&&Number.isFinite(x.bt30)?x.bt30-x.target30:null;
+ $('#arcGap').textContent=(gap>0?'+':'')+f(gap);
+ const active=x.mode!=='observe';
+ $('#arcWhy').textContent=!live?'Waiting for live telemetry.':!fresh?'Observer waits for a charged roast and fresh BT.':x.reason+
+  (active?(x.optimizing?' · Trim in points   Heat '+x.dh+'   Fan +'+x.df:' · Standard profile active'):' · ARC is observing only')+
+  (x.modelForecast?' · Assumes unchanged heat and fan.':Number.isFinite(x.bt30)?' · Extrapolates the last 15 seconds of BT.':'');
+ const key=[state.bootId,state.session,x.modelId,a.profileId,a.profileRevision,state.controlEpoch,state.controlRevision].join('|');
+ if(key!==arcKey||!live){$('#arcReviewed').checked=false;arcKey=key}
+ const busy=busyUpdate||!live||assistBlocked();
+ $('#arcLoad').disabled=busy||!arcFile||!state.otaAllowed||!state.fresh;
+ if(arcFile){
+  const ok=arcFile.controller===state.arcController&&arcFile.decoder===state.decoderId&&arcFile.beans===state.batch?.beans&&Math.abs(arcFile.weight-state.batch?.weight)<.05;
+  $('#arcLoad').disabled||=!ok;
+  $('#arcMismatch').textContent=ok?'':'Check the screen identity, decoder, bean name and weight before loading.';
+ }else $('#arcMismatch').textContent='';
+ $('#arcClear').disabled=busy||!x.loaded||active;
+ $('#arcReady').hidden=!x.loaded;
+ if(!x.loaded&&!arcFile&&$('#arcFileNote').textContent.startsWith('Model loaded'))$('#arcFileNote').textContent='';
+ if(!x.loaded)return;
+ $('#arcModel').textContent=x.beans+' · '+x.weight+' g · charge '+f(x.charge)+' (±5°C) · '+x.runs+' roasts · heat delay '+x.lh+' s'+(x.dual?' · fan delay '+x.lf+' s':' · fixed fan')+' · 30 s test RMSE '+f(x.rmse)+' · '+x.modelId.slice(0,8);
+ $('#arcChoice').options[1].disabled=!x.dual;
+ if(!x.dual)$('#arcChoice').value='heat';
+ const hold=state.mode!==0?'Select Standalone.':state.autoControl?.period!==1000?'Check the controller period. ARC needs 1,000 ms.':a.profileState==='running'?'A profile is running.':a.profileState!=='staged'?'Stage a profile with the matching weight.':a.persistPending||a.persistFailed?'Check that the profile has been saved.':!fresh?'Waiting for CHARGE and fresh BT.':!Number.isFinite(a.chargeBT)||Math.abs(a.chargeBT-x.charge)>5?'Charge BT must match the model within 5°C.':'';
+ $('#arcHold').textContent=hold;
+ $('#arcStart').disabled=busy||!!hold||!state.canControl||!$('#arcReviewed').checked;
+}
+$('#arcFile').onchange=async e=>{
+ arcFile=null;$('#arcLoad').disabled=true;
+ const file=e.target.files[0];$('#arcFileNote').textContent='';
+ $('#arcMismatch').textContent='';
+ if(!file)return;
+ try{
+  if(file.size>8192)throw Error('Choose the small ARC model JSON from Connect.');
+  const m=JSON.parse(await file.text());
+  if(m.kind!=='cubean-arc-1'||m.schema!==1||!Array.isArray(m.sources)||m.sources.length!==m.runs||m.runs<2)throw Error('Choose a reviewed ARC model.');
+  if(file!==e.target.files[0])return;
+  $('#arcFileNote').textContent=m.beans+' · '+m.weight+' g · '+m.controller+' · '+m.low.toFixed(1)+' to '+m.high.toFixed(1)+'°C · heat '+m.hMin+'–'+m.hMax+'% · fan '+m.fMin+'–'+m.fMax+'% · '+m.runs+' batches';
+  arcFile=m;controls();
+ }catch(err){$('#arcFileNote').textContent=err.message}
+};
+$('#arcLoad').onclick=()=>{if(arcFile)assistRequest('arcLoad',{model:arcFile});controls()};
+$('#arcClear').onclick=()=>{assistRequest('arcUnload');controls()};
+$('#arcChoice').onchange=()=>{$('#arcReviewed').checked=false;controls()};
+$('#arcReviewed').onchange=controls;
+$('#arcStart').onclick=()=>{
+ controls();if($('#arcStart').disabled)return;
+ const mode=$('#arcChoice').value,modelId=state.assist.arc.modelId;
+ $('#arcReviewed').checked=false;
+ assistRequest('arcStart',{mode,modelId,reviewed:true,supervised:true});controls();
+};
+let assistDetail=null,assistPending=new Map(),draftIdentity={id:'custom-'+Date.now(),revision:1};
+let assistDetailKey='',failedReadKey='',uncertainAssist=null,profileOverlay=null;
+const assistConnected=()=>!!state?.assist&&ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500&&!busyUpdate;
+const assistBlocked=()=>!!uncertainAssist||[...assistPending.values()].some(p=>!p.read);
+const detailsKey=a=>[state.bootId,a.profileId,a.profileRevision,a.calibrationState,a.runId,a.savedRevision].join('|');
+function readNote(message){
+ const el=$('#assistReadNote');el.hidden=!message;el.textContent=message;
+}
+function forgetDetails(){
+ assistDetail=null;assistDetailKey='';
+ $('#presetList').replaceChildren();$('#calResult').textContent='';
+ $('#calVerifyCheck').checked=false;$('#calVerification').hidden=true;
+ verificationKey='';
+}
+function lostAssist(p){
+ if(p.op==='get'){
+  failedReadKey=p.key;
+  readNote('Roast Assist details unavailable. Use Refresh details when connected.');
+ }else if(p.op==='calibrationData'){
+  calExportRun=null;calRows=[];
+  toast('Export interrupted. Download the test again when connected.');
+ }else{
+  const label={profileStage:'Stage profile',profileStart:'Start profile',profilePause:'Pause profile',profileResume:'Resume profile',
+    calibrationStart:'Start test',calibrationCancel:'Cancel test',calibrationVerify:'Verify test',calibrationSave:'Save calibration',
+    arcLoad:'Load model',arcUnload:'Unload model',arcStart:'Start ARC',batch:'Save batch',presetApply:'Apply preset',
+    presetRollback:'Restore preset',presetSave:'Save preset'}[p.op]||p.op;
+  if(!uncertainAssist)uncertainAssist={...p,label};
+  else uncertainAssist={label:'Multiple Roast Assist actions'};
+  $('#assistUnknownText').textContent=uncertainAssist.label+' · Reply missing. The action may have taken effect. Nothing was retried. Check the touchscreen before another action.';
+  $('#assistUnknown').hidden=false;
+  $('#assistChecked').disabled=true;
+ }
+}
+function resetAssistConnection(){
+ for(const p of assistPending.values())lostAssist(p);
+ assistPending.clear();forgetDetails();failedReadKey='';readNote('');
+ calExportBoot='';calExportRun=null;calRows=[];
+ for(const k of ['calEmpty','calSupervised','arcReviewed'])$('#'+k).checked=false;
+}
+function expireAssist(){
+ for(const [id,p] of assistPending)if(Date.now()-p.at>=8000){
+  assistPending.delete(id);lostAssist(p);
+ }
+}
+function clearAssistWarning(){
+ uncertainAssist=null;$('#assistUnknown').hidden=true;
+}
+$('#assistChecked').onclick=()=>{if(assistConnected()){clearAssistWarning();controls()}};
+function gateAssist(live){
+ const a=state?.assist;
+ const connected=live&&!!a;
+ const ready=connected&&!assistBlocked();
+ $('#assistChecked').disabled=!connected;
+ $('#assistRefresh').disabled=!connected||[...assistPending.values()].some(p=>p.op==='get');
+ $('#assistStop').disabled=busyUpdate||ws?.readyState!==WebSocket.OPEN;
+ $$('[data-assist-op]').forEach(b=>{
+  const op=b.dataset.assistOp;
+  b.disabled=op==='calibrationCancel'?!connected:!ready||
+   (op==='profileStart'&&(!state.running||a.profileState!=='staged'))||
+   (op==='profileResume'&&a.profileState!=='paused')||(op==='profilePause'&&a.profileState!=='running')||
+   (op==='calibrationSave'&&!a.canSaveCalibration);
+ });
+ $('#calStart').disabled=$('#profileStage').disabled=!ready||a.busy||state.running;
+ $('#assistBatch').disabled=!ready;
+ $('#presetSave').disabled=!ready||!assistDetail?.currentPreset;
+ $$('#presetList button').forEach(b=>b.disabled=!ready);
+ $('#calExport').disabled=!connected||!a.runId||a.busy||[...assistPending.values()].some(x=>x.op==='calibrationData');
+ verifyControls(a);
+}
+function assistRequest(op,extra={}){
+ const read=op==='get'||op==='calibrationData';
+ if(!assistConnected()){if(!read)toast('Check the touchscreen. Waiting for fresh status.');return}
+ if(!read&&op!=='calibrationCancel'&&assistBlocked())return;
+ if(op==='get'&&[...assistPending.values()].some(p=>p.op==='get'))return;
+ if(!read)for(const [id,p] of assistPending)if(p.op==='get')assistPending.delete(id);
+ const operationId='web-'+Date.now()+'-'+Math.random().toString(16).slice(2);
+ const id=send('assist',{op,operationId,...extra});
+ if(id){
+  assistPending.set(id,{op,read,operationId,at:Date.now(),boot:state.bootId,key:detailsKey(state.assist)});
+  if(op==='get')readNote('Reading Roast Assist details…');
+  if(!read)$('#assistStatus').textContent='Submitting '+op+'…';
+  if(op!=='calibrationData')controls();
+ }
+ return id;
+}
+function assistReply(r){
+ const pending=assistPending.get(r.id);if(!pending)return !!r.assist;
+ assistPending.delete(r.id);
+ if(pending.boot!==state?.bootId)return true;
+ if(pending.op==='get'&&pending.key!==detailsKey(state.assist)){readNote('');return true}
+ if(r.ok&&r.assist&&pending.op!=='calibrationData'){
+  assistDetail=r.assist;assistDetailKey=detailsKey(r.assist);failedReadKey='';readNote('');
+  renderAssistDetails();verifyControls(state?.assist);
+ }else if(pending.op==='get')lostAssist(pending);
+ if(pending.op==='calibrationData'){
+  if(!r.ok||calExportRun!==r.assist?.runId||calExportBoot!==state?.bootId||r.offset!==calRows.length||
+     !Array.isArray(r.samples)||(r.more&&!r.samples.length)){
+   calExportRun=null;toast('Test changed or export was interrupted. Export it again.');return;
+  }
+  calRows.push(...r.samples);
+  if(r.more)assistRequest('calibrationData',{offset:calRows.length,runId:calExportRun});
+  else{
+   if(calRows.length===r.assist.calibrationSamples)downloadJSON({schema:2,source:'Cubean empty-drum test',
+    bootId:calExportBoot,runId:calExportRun,details:r.assist,
+    columns:['sec','bt','heat','fan','phase','drum'],phases:{1:'settling',2:'heat_step',3:'analysing',4:'review_verification',5:'verifying',6:'cooling',10:'heater_off'},samples:calRows},'Cubean_calibration.json');
+   else toast('Incomplete sample count. Please export again.');
+   calExportRun=null;
+  }
+ }
+ if(r.ok&&pending.op==='arcUnload')$('#arcFileNote').textContent='Model unloaded.';
+ if(r.ok&&pending.op==='arcLoad'){arcFile=null;$('#arcFile').value='';$('#arcFileNote').textContent='Model loaded in RAM. No outputs changed.'}
+ if(r.ok&&pending.op==='profileStage')toast('Profile staged. CHARGE then Start profile to run it.');
+ return pending.read;
+}
+function assistLive(){const a=state?.assist;if(!a)return;$('#assistStatus').textContent=`${a.profileName||'No profile'} · ${a.profileState} · calibration ${a.calibrationState}. ${a.message}`;$('#roastAssistLine').textContent=a.busy?`${a.profileState==='running'?'Automatic':a.profileState==='paused'?'Manual · profile paused':'Calibration'} · ${a.message}`:a.message;const live=assistConnected();
+ $('#persistStatus').textContent=a.persistFailed?'Saving failed. Keep the previous working configuration and retry Save.':a.persistPending?'Saving to screen…':'Stored on screen. Heating stays off after a restart.';verifyControls(a);
+ const x=a.arc;
+ if(live&&state.fresh&&state.running&&Number.isFinite(x?.bt30))$('#roastAssistLine').textContent+=' · +30 s  '+x.bt30.toFixed(1)+'°C  /  '+x.ror30.toFixed(1)+'°C/min';
+ if(a.busy&&a.calibrationState!=='idle')$('#assistStatus').textContent+=' · '+Math.floor(a.calibrationSeconds||0)+' s elapsed · '+(a.phaseRemaining||0)+' s left in phase';
+ const u=uncertainAssist;
+ if(u?.boot&&state.bootId===u.boot&&u.operationId===a.lastOperation&&a.lastOutcome){
+  clearAssistWarning();toast(u.label+' · S31 reported '+a.lastOutcome+'. Check current status.');controls();
+ }
+ const key=detailsKey(a);
+ if(assistDetailKey&&key!==assistDetailKey)forgetDetails();
+ if(!a.profileId&&reference===profileOverlay){reference=[];profileOverlay=null;$('#refLabel').hidden=true}
+ const visible=!$('#assist').hidden;
+ // The Roast view needs details only for a saved profile overlay.
+ if(live&&(visible||a.profileId)&&key!==assistDetailKey&&key!==failedReadKey&&!assistPending.size)assistRequest('get');
+}
+function renderAssistDetails(){
+ const a=assistDetail;if(!a)return;
+ const m=a.model||{},d=a.identification||{},p=a.candidate;
+ const result=[a.calibrationState+': '+a.message];
+ const f=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
+ if(a.runId){
+  result.push('Run '+a.runId+' · '+f(a.calibrationSeconds,1)+' s · '+a.calibrationSamples+' samples');
+  result.push('Baseline '+f(d.baselineC)+'°C · peak '+f(d.peakC)+'°C · after heater off '+f(d.offPeakC)+'°C');
+ }
+ if(d.evaluated){
+  result.push(`Diagnostic fit: K ${f(m.gain,3)} °C/% · tau ${f(m.tau,1)} s · delay ${f(m.delay,1)} s`,
+   `RMSE ${f(m.rmse)}°C · R² ${f(m.r2,5)} · heating R² ${f(d.heatR2,5)}`,
+   `Held-out RMSE: heating ${f(d.heldHeatRmse)}°C · off ${f(d.heldOffRmse)}°C`,
+   `Coverage ${f(d.elapsedAfterDelay,1)} s / ${f(d.requiredSeconds,1)} s required`,
+   `Sensitivity: tau ${f(d.tauChangePct)}% · gain ${f(d.gainChangePct)}% · delay ${f(d.delayChangeSeconds)} s`);
+ }
+ for(const reason of a.failedChecks||[])result.push('Failed: '+reason);
+ if(p&&a.candidateReady){
+  result.push(`${p.verified?'Verified empty drum':'Provisional only'} · Kp ${f(p.kp,4)} · Ki ${f(p.ki,5)} · Kd ${f(p.kd)} · b0 ${f(p.b0,5)}`);
+  if(a.candidateSaved)result.push('Applied. Check storage status.');
+  else if(a.canSaveCalibration)result.push('Cooled. Save separately to apply; old settings are still active.');
+  else if(p.verified)result.push('Preset library full; existing presets retained.');
+ }else result.push('No usable candidate.');
+ $('#calResult').textContent=result.join('\n');
+ const list=$('#presetList');list.replaceChildren();(a.presets||[]).forEach((p,i)=>{const row=document.createElement('div');row.className='historyrow';const t=document.createElement('span');t.textContent=`${p.name} · r${p.revision} · ${p.scope} · ${p.verified?'empty-drum tested':'unverified'} · Kp ${p.kp.toFixed(3)}, Ki ${p.ki.toFixed(4)}, b0 ${p.b0.toFixed(4)}`;const b=document.createElement('button');b.textContent='Apply while idle';b.onclick=()=>assistRequest('presetApply',{index:i});row.append(t,b);list.append(row)});
+ if(a.profile){reference=profileOverlay=a.profile.points.map(p=>[p[0],p[1]]);$('#refLabel').hidden=false;requestDraw();}}
+function buildProfile(){const points=$('#profilePoints').value.trim().split(/\n+/).filter(Boolean).map(line=>line.trim().split(/[,\s]+/).map(Number));const p={schema:1,...draftIdentity,name:$('#profileName').value.trim(),context:$('#profileContext').value,weight:+$('#profileWeight').value,trackAfter:+$('#profileTrack').value,maxSeconds:+$('#profileMaxTime').value,heatLimit:+$('#profileCap').value,trim:+$('#profileTrim').value,fanMinimum:+$('#profileMinFan').value,tempLimit:+$('#profileMaxTemp').value,points};if(!p.name||points.length<2||points.length>64||points.some((r,i)=>r.length!==4||r.some(x=>!Number.isFinite(x))||!Number.isInteger(r[0])||r[0]<0||(i?r[0]<=points[i-1][0]:r[0]!==0)||r[1]<1||r[1]>220||r[1]>=p.tempLimit||r[2]<0||r[2]>p.heatLimit||r[3]<p.fanMinimum||r[3]>100)||points.at(-1)[0]>p.maxSeconds||points.at(-1)[0]<=p.trackAfter)throw Error('Review points: start at 0 seconds, increasing times, BT below the ceiling, heat/fan within limits, and endpoint after tracking starts.');return p;}
+function previewProfile(){const p=buildProfile();const c=$('#profileChart'),w=c.clientWidth||500;c.width=w;c.height=210;const x=c.getContext('2d');x.clearRect(0,0,w,210);const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink');x.strokeStyle=ink;x.fillStyle=ink;x.font='12px system-ui';x.fillText('Target BT °C · '+p.name,6,16);const right=w-12,bottom=180,left=36,top=30,duration=p.points.at(-1)[0];for(let t=0;t<=250;t+=50){const y=bottom-t/250*(bottom-top);x.globalAlpha=.2;x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();x.globalAlpha=1;x.fillText(String(t),4,y+4)}for(let i=0;i<=4;i++){const xx=left+i/4*(right-left);x.textAlign=i===4?'right':i===0?'left':'center';x.fillText(time(Math.round(duration*i/4)),xx,202)}x.textAlign='left';x.lineWidth=2;x.beginPath();p.points.forEach((r,i)=>{let xx=left+r[0]/duration*(right-left),yy=bottom-r[1]/250*(bottom-top);i?x.lineTo(xx,yy):x.moveTo(xx,yy)});x.stroke();$('#profileReview').textContent=`${p.points.length} points · ${time(p.points.at(-1)[0])} endpoint → heat off + cooling; unload and mark DROP. Base schedule until ${p.trackAfter}s, then correction limited to ±${p.trim}%. Target feasibility is unvalidated until assessed against measured machine data.`;return p;}
+function fillProfile(p){$('#fileDraftReview').hidden=true;draftIdentity={id:p.id||'import-'+Date.now(),revision:(p.revision||0)+1};for(const [id,key]of [['Name','name'],['Context','context'],['Weight','weight'],['Track','trackAfter'],['Cap','heatLimit'],['Trim','trim'],['MinFan','fanMinimum'],['MaxTemp','tempLimit'],['MaxTime','maxSeconds']])if(p[key]!=null)$('#profile'+id).value=p[key];$('#profilePoints').value=p.points.map(p=>p.join(', ')).join('\n');previewProfile();}
+function profileFromRoast(j){const rows=j.cubean_rows;if(!Array.isArray(rows)||rows.length<2||rows.some(r=>r.length<5||![r[0],r[1],r[3],r[4]].every(Number.isFinite)))throw Error('This roast needs recorded BT, heat and fan. A BT-only curve needs a reviewed output schedule.');const unique=rows.filter((r,i)=>!i||r[0]>rows[i-1][0]);const n=Math.min(64,unique.length);const pts=Array.from({length:n},(_,i)=>{const r=unique[Math.round(i*(unique.length-1)/(n-1))];return[r[0],r[1],r[3],r[4]]});if(pts[0][0]>0)pts[0][0]=0;return {name:'Saved roast draft',context:'Review source batch and machine conditions',weight:state?.batch?.weight||0,trackAfter:90,maxSeconds:pts.at(-1)[0],heatLimit:Math.max(...pts.map(p=>p[2]),1),trim:10,fanMinimum:Math.max(10,Math.min(...pts.map(p=>p[3]))),tempLimit:Math.min(240,Math.max(...pts.map(p=>p[1]))+10),points:pts};}
+function downloadJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+$('#profileImport').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>2000000)throw Error('Choose a JSON file under 2 MB');const j=JSON.parse(await f.text());fillProfile(j.points?j:profileFromRoast(j));}catch(e){toast(e.message)}};
+$('#profileSource').onchange=()=>{$('#sourceHint').textContent=$('#profileSource').value==='saved'?'Import a saved Cubean roast with BT and applied heat/fan, or use a History row. Review the batch and limits before staging.':$('#profileSource').value==='ai'?'In ChatGPT, ask for a draft using your machine model, batch and cup goal. Import that draft or have ChatGPT stage it through MCP. No generic curve is labelled AI-calibrated.':'Enter time, target BT, base heat and fan. A new curve needs a machine-data feasibility review.'};
+$('#profilePreview').onclick=()=>{try{previewProfile()}catch(e){toast(e.message)}};
+$('#profileStage').onclick=()=>{try{assistRequest('profileStage',{profile:previewProfile()})}catch(e){toast(e.message)}};
+$('#profileExport').onclick=()=>{try{downloadJSON(previewProfile(),'Cubean_profile_draft.json')}catch(e){toast(e.message)}};
+$('#assistRefresh').onclick=()=>assistRequest('get');$('#assistStop').onclick=()=>send('stop');$$('[data-assist-op]').forEach(b=>b.onclick=()=>assistRequest(b.dataset.assistOp));
+$('#calStart').onclick=()=>{try{if(!$('#calEmpty').checked||!$('#calSupervised').checked)throw Error('Confirm the empty drum and reviewed, supervised plan.');const plan=reviewedPlan();if(assistRequest('calibrationStart',{plan,emptyDrumConfirmed:true,supervised:true}))calReview();}catch(e){toast(e.message)}};
+$('#presetSave').onclick=()=>{const p=assistDetail?.currentPreset;if(!p){toast('Refresh current settings first.');return}assistRequest('presetSave',{preset:{...p,name:$('#presetName').value,scope:$('#presetScope').value,revision:Math.max(0,...(assistDetail.presets||[]).map(p=>p.revision))+1}})};
+$('#assistBatch').onclick=()=>assistRequest('batch',{beans:$('#assistBeans').value,notes:$('#assistNotes').value,weight:+$('#profileWeight').value});
+$('#calExport').onclick=()=>{
+ if(!state?.assist?.runId||state.assist.busy||[...assistPending.values()].some(x=>x.op==='calibrationData'))return;
+ calRows=[];calExportBoot=state.bootId;calExportRun=state.assist.runId;
+ assistRequest('calibrationData',{offset:0,runId:calExportRun});
+};
+ 
+new ResizeObserver(()=>{if(!$('#assist').hidden&&$('#profilePoints').value.trim())try{previewProfile()}catch{}}).observe($('#profileChart').parentElement);
+sliders=createSliders();
+layoutEditor=CubeanLayout.create({onChange:requestDraw,onEditingChange:()=>queueMicrotask(controls),notify:toast});
+new ResizeObserver(requestDraw).observe($('.chartbox'));
+window.addEventListener('resize',requestDraw);
+window.addEventListener('online',()=>{if(!busyUpdate)connect()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){requestDraw();if(!busyUpdate&&ws?.readyState!==WebSocket.OPEN)connect();else send('getData',{since:samples.length,session})}});
+setInterval(()=>{controls();if(!busyUpdate&&!document.hidden&&pendingRead&&Date.now()-pendingRead.at>10000){toast('Connection stalled. Reconnecting; use the touchscreen meanwhile.');connect()}},500);controls();connect()
+
+// A read-only tab with its own bounded poller. The browser never starts the bus.
+;(()=>{
+ const el=id=>document.getElementById(id),root=el('probes')
+ let data=[],raw=[],last=null,old=null,timer,working=false,full=false,offline=false,points=[],nextPoint=30
+ const txt=(id,value)=>el(id).textContent=value
+ const signed=(v,d=2)=>(v>0?'+':'')+v.toFixed(d)
+ const scale=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+ const live=()=>!root.hidden&&!document.hidden
+ const numeric=v=>v===''||!Number.isFinite(+v)?null:+v
+ const describe=s=>({ok:'OK',no_packet:'No NTC packet',stale:'Packet too old',rejected:'Rejected reading',
+    check_spi:'Check SPI and power',out_of_range:'Outside range',rtd_fault:'Check PT100 wiring',slow_read:'Read took too long'}[s]||s)
+ const pointsHeader='first_sample,last_sample,mean_pt100_C,mean_ntc_C,mean_ntc_minus_pt100_C,mean_raw,atom_family,next_request,boot_id,run'
+ function addPoint(){
+  let r=data.at(-1)
+  if(data.length<nextPoint||r.steady_30!=='1')return
+  const batch=data.slice(-30)
+  if(batch.some(p=>p.bt===null||p.pt===null||p.delta===null||p.atom_family!==r.atom_family||p.next_request!==r.next_request))return
+  const mean=name=>(batch.reduce((s,p)=>s+Number(p[name]),0)/30).toFixed(4)
+  points.push([batch[0].sample,r.sample,mean('pt'),mean('bt'),mean('delta'),mean('ntc_raw'),r.atom_family,r.next_request,r.boot_id,r.run])
+  nextPoint=data.length+30
+ }
+ function save(header,lines,name){
+  const url=URL.createObjectURL(new Blob([header+'\n',lines.join('\n'),'\n'],{type:'text/csv;charset=utf-8'}))
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+ }
+ el('pSave').onclick=()=>save(last.header,raw,last.file)
+ el('pPoints').onclick=()=>save(pointsHeader,points.map(p=>p.join(',')),last.file.replace('.csv','_steady.csv'))
+ el('pPrevious').onclick=()=>save(old.head,old.lines,old.file.replace('.csv','_cached.csv'))
+ function graph(id,isDelta){
+  const c=el(id),box=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,3)
+  if(!box.width)return
+  c.width=Math.round(box.width*dpr);c.height=Math.round(box.height*dpr)
+  const g=c.getContext('2d'),css=getComputedStyle(root),color=k=>css.getPropertyValue('--'+k).trim()
+  const W=box.width-69,H=box.height-38,L=51,T=10
+  g.setTransform(dpr,0,0,dpr,0,0)
+  const end=data.at(-1)?.t||0,start=full?0:Math.max(0,end-120),span=full?Math.max(end,1):120
+  const rows=data.filter(r=>r.t>=start),series=isDelta?['delta']:['bt','pt']
+  const nums=rows.flatMap(r=>series.map(k=>r[k])).filter(Number.isFinite)
+  const bottom=nums.length?Math.min(...nums):0,top=nums.length?Math.max(...nums):0
+  const mid=isDelta?0:(bottom+top)/2
+  const range=isDelta?Math.max(.2,Math.abs(top)*1.15,Math.abs(bottom)*1.15):Math.max(1,(top-bottom)*.62)
+  const x=t=>L+W*(t-start)/span,y=v=>T+H*(mid+range-v)/(2*range)
+  g.font='12px system-ui';g.fillStyle=color('ink');g.textAlign='right'
+  const n=isDelta?2:4
+  for(let i=0;i<=n;i++){
+   const v=mid+range*(1-2*i/n),h=y(v)
+   g.fillText(v.toFixed(range>9?0:range>1?1:2),L-8,h+4)
+   g.strokeStyle=color(isDelta&&i===1?'ink':'line');g.globalAlpha=isDelta&&i===1?.45:1
+   g.beginPath();g.moveTo(L,h);g.lineTo(L+W,h);g.stroke();g.globalAlpha=1
+  }
+  const ticks=Math.max(1,Math.min(W<480?3:6,Math.floor(span)))
+  for(let i=0;i<=ticks;i++){
+   g.textAlign=i===0?'left':i===ticks?'right':'center'
+   g.fillText(scale(start+span*i/ticks),L+W*i/ticks,T+H+21)
+  }
+  if(!nums.length){g.textAlign='center';g.fillText(isDelta?'Waiting for a pair':'Waiting for a reading',L+W/2,T+H*.37);return}
+  for(const key of series){
+   let prev=null
+   g.lineWidth=2.3;g.setLineDash(key==='pt'?[7,4]:[]);g.strokeStyle=g.fillStyle=color(key==='pt'?'other':key==='bt'?'accent':'ink')
+   g.beginPath()
+   for(const r of rows){
+    if(!Number.isFinite(r[key])){prev=null;continue}
+    const px=x(r.t),py=y(r[key])
+    if(prev&&r.t-prev.t<=1.5)g.lineTo(px,py)
+    else{g.moveTo(px,py);g.fillRect(px-1.5,py-1.5,3,3)}
+    prev=r
+   }
+   g.stroke()
+  }
+ }
+ function draw(){if(live()){graph('pTemps',false);graph('pDiff',true)}}
+ function paint(){
+  if(!last)return
+  const pending=data.length<last.total,stale=last.active&&last.age>2500
+  const r=(pending||offline||stale)?null:data.at(-1)
+  txt('pStatus',offline?'S31 unreachable · Graph and downloads show cached data':pending?'Loading '+data.length+' of '+last.total+' rows…':
+    stale?'Waiting for a new sample':!last.run?'Start a log on the touchscreen.':last.status+' · '+last.storage+(last.active?'':' · Last recorded readings'))
+  txt('pStats',last.total?last.pairs+' valid pairs / '+last.total+' rows'+(last.pairs?'    ·    Mean difference '+signed(last.sum/last.pairs)+' °C':'')+'    ·    '+last.file:'')
+  txt('pBT',Number.isFinite(r?.bt)?r.bt.toFixed(2)+' °C':'—')
+  txt('pPT',Number.isFinite(r?.pt)?r.pt.toFixed(2)+' °C':'—')
+  txt('pDelta',Number.isFinite(r?.delta)?signed(r.delta)+' °C':'—')
+  txt('pRX',!r?'Atom S3 Lite':r.ntc_status==='ok'?'Raw '+r.ntc_raw+' · '+r.rx_age_ms+' ms':describe(r.ntc_status))
+  txt('pRTD',!r?'MAX31865':r.pt_status==='ok'?Number(r.pt_ohm).toFixed(2)+' Ω':describe(r.pt_status)+(r.fault_hex!=='0x00'?' · '+r.fault_hex:''))
+  txt('pSteady',!Number.isFinite(r?.delta)?'Waiting for both probes':r.steady_30==='1'?'30 steady pairs':'Settling')
+  txt('pMode',r?.ntc_status==='ok'?'Atom '+r.atom_family+' · Next request '+r.next_request+(r.atom_curve_C?' · Before smoothing '+Number(r.atom_curve_C).toFixed(2)+' °C':''):'No fresh NTC packet')
+  txt('pFrame',r?.ntc_status==='ok'?r.packet_hex:'—')
+  txt('pConfig',r?r.wires+'-wire PT100 · '+r.rref_ohm+' Ω · '+r.filter_Hz+' Hz'+(r.rx_minus_pt_ms&&r.ntc_status==='ok'?' · RX offset '+signed(+r.rx_minus_pt_ms,0)+' ms':''):'')
+  const pt=points.at(-1)
+  txt('pPlateau',pt?points.length+(points.length===1?' window':' windows')+' · Latest mean PT100 '+(+pt[2]).toFixed(2)+' °C, NTC '+(+pt[3]).toFixed(2)+' °C, difference '+signed(+pt[4])+' °C.':'Each point averages 30 consecutive steady pairs.')
+  el('pSave').disabled=!raw.length||(pending&&!offline)
+  el('pPoints').disabled=!points.length||(pending&&!offline)
+  txt('pSave',offline?'Save cached CSV':'Download CSV')
+  draw()
+ }
+ function accept(j){
+  if(!Number.isInteger(j.total)||j.total<0||j.total>3600||!j.header||typeof j.csv!=='string'||!j.boot)throw Error('Invalid page')
+  const restart=!last||last.boot!==j.boot||last.run!==j.run
+  const offset=restart?0:data.length
+  if(j.from!==offset)throw Error('Unexpected cursor')
+  const cols=j.header.split(','),lines=j.csv?j.csv.trimEnd().split('\n'):[]
+  if(offset+lines.length>j.total||(!lines.length&&offset<j.total))throw Error('Short page')
+  const rows=lines.map((line,i)=>{
+   const a=line.split(',')
+   if(a.length!==cols.length||+a[0]!==offset+i+1)throw Error('Broken row')
+   const r=Object.fromEntries(cols.map((k,j)=>[k,a[j]]))
+   if(r.boot_id!==j.boot||+r.run!==j.run)throw Error('Wrong session')
+   r.t=+r.elapsed_ms/1000;r.bt=numeric(r.ntc_C);r.pt=numeric(r.pt100_C);r.delta=numeric(r.ntc_minus_pt100_C)
+   return r
+  })
+  if(restart){
+   if(raw.length){old={head:last.header,lines:raw,file:last.file};el('pArchive').hidden=false}
+   data=[];raw=[];points=[];nextPoint=30
+  }
+  raw.push(...lines);for(const r of rows){data.push(r);addPoint()}
+  last=j;offline=false;paint()
+ }
+ async function poll(){
+  if(!live()||working)return
+  working=true
+  const a=new AbortController(),deadline=setTimeout(()=>a.abort(),3200)
+  try{
+   const q=last?'?'+new URLSearchParams({boot:last.boot,run:last.run,from:data.length}):''
+   const response=await fetch('/api/probes'+q,{cache:'no-store',signal:a.signal})
+   if(!response.ok)throw Error('Unavailable')
+   accept(await response.json())
+  }catch{
+   offline=true
+   if(last)paint();else txt('pStatus','Probe log unavailable. Check the S31 connection and firmware version.')
+  }finally{
+   clearTimeout(deadline);working=false
+   if(live())timer=setTimeout(poll,offline?2200:last&&data.length<last.total?120:1000)
+  }
+ }
+ function visible(){clearTimeout(timer);if(live()){draw();poll()}}
+ new MutationObserver(visible).observe(root,{attributes:true,attributeFilter:['hidden']})
+ document.addEventListener('visibilitychange',visible);window.addEventListener('resize',draw)
+ for(const id of ['pRecent','pAll'])el(id).onclick=()=>{
+  full=id==='pAll';el('pRecent').setAttribute('aria-pressed',String(!full));el('pAll').setAttribute('aria-pressed',String(full));draw()
+ }
+})()
+</script></html>

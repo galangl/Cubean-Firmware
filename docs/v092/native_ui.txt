@@ -1,0 +1,89 @@
+(0, 1, 0) OK PASS theme 0: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(0, 1, 180) OK PASS theme 0: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(0, 18, 0) OK 
+(0, 18, 180) OK 
+(0, 19, 0) OK 
+(0, 19, 180) OK 
+(0, 21, 0) OK 
+(0, 21, 180) OK 
+(0, 22, 0) OK 
+(0, 22, 180) OK 
+(0, 23, 0) OK PASS theme 0 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(0, 23, 180) OK PASS theme 0 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(0, 25, 0) OK 
+(0, 25, 180) OK 
+(0, 26, 0) OK 
+(0, 26, 180) OK 
+(0, 27, 0) OK 
+(0, 27, 180) OK 
+(0, 28, 0) OK 
+(0, 28, 180) OK 
+(0, 29, 0) OK 
+(0, 29, 180) OK 
+(1, 1, 0) OK PASS theme 1: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(1, 1, 180) OK PASS theme 1: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(1, 18, 0) OK 
+(1, 18, 180) OK 
+(1, 19, 0) OK 
+(1, 19, 180) OK 
+(1, 21, 0) OK 
+(1, 21, 180) OK 
+(1, 22, 0) OK 
+(1, 22, 180) OK 
+(1, 23, 0) OK PASS theme 1 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(1, 23, 180) OK PASS theme 1 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(1, 25, 0) OK 
+(1, 25, 180) OK 
+(1, 26, 0) OK 
+(1, 26, 180) OK 
+(1, 27, 0) OK 
+(1, 27, 180) OK 
+(1, 28, 0) OK 
+(1, 28, 180) OK 
+(1, 29, 0) OK 
+(1, 29, 180) OK 
+(2, 1, 0) OK PASS theme 2: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(2, 1, 180) OK PASS theme 2: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(2, 18, 0) OK 
+(2, 18, 180) OK 
+(2, 19, 0) OK 
+(2, 19, 180) OK 
+(2, 21, 0) OK 
+(2, 21, 180) OK 
+(2, 22, 0) OK 
+(2, 22, 180) OK 
+(2, 23, 0) OK PASS theme 2 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(2, 23, 180) OK PASS theme 2 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(2, 25, 0) OK 
+(2, 25, 180) OK 
+(2, 26, 0) OK 
+(2, 26, 180) OK 
+(2, 27, 0) OK 
+(2, 27, 180) OK 
+(2, 28, 0) OK 
+(2, 28, 180) OK 
+(2, 29, 0) OK 
+(2, 29, 180) OK 
+(3, 1, 0) OK PASS theme 3: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(3, 1, 180) OK PASS theme 3: pointer touch, 12-minute roast, DROP, 5-minute cool across 50 C, COOL off/on x50; graph samples, elapsed time and milestones retained
+(3, 18, 0) OK 
+(3, 18, 180) OK 
+(3, 19, 0) OK 
+(3, 19, 180) OK 
+(3, 21, 0) OK 
+(3, 21, 180) OK 
+(3, 22, 0) OK 
+(3, 22, 180) OK 
+(3, 23, 0) OK PASS theme 3 boot 0: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(3, 23, 180) OK PASS theme 3 boot 180: alternating RGB888 frames, 5 contacts, preview, Revert, held timeout, busy/OTA guards, save/readback, failure recovery, navigation
+(3, 25, 0) OK 
+(3, 25, 180) OK 
+(3, 26, 0) OK 
+(3, 26, 180) OK 
+(3, 27, 0) OK 
+(3, 27, 180) OK 
+(3, 28, 0) OK 
+(3, 28, 180) OK 
+(3, 29, 0) OK 
+(3, 29, 180) OK 
+PASS 88 LVGL simulations, all four themes x 0/180 degrees

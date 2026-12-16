@@ -1,0 +1,73 @@
+OK arc_test
+30 s MPC steps 76, heat trims 76, fan trims 0
+30 s MPC steps 76, heat trims 76, fan trims 45
+Closed loop 0: 231 optimizations, end BT 184.521
+Closed loop 1: 231 optimizations, end BT 185.77
+Closed loop 2: 229 optimizations, end BT 182.326
+PASS ARC model validation, observer, heat, phase-gated exhaust, standard resume and seven termination paths
+OK assist_protocol_test
+PASS reviewed timing and verification, failed fit diagnostics, no implicit candidate, freeze, 4801 timestamped samples in 27 pages
+PASS structured protocol: strict inputs, explicit confirmation, stale/duplicate starts, emergency cancellation, read-only requests
+OK assist_test
+PASS assist: local run, manual override, endpoints, cancellation, flat/stale rejection, bounds
+OK calibration_safety_test
+PASS 98 interruption/limit cases across all 7 phases, restoration, frozen clock and cold restart
+PASS drift, missing window, stable recovery, early cut, delayed peak, forced airflow, phase limits, infeasible verification, overshoot, continuous dwell, cooling, save and rollback
+Heater-off 15.0 s; need >= 1197 s
+Heater-off samples 16; need >= 960
+PASS run 3: old trace insufficient for dual-phase identification
+OK core_test
+PASS: framing, resync, stop/PID, input validation, ownership, timeout, units, milestones, RoR, decoder, checksum
+OK export_test
+OK fast_preheat_test
+PID 0 gain 3 delay 0 s; ramp 105 s; ready 171 s; peak 201.448 C; max hold error 1.44765 C
+PID 0 gain 3 delay 3 s; ramp 108 s; ready 173 s; peak 201.315 C; max hold error 1.31522 C
+PID 0 gain 3 delay 8 s; ramp 113 s; ready 178 s; peak 201.14 C; max hold error 1.13971 C
+PID 0 gain 4 delay 0 s; ramp 64 s; ready 130 s; peak 201.428 C; max hold error 1.42792 C
+PID 0 gain 4 delay 3 s; ramp 67 s; ready 134 s; peak 201.12 C; max hold error 1.12013 C
+PID 0 gain 4 delay 8 s; ramp 72 s; ready 142 s; peak 200.767 C; max hold error 0.767189 C
+PID 0 gain 5 delay 0 s; ramp 45 s; ready 108 s; peak 201.759 C; max hold error 1.75913 C
+PID 0 gain 5 delay 3 s; ramp 48 s; ready 112 s; peak 201.314 C; max hold error 1.31371 C
+PID 0 gain 5 delay 8 s; ramp 53 s; ready 123 s; peak 202.17 C; max hold error 2.16966 C
+PID 1 gain 3 delay 0 s; ramp 105 s; ready 171 s; peak 201.448 C; max hold error 1.44765 C
+PID 1 gain 3 delay 3 s; ramp 108 s; ready 173 s; peak 201.315 C; max hold error 1.31522 C
+PID 1 gain 3 delay 8 s; ramp 113 s; ready 178 s; peak 201.14 C; max hold error 1.13971 C
+PID 1 gain 4 delay 0 s; ramp 64 s; ready 130 s; peak 201.428 C; max hold error 1.42792 C
+PID 1 gain 4 delay 3 s; ramp 67 s; ready 134 s; peak 201.12 C; max hold error 1.12013 C
+PID 1 gain 4 delay 8 s; ramp 72 s; ready 142 s; peak 200.767 C; max hold error 0.767189 C
+PID 1 gain 5 delay 0 s; ramp 45 s; ready 108 s; peak 201.759 C; max hold error 1.75913 C
+PID 1 gain 5 delay 3 s; ramp 48 s; ready 112 s; peak 201.314 C; max hold error 1.31371 C
+PID 1 gain 5 delay 8 s; ramp 53 s; ready 123 s; peak 202.17 C; max hold error 2.16966 C
+PASS: 18 synthetic models, timed hold, ramp and ceiling bounds, warm restart, total deadline, sensor loss, limit, Charge and cancellation
+OK fault_recovery_test
+PASS: no BT confirmation, all three controllers; fault stops heat; 3-second continuous healthy recovery and overtemperature hysteresis; no data/reconnect/external-command auto-resume; stale/invalid edits rejected; explicit screen/web restart or non-heating STOP/cooling-off; no heating restored at boot
+OK hibean_test
+PASS: HiBean + local + web, independent supervision, timeout boundaries, partial and completed batch restart, cooling and fault guards
+OK network_test
+PASS: Artisan exclusive lease and timeout, stale socket isolation, web cannot claim or refresh Artisan deadline, units, milestones, OTA/network idle guards, emergency cooling, legacy Web mode aliases shared Standalone
+OK preheat_test
+Cubean PID: simulated final 199.623 C, peak 199.623 C
+PID_v1 standard: simulated final 200.027 C, peak 204.243 C
+LADRC experimental: simulated final 199.002 C, peak 199.03 C
+PASS: preheat defaults/custom target, bounded heater start, readiness dwell, Charge retains heat and returns manual, no roast-data reset, shared-control conflicts, controller/parameter guards, stop/fan/drum/telemetry/time/temperature cancellation, all three thermal simulations and independent PID instances
+OK range_switch_test
+PASS switch confirmation, outlier recovery, reversals, signal gaps, panel input, invalid ADC, 96 simulated sweeps at 300 ms, 2401 upper-curve checks and fault shutdown
+OK restart_trace_test
+PASS: retained trace CRC, bounded action history, interrupted-write fallback, corruption rejection, sequence wrap, persisted reset-record validation (1248 bytes RTC)
+OK roastsense_test
+PASS UUID, commands, fragmented/multiple frames, invalid data, freshness, peak, SD export
+OK shared_control_test
+PASS: simultaneous screen/web adjustments, implicit manual control from all modes, roast/output/PID continuity, browser close and heartbeat independence, stale web edit rejection after screen/second browser/STOP, emergency bypass, validation and sensor-fault guards
+OK thermal_test
+plant K=8 tau=95 delay=10 controller=0 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.887 t=2015.62 complete
+plant K=8 tau=95 delay=10 controller=1 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.9 t=1883.87 complete
+plant K=8 tau=95 delay=10 controller=2 fitted K=7.99289 tau=94.5874 delay=10 R2=0.999995 held C=0.0624763/0.0565763 peak=176.028 verify peak=118.908 t=2043.52 complete
+plant K=7.4 tau=1000 delay=18 controller=0 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=89.7944 t=2450.24 complete
+plant K=7.4 tau=1000 delay=18 controller=1 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=89.7445 t=2400.95 complete
+plant K=7.4 tau=1000 delay=18 controller=2 fitted K=7.37559 tau=999.148 delay=18 R2=0.999972 held C=0.114623/0.123902 peak=125.237 verify peak=88.5755 t=2524.64 complete
+plant K=7.6 tau=1018 delay=36 controller=1 fitted K=7.58674 tau=1014.6 delay=36 R2=0.999985 held C=0.0973906/0.119984 peak=126.563 verify peak=88.711 t=2416.76 complete
+plant K=7.4 tau=1000 delay=18 controller=1 fitted K=3.01598 tau=210.897 delay=56 R2=0.980252 held C=12.292/0.248254 peak=125.292 verify peak=0 t=1903.74 failed | Heating R2 0.950818; need >= 0.97 | Heating RMSE 6.4755 C; maximum 5.8757 C | Held-out heating RMSE 12.2920 C; maximum 5.8757 C
+plant K=6 tau=65 delay=18 controller=1 fitted K=5.99903 tau=64.9226 delay=18 R2=0.999994 held C=0.105896/0.106312 peak=144.664 verify peak=119.295 t=1993.3 complete
+plant K=8 tau=250 delay=40 controller=1 fitted K=7.98783 tau=248.835 delay=40 R2=0.999977 held C=0.199158/0.147239 peak=147.26 verify peak=116.117 t=2088.74 failed | Verification 420.0 s; limit 420 s | Dwell 0.0 s; need 30 s at 120.0 +/- 2.0 C
+plant K=2 tau=95 delay=10 controller=1 fitted K=1.99845 tau=94.5874 delay=10 R2=0.99997 held C=0.0705981/0.0708714 peak=
+16 host tests passed

@@ -1,0 +1,1 @@
+PASS: production reset diagnostics, DROP/COOL trace, watchdog/panic/brownout classification, persistence across power and OTA restarts, interrupted/corrupt trace, NVS open/write/commit failure, no output changes, credential exclusion and protected JSON download (hardware APIs simulated)

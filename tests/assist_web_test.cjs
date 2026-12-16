@@ -1,0 +1,58 @@
+const {chromium}=require('playwright');
+const http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
+const html=fs.readFileSync(path.join(__dirname,'../main/web/index.html'));
+const server=http.createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/layout.js'?'application/javascript':'text/html');res.end(req.url==='/layout.js'?fs.readFileSync(path.join(__dirname,'../main/web/layout.js')):html)});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage({viewport:{width:1440,height:1000}});let errors=[];page.on('pageerror',e=>errors.push(String(e)));
+const ac={kind:1,kp:1,ki:.02,kd:0,limit:70,slew:5,period:1000,b0:.08,wc:.03,wo:.15,fan:30,band:2,dwell:15,timeout:30,target:200,preheatTarget:200,active:false};let a={schema:1,profileState:'empty',profileName:'',profileId:'',profileRevision:0,calibrationState:'idle',runId:0,savedRevision:0,manualChanges:0,busy:false,message:'Prepare a profile or test',model:{},presets:[],currentPreset:{schema:1,revision:1,name:'Current',scope:'preheat',...ac}};
+let model={sharedControl:true,canControl:true,controlEpoch:55,controlRevision:1,session:0,bootId:'boot-test',running:false,fresh:true,pid:false,fault:false,updating:false,otaAllowed:true,layoutIdle:true,mode:0,owner:'Standalone',theme:0,step:5,elapsed:0,events:[-1,-1,-1,-1,-1,-1],data:{BT:25,RoR:null,Heat:0,Fan:0,Drum:0,Cool:0},batch:{beans:'Test',weight:150},autoControl:ac,notice:'Idle',samples:[],offset:0,more:false,assist:a};let requests=[],socket;
+await page.routeWebSocket('**/ws',ws=>{socket=ws;ws.onMessage(raw=>{const q=JSON.parse(raw);requests.push(q);if(q.command==='getData'){ws.send(JSON.stringify({...model,id:q.id}));return}if(q.command==='assist'){
+ if(q.op==='profileStage'){a.profile=q.profile;a.profileId=q.profile.id;a.profileRevision=q.profile.revision;a.profileName=q.profile.name;a.profileState='staged';model.controlRevision++}
+ if(q.op==='profileStart'){a.profileState='running';a.busy=true;model.controlRevision++}
+ if(q.op==='profilePause'){a.profileState='paused';model.controlRevision++}
+ if(q.op==='profileResume'){a.profileState='running';model.controlRevision++}
+ if(q.op==='calibrationStart'){a.calibrationState='settling';a.runId=8;a.busy=true;a.calibrationPlan=q.plan;model.controlRevision++}
+ if(q.op==='calibrationVerify'){a.calibrationState='verifying';a.canVerify=false;model.controlRevision++}
+ if(q.op==='calibrationData'){
+  const end=Math.min(4801,q.offset+180);
+  ws.send(JSON.stringify({id:q.id,ok:true,offset:q.offset,more:end<4801,assist:a,samples:Array.from({length:end-q.offset},(_,i)=>[q.offset+i+.017,30,0,30,10,2])}));return;
+ }
+ ws.send(JSON.stringify({id:q.id,ok:true,assist:a}));return}
+ if(q.command==='stop'){a.profileState='ended';a.calibrationState='cancelled';a.busy=false;model.controlRevision++}ws.send(JSON.stringify({id:q.id,ok:true}));})});
+await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Connected'));assert(!requests.some(q=>q.command!=='getData'&&q.op!=='get'));
+await page.getByRole('tab',{name:'Roast Assist',exact:true}).click();await page.locator('#profileName').fill('Custom test');await page.locator('#profileContext').fill('150 g same beans');await page.locator('#profilePoints').fill('0, 180, 30, 30\n90, 100, 50, 30\n600, 200, 40, 40');await page.locator('#profilePreview').click();assert((await page.locator('#profileReview').textContent()).includes('3 points'));assert(!requests.some(q=>q.op==='profileStage'));
+await page.locator('#profileStage').click();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('staged'));const stage=requests.find(q=>q.op==='profileStage');assert(stage.profile.points.length===3&&stage.epoch===55&&stage.operationId);assert(await page.locator('[data-assist-op="profileStart"]').isDisabled());
+model.running=true;model.session=1;socket.send(JSON.stringify(model));await page.locator('[data-assist-op="profileStart"]').click();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('running'));await page.locator('[data-assist-op="profilePause"]').click();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('paused'));await page.locator('[data-assist-op="profileResume"]').click();await page.locator('#assistStop').click();assert(requests.some(q=>q.command==='stop'));
+model.running=false;model.data.Heat=0;a.busy=false;socket.send(JSON.stringify(model));await page.locator('#calStart').click();assert(!requests.some(q=>q.op==='calibrationStart'));const startCount=()=>requests.filter(q=>q.op==='calibrationStart').length;
+const approved=async()=>{await page.locator('#calEmpty').check();await page.locator('#calSupervised').check();await page.locator('#calStart').click();};
+for(const [key,bad,valid] of [['baselineSeconds','29','60'],['stepSeconds','601','600'],['heat','40.2','30'],['fan','9','30'],['verifyTarget','126','90'],['maxSeconds','4109','4200'],['maxSeconds','4801','4200']]){
+ const field=page.locator('#cal-'+key);
+ await field.fill(bad);await approved();assert.equal(startCount(),0);
+ await field.fill(valid);assert(!await page.locator('#calSupervised').isChecked());
+}
+const summary=await page.locator('#calReview').textContent();
+for(const word of ['4200 s','300 s','1200 s','600 s','90 s','420 s','135°C','140°C'])assert(summary.includes(word),word);
+await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
+const start=requests.find(q=>q.op==='calibrationStart');assert.deepStrictEqual(start.plan,{settleSeconds:300,observeSeconds:1200,computeSeconds:90,reviewSeconds:300,verifySeconds:420,coolSeconds:1200,kind:1,baselineSeconds:60,stepSeconds:600,heat:30,fan:30,tempLimit:140,verifyTarget:90,band:2,dwellSeconds:30,maxSeconds:4200});
+assert(start.emptyDrumConfirmed&&start.supervised);
+Object.assign(a,{calibrationState:'review_verification',phaseRemaining:285,candidateReady:true,canVerify:true,candidate:{...ac,verified:false},model:{tau:1000,gain:7,delay:15},identification:{evaluated:true,heldHeatRmse:1,heldOffRmse:.9}});
+socket.send(JSON.stringify(model));
+await page.locator('#calVerifyCheck').waitFor({state:'visible'});
+assert(!requests.some(q=>q.op==='calibrationVerify'));
+assert(await page.locator('#calVerify').isDisabled()&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
+assert((await page.locator('#calVerifyPlan').textContent()).includes('90 ±2°C'));
+await page.locator('#calVerifyCheck').check();await page.locator('#calVerify').click();
+await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('verifying'));
+const verify=requests.find(q=>q.op==='calibrationVerify');assert(verify.runId===8&&verify.emptyDrumConfirmed&&verify.supervised&&verify.verificationReviewed);
+Object.assign(a,{calibrationState:'failed',calibrationSeconds:4160.55,calibrationSamples:4801,failedChecks:['Verification 420 s; limit 420 s'],candidateReady:false,message:'Verification timed out',busy:false});
+delete a.candidate;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calResult').textContent.includes('Verification 420 s; limit 420 s'));
+assert((await page.locator('#calResult').textContent()).includes('No usable candidate'));
+assert(await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
+const file=page.waitForEvent('download');await page.locator('#calExport').click();
+const exp=JSON.parse(fs.readFileSync(await (await file).path(),'utf8'));
+assert(exp.runId===8&&exp.samples.length===4801&&exp.samples[4800][0]===4800.017);
+assert(exp.columns.length===6&&requests.filter(q=>q.op==='calibrationData').length===27);
+assert(exp.details.failedChecks.length===1&&!exp.details.candidate);
+console.log('PASS: timing/plan guardrails, separate review, failed verification, disabled Save, 4801-row JSON download with 27 pages');
+fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(__dirname,'../docs/v092/web-assist-mobile.png'),fullPage:true});assert(await page.locator('#profileChart').evaluate(e=>e.getBoundingClientRect().height===210));assert.deepStrictEqual(errors,[]);console.log('PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout');await browser.close();server.close();})().catch(e=>{console.error(e);process.exit(1)});

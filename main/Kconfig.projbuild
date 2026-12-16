@@ -1,0 +1,10 @@
+menu "Cubean VIEWE touch controller"
+    config CUBEAN_SD_POWER_GPIO
+        int "SD power GPIO (-1 for boards without switched SD power)"
+        range -1 60
+        default 60
+        help
+            Supplied V1.1 product specification: GPIO60, active low.
+            Later VIEWE BSP documentation: GPIO57, active low.
+            Choose the value for your PCB. No card is formatted on failure.
+endmenu
