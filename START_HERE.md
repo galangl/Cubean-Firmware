@@ -1,4 +1,4 @@
-# PT100 air fryer wizard • 0.11.4-pt1
+# PT100 air fryer wizard • 0.11.4-pt2
 
 Experimental VIEWE S31 Full for PLCM-UES31S043H800V480C-U. Based on 0.11.3. Keeps stock decoding, heater controls, FC4 and recording downloads. No fitted correction or charge filter patch. This is a measurement assistant. It does not operate either appliance.
 
@@ -22,3 +22,7 @@ Use the included GitHub Actions workflow or an active ESP-IDF 6.1.1 environment 
     python tools/make_firmware.py --build build
 
 Use only the matching _ota.bin file for an existing Full installation. Verify the checksum. The workflow builds an artifact and does not flash a device or publish a release. Prior release documents are historical. Validate on an idle bench before collecting data.
+
+## Download earlier calibrations over Wi-Fi
+
+On a trusted local network, open the dashboard directly and refresh it after the OTA. With the roaster idle and log stopped, open Probe log → Calibration history → Browse SD card. Filter by the boot ID or run. Choose Probe CSV, Range CSV or Both (.zip). The archive is generated during transfer, with both original filenames and contents. It does not change files on the card. Only existing, nonempty logger files can be recovered. The target summary still lives in RAM and must be exported before updating or restarting.

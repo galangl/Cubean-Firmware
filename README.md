@@ -1,4 +1,4 @@
-# S31 PT100 wizard 0.11.4-pt1
+# S31 PT100 wizard 0.11.4-pt2
 
 Read [START_HERE.md](START_HERE.md) for the current build, test plans and CSV export. The following notes describe the 0.11.3 base release.
 

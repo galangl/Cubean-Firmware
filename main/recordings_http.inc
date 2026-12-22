@@ -9,6 +9,7 @@ const char* recordingBlockLocked() {
   if(core.heat || core.pid || core.assist.calBusy())return "Finish heating or calibration before downloading recordings.";
   return "";
 }
+#include "probe_archive.inc"
 void recordingStatus(cJSON* parent) { // Caller holds coreMutex.
   auto* j=cJSON_AddObjectToObject(parent,"roastAudio");
   const auto& rec=roast_audio::capture;
@@ -32,6 +33,9 @@ esp_err_t recordingsWork(httpd_req_t* r) {
   using namespace recording_files;
   char query[64]{},filename[24]{};
   const bool single=httpd_req_get_url_query_len(r)>0;
+  if(single && httpd_req_get_url_query_str(r,query,sizeof query)==ESP_OK &&
+      (!strncmp(query,"archive=",8)||!strncmp(query,"csv=",4)||!strncmp(query,"bundle=",7)))
+    return probe_archive::work(r,query);
   if(single && (httpd_req_get_url_query_str(r,query,sizeof query)!=ESP_OK ||
       httpd_query_key_value(query,"name",filename,sizeof filename)!=ESP_OK ||
       kind(filename)==Kind::None || std::string(query)!="name="+std::string(filename)))

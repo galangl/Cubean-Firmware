@@ -1,6 +1,6 @@
 # Cubean S31 · PT100 comparison
 
-**VIEWE PLCM-UES31S043H800V480C-U only.** Development firmware 0.11.4-pt1. See START_HERE.md for the air fryer wizard. The logger listens to the existing stock NTC packets and reads one extra MAX31865 locally. It never selects a controller, alters the decoder, changes a setting in the roaster or requests an output. The original controller and its ordinary communication continue to operate independently.
+**VIEWE PLCM-UES31S043H800V480C-U only.** Development firmware 0.11.4-pt2. See START_HERE.md for the air fryer wizard. The logger listens to the existing stock NTC packets and reads one extra MAX31865 locally. It never selects a controller, alters the decoder, changes a setting in the roaster or requests an output. The original controller and its ordinary communication continue to operate independently.
 
 [Wiring and printable worksheets](Cubean_S31_PT100_Wiring.pdf) · [Offline viewer](Probe_Review.html) · [Verification](VALIDATION.md)
 
@@ -27,7 +27,7 @@ DRDY stays open. Use 3.3 V logic. Adafruit 3Vo is a regulator output. One matche
 
 ## Cold first check
 
-1. Update only a stable Full installation through its usual Update tab with the included 0.11.4-pt1 OTA image. Wait for **0.11.4-pt1-viewe-full** and refresh the page. Keep all outputs off. [Installation and recovery](START_HERE.md).
+1. Update only a stable Full installation through its usual Update tab with the included 0.11.4-pt2 OTA image. Wait for **0.11.4-pt2-viewe-full** and refresh the page. Keep all outputs off. [Installation and recovery](START_HERE.md).
 2. Start with a cool controller. In Standalone, open **Settings → Diagnostics → Probe log**. Defaults are 4-wire, 430 Ω and 60 Hz. The three selectors change only the next run. The values return to defaults at reboot. Use 50 Hz where appropriate.
 3. Verify physical disconnection of both CN3 buses. Tap **Confirm CN3 disconnected** and **Start log**. With the independently powered screen alone you can already check the PT100, typically about 109.7 Ω at 25 °C. Expect no NTC packet with the roaster off.
 4. For a paired check, use the normally connected stock NTC and a working, idle roaster telemetry link. Inspect **Diagnostics → RX packets** if needed. Let both probes settle together in a uniform environment. Compare 30 or more fresh pairs. A cold check verifies connectivity. It cannot establish high-temperature accuracy.
@@ -57,7 +57,7 @@ With a writable SD card, the logger attempts to save two files with the same boo
 
 In both files `atom_family` is the curve selected for the packet. The range trace adds `confirmed_family`, the range after the two-frame confirmation rule. Those fields can differ briefly. The next request is a command choice and cannot establish the actual divider position. `atom_curve_C` is the unadjusted curve value. `transfer_C` is the temporary adjustment before rate limiting and smoothing. A row with `guarded=1` holds the prior filtered reading for an anomalous downward sample. Check `ntc_C` for the temperature used by the controller.
 
-The trace uses a 24-frame queue. Check `queue_drops` for cumulative lost entries and check for skips in `rx_seq`. A slow or missing card, a naming collision, a write error or an interrupted run can leave the trace incomplete or absent. The main log's save indicator covers the paired file only. The web download and RAM fallback contain the paired file only. The SD trace adds no extra PT100 conversions and the reference never feeds the decoder.
+The trace uses a 24-frame queue. Check `queue_drops` for cumulative lost entries and check for skips in `rx_seq`. A slow or missing card, a naming collision, a write error or an interrupted run can leave the trace incomplete or absent. The main log's save indicator covers the paired file only. The live web download and RAM fallback contain the paired file only. Use Calibration history to access saved SD traces. The SD trace adds no extra PT100 conversions and the reference never feeds the decoder.
 
 ## What goes into the paired CSV
 

@@ -250,6 +250,13 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
   </div>
  </div>
  <p>Start and stop on the S31 under <b>Settings → Diagnostics → Probe log</b>. Keep CAN and RS485 disconnected. Export before another run or restart. For switch analysis, an SD card also saves a <code>range_*.csv</code> packet trace alongside the paired CSV.</p>
+<div class="card" style="margin-top:16px">
+ <div class="pbar"><h2>Calibration history</h2><button id="pScan">Browse SD card</button></div>
+ <p>Stop logging and wait for the SD save. Previous sessions remain available after a restart.</p>
+ <input type="search" id="pFind" aria-label="Filter by boot ID or run" placeholder="Filter by boot ID or run" style="width:100%;max-width:360px">
+ <p role="status" id="pNotice">Browse the card to download probe and range files.</p>
+ <div id="pSessions"></div>
+</div>
 </section>
 <section id="network" role="tabpanel" hidden><div class="eyebrow">Connection settings</div><h1>At home. Or right here.</h1><div class="wide fields"><form class="card" id="wifiForm"><h2>Join home Wi-Fi</h2><p class="sub">Add your roaster to your home network here. Use Standalone or Standalone Web without an active controller, finish the roast and turn all outputs off. The hotspot stays available during setup.</p><label>Network name (SSID)<input id="ssid" maxlength="32" autocomplete="off" required></label><label>Password<input id="wifiPassword" type="password" maxlength="63" autocomplete="new-password"></label><button class="accent" style="margin-top:20px">Join network</button><p id="wifiResult" class="statusline" aria-live="polite"></p></form><div class="card"><h2>Current connection</h2><p id="networkInfo">Loading…</p><p class="sub">Screen and web controls work together. Select HiBean or Artisan mode on the touchscreen when using those clients. Touchscreen STOP + COOL remains available in every mode.</p><label>Artisan WebSocket address<input id="artisanAddress" readonly></label><p class="sub">No pairing key is required. Devices on this network can access the dashboard. Use a trusted local network.</p></div><div class="card"><h2>Direct hotspot</h2><p>Join the Cubean hotspot shown on the touchscreen using <strong>Capybara1</strong>, then open <strong>http://192.168.4.1</strong>. The dashboard opens directly.</p><p class="sub">The hotspot can be turned off from the touchscreen when idle. It is available again after a restart.</p></div>
 <div class="card"><h2>HiBean · shared controls</h2>
@@ -1205,6 +1212,76 @@ window.addEventListener('resize',requestDraw);
 window.addEventListener('online',()=>{if(!busyUpdate)connect()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){requestDraw();if(!busyUpdate&&ws?.readyState!==WebSocket.OPEN)connect();else send('getData',{since:samples.length,session})}});
 setInterval(()=>{controls();if(!busyUpdate&&!document.hidden&&pendingRead&&Date.now()-pendingRead.at>10000){toast('Connection stalled. Reconnecting; use the touchscreen meanwhile.');connect()}},500);controls();connect()
+
+// Read-only SD calibration archive
+;(()=>{
+ const $=id=>document.getElementById(id)
+ const refresh=$('pScan'),list=$('pSessions'),note=$('pNotice'),filter=$('pFind')
+ let busy=false,sessions=[]
+ const size=n=>n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB'
+ const say=t=>note.textContent=t
+ function lock(v){busy=v;refresh.disabled=v;filter.disabled=v;for(const b of list.querySelectorAll('button'))b.disabled=v}
+ async function get(query){
+  const response=await fetch('/api/recordings?'+query,{cache:'no-store'})
+  if(!response.ok){
+   const obj=await response.json().catch(()=>({}))
+   throw Error(obj.error||'SD download failed. Refresh and try again.')
+  }
+  return response
+ }
+ async function save(row,which){
+  if(busy)return
+  lock(true)
+  const zip=which==='both',file=(zip?'calibration':which)+'_'+row.id+(zip?'.zip':'.csv')
+  try{
+   say('Downloading '+file+' … Stay on this page.')
+   const response=await get(zip?'bundle=probe_'+row.id+'.csv':'csv='+file)
+   const blob=await response.blob()
+   const expected=zip?row.probe+row.range+22+2*(30+46+16+2*(row.id.length+10)):row[which]
+   if(blob.size!==expected||!blob.type.startsWith(zip?'application/zip':'text/csv'))throw Error('File changed or incomplete. Refresh SD and retry.')
+   const url=URL.createObjectURL(blob),a=document.createElement('a')
+   a.href=url;a.download=file;document.body.append(a);a.click();a.remove()
+   setTimeout(()=>URL.revokeObjectURL(url),60000)
+   say('Sent '+file+' to your browser. Check Downloads.')
+  }catch(e){say(e.message||'Connection lost. Try again.')}finally{lock(false)}
+ }
+ function render(){
+  list.replaceChildren()
+  const matches=sessions.filter(r=>r.id.toLowerCase().includes(filter.value.trim().toLowerCase()))
+  say(!sessions.length?'No calibration CSV files found on the SD card.':matches.length+' of '+sessions.length+' sessions')
+  for(const r of matches){
+   const box=document.createElement('div'),title=document.createElement('code'),actions=document.createElement('div')
+   box.className='pbar';box.style.cssText='border-top:1px solid var(--line);padding:12px 0'
+   title.textContent=r.id;actions.className='pBtns'
+   function add(k,label){
+    const b=document.createElement('button');b.textContent=label;b.onclick=()=>save(r,k);actions.append(b)
+   }
+   if(r.probe)add('probe','Probe CSV · '+size(r.probe))
+   if(r.range)add('range','Range CSV · '+size(r.range))
+   if(r.probe&&r.range)add('both','Both (.zip)')
+   else {const s=document.createElement('small');s.textContent=r.probe?'Range unavailable':'Probe unavailable';actions.append(s)}
+   box.append(title,actions);list.append(box)
+  }
+ }
+ refresh.onclick=async()=>{
+  if(busy)return
+  lock(true);say('Reading calibration files…');list.replaceChildren();sessions=[]
+  try{
+   let cursor=0
+   do{
+    const data=await (await get('archive='+cursor)).json()
+    if(!Array.isArray(data.sessions)||!Number.isInteger(data.next)||(data.next&&data.next<=cursor))throw Error('Refresh the dashboard after updating the S31.')
+    for(const r of data.sessions){
+     if(!/^[a-f0-9]{16}_[1-9][0-9]{0,9}$/i.test(r.id)||![r.probe,r.range].every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('Invalid SD list.')
+     sessions.push(r)
+    }
+    cursor=data.next
+   }while(cursor)
+   render()
+  }catch(e){sessions=[];say(e.message||'Unable to read SD card.')}finally{lock(false)}
+ }
+ filter.oninput=render
+})()
 
 // A read-only tab with its own bounded poller. The browser never starts the bus.
 ;(()=>{
