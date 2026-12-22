@@ -166,9 +166,9 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
   return;
  }
  xSemaphoreTake(coreMutex,portMAX_DELAY);
- if(id==780||id==781){
+ if(id==780||id==781||id==782){
   if(crackPopup && !crackPopupKey.empty()){
-   cmd=std::string(id==780?"FC_ACCEPT;":"FC_REJECT;")+crackPopupKey;
+   cmd=std::string(id==780?"FC_ACCEPT;":id==782?"FC_FALSE!;":"FC_REJECT;")+crackPopupKey;
    commandEpoch=core.controlEpoch;commandRevision=core.controlRevision;
   }
  }else if(id==700){
@@ -257,7 +257,7 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==73){currentPage=10;rebuild=true;}
  else if(currentPage==10 && id==77)crack::panel.toggle();
  else if(currentPage==10 && id==78 && crack::canCheck(core))crack::panel.check(core,app_now());
- else if(currentPage==10 && id==79)crack::panel.clear();
+ else if(currentPage==10 && id==79){if(crack::panel.reading.alert)crack::panel.excluded=true;crack::panel.clear();}
  else if(currentPage==10 && id==80){currentPage=23;rebuild=true;}
  else if(currentPage==23 && id==81){
   auto& rec=roast_audio::capture;
@@ -400,8 +400,9 @@ void showCrackPopup(uint64_t now){
  for(auto* label:{title,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
  auto first=crack::panel.reading.first/1000,alert=crack::panel.reading.alert/1000;
  lv_label_set_text_fmt(times,"First pop %02u:%02u  |  Alert %02u:%02u",first/60,first%60,alert/60,alert%60);
- auto* mark=button(crackPopup,"Mark FC START",16,184,228,780);
- auto* dismiss=button(crackPopup,"Dismiss",254,184,124,781);
+ auto* mark=button(crackPopup,"FC START",12,184,124,780);
+ auto* dismiss=button(crackPopup,"Dismiss",284,184,100,781);
+ button(crackPopup,"False Alarm",141,184,138,782);
  button(crackPopup,"STOP +\nCOOL",388,184,128,6,true);
  lv_obj_set_style_bg_color(mark,lv_color_hex(0x422903),0);
  lv_obj_set_style_border_color(mark,lv_color_hex(0x422903),0);
@@ -421,7 +422,7 @@ void showCrack(uint64_t now) {
  const unsigned first=r.first/1000,alert=r.alert/1000;
  if(currentPage<2){
   const char* badge=!m.enabled || core.events[FCs]>=0?"":m.error||!audioReady?"Mic error":
-    candidate?"FC?":!listening?"Armed":!live?"Starting":r.silent?"Mic quiet":
+    candidate?"FC?":!listening?"Baseline":!live?"Starting":r.silent?"Mic quiet":
     !r.ready?"Settling":r.clipped?"Clipping":r.pops>=2?"2 pops":r.pops==1?"1 pop":"Listening";
   lv_label_set_text(micBadge,badge);
   auto* b=markerButtons[FCs];
@@ -451,8 +452,10 @@ void showCrack(uint64_t now) {
   lv_label_set_text_fmt(micLine,"%s    |    Peak %d dBFS    |    %s",
    testing?"Mic check":"Listening",r.level,r.silent?"No signal":r.clipped?"Clipping":r.ready?"Signal OK":"Settling");
  else lv_label_set_text(micLine,listening?"Preparing microphone...":!m.enabled?"Off. Check the mic with all outputs off.":
-  core.events[FCs]>=0?"FC marked. Listening stopped.":"Armed after 2:00 and 170°C BT. Resets to off at reboot.");
- lv_label_set_text(micNote,testing?"Speak near the screen. Watch the peak change. No audio is saved.":
+  core.events[FCs]>=0?"FC marked. Listening stopped.":"Noise from 0:15. Alerts from 2:00 and 170°C BT.");
+ if(!testing)lv_label_set_text_fmt(micNote,"FC learning  |  %u batches  |  %s  |  %s",unsigned(crack::book.count),
+  crack::levelName(core.running?m.level:crack::book.choose()),!sdReady?"RAM only":crack::saveError?"SD error":crack::dirty?"Save pending":"SD");
+ else lv_label_set_text(micNote,testing?"Speak near the screen. Watch the peak change. No audio is saved.":
   "Amber FC START shows the first pop in a group. Tap to mark the current time.");
 }
 void showRecording(){

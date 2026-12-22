@@ -38,9 +38,10 @@ class Detector {
     float x1=0, x2=0, midFloor=0, highFloor=0;
     Bands ring[17]{};
     int head=0;
-    uint32_t age=0, lastHit=0;
+    uint32_t age=0, lastHit[3]{};
 public:
     int peak=0;
+    bool hit[3]{};
     int contrast=0; // Extra headroom over both adaptive noise gates; display only.
     void reset() { *this=Detector{}; }
     // Review pass, on the recorded mono channel. Include near misses too.
@@ -61,6 +62,7 @@ public:
     bool settled() const { return age*frameMs >= settleMs; }
     static constexpr uint32_t delayMs=10*frameMs;
     bool frame(const int16_t *in, int stride=1) {
+        hit[0]=hit[1]=hit[2]=false;
         Bands b;
         for (int i=0;i<frames;i++) {
             const int x=in[i*stride];
@@ -85,14 +87,19 @@ public:
         ++age;
         if (!settled()) return false;
         const auto& p=ring[(head+6)%17];
-        if (p.peak<=60 || p.mid<=5.5f*p.midFloor || p.high<=10.f*p.highFloor) return false;
+        if (p.peak<=60 || p.mid<=4.4f*p.midFloor || p.high<=8.f*p.highFloor) return false;
         // Peak relative to [-24,-8] ms and [+32,+40] ms.
         for(int i : {0,1,2,3,4,14,15,16}) {
             const auto& q=ring[(head+i)%17];
             if (p.mid<=2.275f*q.mid || p.high<=3.5f*q.high) return false;
         }
-        bool distinct=age-lastHit>20;
-        lastHit=age;
+        constexpr float scale[]={.8f,1.f,1.25f};
+        for(int i=0;i<3;i++){
+            if(p.mid<=5.5f*scale[i]*p.midFloor || p.high<=10.f*scale[i]*p.highFloor)continue;
+            hit[i]=age-lastHit[i]>20;
+            lastHit[i]=age;
+        }
+        bool distinct=hit[1];
         if(distinct){
             const float margin=std::min(p.mid/(5.5f*p.midFloor),p.high/(10.f*p.highFloor));
             contrast=std::clamp(int(3.f*(margin-1.f)),0,5);

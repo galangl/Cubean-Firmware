@@ -1,6 +1,7 @@
 #pragma once
 #include "crack_detector.hpp"
 #include "core.hpp"
+#include "fc_learning.hpp"
 #include <atomic>
 
 namespace crack {
@@ -14,12 +15,15 @@ struct Request {
     Mode mode=Mode::Idle;
     uint32_t session=0, revision=0;
     uint64_t origin=0;
+    bool eligible=true;
+    int level=1;
     bool operator==(const Request& r) const {
         return mode==r.mode && session==r.session && revision==r.revision && origin==r.origin;
     }
 };
 
 struct Reading {
+    Trial trial{};
     uint64_t updated=0;
     uint64_t lastPop=0;
     int contrast=0;
@@ -39,6 +43,20 @@ inline bool window(const cubean::Core& c,uint64_t now,bool review=false) {
 }
 
 struct Panel {
+    Trial batch{};
+    int level=1;
+    bool excluded=false;
+    void reject(){
+        for(int i=0;i<3;i++)if(batch.at[i])batch.rejected|=1u<<i;
+        clear();
+    }
+    void finish(){
+        if(!excluded && (batch.mark||batch.rejected)){
+            book.add(batch);
+            dirty=true;
+        }
+        batch={};
+    }
     bool enabled=false;
     bool trackingDrive=false;
     uint8_t fan=0, drum=0, filter=0;
@@ -63,11 +81,14 @@ struct Panel {
         return enabled && session==c.session && reading.alert && window(c,now);
     }
     Request request(const cubean::Core& c,uint64_t now,bool review=false) {
-        if(session!=c.session) { clear(); session=c.session; }
+        if(session!=c.session) { clear(); session=c.session; batch={}; excluded=false; level=book.choose(); }
         if(checkUntil && !checking(c,now)) { checkUntil=0; ++revision; reading={}; }
         if(error) return {};
         if(checking(c,now)) return {Mode::Check,session,revision,checkUntil-10000};
-        if(!enabled || !window(c,now,review) || reading.alert) {
+        const bool eligible=window(c,now,review);
+        const bool baseline=c.running && c.events[cubean::FCs]<0 && c.events[cubean::Drop]<0 &&
+            !c.fault && !c.maintenance && !c.cooling && !c.assist.calBusy() && c.fresh(now) && c.elapsed(now)>=15;
+        if(!enabled || (!eligible && !baseline) || reading.alert) {
             trackingDrive=false;
             return {};
         }
@@ -80,13 +101,18 @@ struct Panel {
             ++revision; reading={};
             fan=c.fan; drum=c.drum; filter=c.filter;
         }
-        return {Mode::Roast,session,revision,c.started};
+        return {Mode::Roast,session,revision,c.started,eligible,level};
     }
     void publish(const Request& req, const Reading& data, int err,
                  const cubean::Core& c, uint64_t now,bool review=false) {
         if(req.mode==Mode::Idle || !(req==request(c,now,review))) return;
         if(err) { error=err; checkUntil=0; reading={}; }
-        else reading=data;
+        else if(req.mode==Mode::Check || req.eligible==window(c,now,review)){
+            reading=data;
+            if(req.mode==Mode::Roast && req.eligible && c.events[cubean::FCs]<0){
+                for(int i=0;i<3;i++)if(!batch.at[i])batch.at[i]=data.trial.at[i];
+            }
+        }
     }
 };
 inline Panel panel;
@@ -95,7 +121,9 @@ inline Panel panel;
 // events from the PCM clock within a continuous run, not from read calls.
 class Stream {
     Detector detector;
-    Evidence evidence;
+    Evidence tracks[3]{};
+    bool armed=false;
+    uint32_t startGate=0;
     Request running;
     uint64_t resume=0, lastRead=0, nextMeter=0, holdUntil=0;
     uint32_t finger=0, time=0;
@@ -104,7 +132,7 @@ class Stream {
 public:
     Reading value;
     void interrupt() {
-        running={}; evidence={}; detector.reset(); value={};
+        armed=false; running={}; for(auto& e:tracks){e={};} value.trial={}; detector.reset(); value={};
         peak=silence=0; clipping=false; time=0; holdUntil=0;
     }
 
@@ -121,17 +149,29 @@ public:
         if(now<resume || now<req.origin) return false;
         if(time==0) time=uint32_t(now-req.origin);
         else time+=frameMs;
-        bool pop=detector.frame(samples,2);
+        if(armed!=req.eligible){
+            armed=req.eligible; startGate=time+Detector::delayMs;
+            for(auto& e:tracks)e={};
+            value={}; holdUntil=0;
+        }
+        detector.frame(samples,2);
+        bool pop=detector.hit[req.level];
         peak=std::max(peak,detector.peak);
         clipping|=detector.peak>=32760;
         if(silence>=125 && detector.peak>=8) { detector.reset(); pop=false; }
         silence=detector.peak<8?silence+1:0;
         if(silence>=125) {
-            evidence={}; holdUntil=0;
+            for(auto& e:tracks){e={};} value.trial={}; holdUntil=0;
             if(silence==125) detector.reset();
         }
-        if(req.mode==Mode::Roast && pop){value.lastPop=now;value.contrast=detector.contrast;}
-        if(req.mode==Mode::Roast && evidence.hear(time,pop)) holdUntil=now+160;
+        auto& evidence=tracks[req.level];
+        if(req.mode==Mode::Roast && armed && time>=startGate && pop){value.lastPop=now;value.contrast=detector.contrast;}
+        if(req.mode==Mode::Roast && armed && time>=startGate){
+            for(int i=0;i<3;i++){
+                if(tracks[i].hear(time,detector.hit[i]) && i==req.level)holdUntil=now+160;
+                value.trial.at[i]=tracks[i].alert;
+            }
+        }
         if(now<nextMeter && !(holdUntil && now>=holdUntil)) return false;
         nextMeter=now+200;
         value.updated=now;

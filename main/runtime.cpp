@@ -103,11 +103,21 @@ std::string app_command(const std::string &s,Source source,uint32_t epoch,uint32
  std::string result;
  if(source==Source::Local&&epoch&&(epoch!=core.controlEpoch||revision!=core.controlRevision))
   result="# ERR Controls changed. Review the current values and adjust again.\r\n";
- else if((source==Source::Web || source==Source::Local) && (s.rfind("FC_ACCEPT;",0)==0 || s.rfind("FC_REJECT;",0)==0))
+ else if((source==Source::Web || source==Source::Local) && (s.rfind("FC_ACCEPT;",0)==0 || s.rfind("FC_FALSE!;",0)==0 || s.rfind("FC_REJECT;",0)==0))
   result=crack::respond(crack::panel,core,s.rfind("FC_ACCEPT;",0)==0,s.substr(10),
-                        app_boot_id(),epoch,revision,app_now(),source);
+                        app_boot_id(),epoch,revision,app_now(),source,s.rfind("FC_FALSE!;",0)==0);
  else result=source==Source::Web?core.webCommand(s,epoch,revision,app_now()):core.command(s,source,app_now());
  if(traced){diagnostics_sample(core);diagnostics_control(s,source,result.empty()?1:2);}
+ auto& micPanel=crack::panel;
+ if(session==core.session && session==micPanel.session && result.empty()){
+  if(old[FCs]<0 && core.events[FCs]>=0 && micPanel.enabled && !micPanel.error &&
+     (source==Source::Local || source==Source::Web) && crack::window(core,app_now(),true)){
+   const auto& r=micPanel.reading;
+   if(r.alert || (r.ready && !r.clipped && !r.silent && r.updated && app_now()-r.updated<1000))
+    micPanel.batch.mark=core.events[FCs]*1000u;
+  }
+  if(old[Drop]<0 && core.events[Drop]>=0 && !core.fault)micPanel.finish();
+ }
  rsp::running(core.running);
  if(old[Drop]<0 && core.events[Drop]>=0 && session==core.session)crack::history.completed(core);
  roast_audio::capture.observe(core,app_now(),result.empty()&&(s=="OFF"||s=="ESTOP"||s=="NEWROAST"));
@@ -279,6 +289,12 @@ static void storage_task(void*){
   roast_audio::profile.load(examples);
   if(examples)fclose(examples);
  }
+ if(ready){
+  auto loaded=crack::loadBook();
+  xSemaphoreTake(coreMutex,portMAX_DELAY);
+  if(!crack::dirty)crack::book=loaded;
+  xSemaphoreGive(coreMutex);
+ }
  xSemaphoreTake(coreMutex,portMAX_DELAY);sdReady=ready;if(ready)sdMount="/sdcard";xSemaphoreGive(coreMutex);
  std::vector<std::string> previous;
  if(ready){
@@ -289,6 +305,9 @@ static void storage_task(void*){
  FILE *file=nullptr;uint32_t session=0;LogRow row;std::string base;std::vector<LogRow> rows;rows.reserve(4000);
  for(;;){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
+  crack::Book pendingBook;
+  bool persistFC=ready && crack::dirty && !core.running && !core.maintenance && !roast_audio::capture.pending();
+  if(persistFC){pendingBook=crack::book;crack::dirty=false;}
   bool save=saveRequested||core.assist.persistDirty;saveRequested=false;
   // Defer changes to the saved BLE address until all outputs are idle.
   const bool meterSave=core.meterPairingAllowed(app_now())&&!core.assist.busy()&&!core.running&&
@@ -296,6 +315,12 @@ static void storage_task(void*){
   const bool scanHistory=!previous.empty() && !roast_audio::capture.pending() &&
        !core.running && !core.maintenance && !core.assist.calBusy() && !core.fault;
   xSemaphoreGive(coreMutex);
+  if(persistFC){
+   bool ok=crack::writeBook(pendingBook);
+   xSemaphoreTake(coreMutex,portMAX_DELAY);
+   crack::saveError=!ok;
+   xSemaphoreGive(coreMutex);
+  }
   if(save)settings_io(false);
   if(meterSave)rsp::saveMeterIfChanged();
   FileRequest req;

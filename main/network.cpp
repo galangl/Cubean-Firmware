@@ -440,10 +440,10 @@ esp_err_t websocket(httpd_req_t *r) {
       for(auto key:fields){auto*n=cJSON_GetObjectItemCaseSensitive(req,key);if(!cJSON_IsNumber(n)||!std::isfinite(n->valuedouble)){ok=false;break;}tc+=';'+std::to_string(n->valuedouble);}
     } else if (command == "stop") tc = "ESTOP";
     else if (command == "off") tc = "OFF";
-    else if ((command=="confirmCrack" || command=="dismissCrack") && c->source==Source::Web) {
+    else if ((command=="confirmCrack" || command=="falseCrack" || command=="dismissCrack") && c->source==Source::Web) {
       std::string key=str(req,"key");
       if(key.empty() || key.size()>55)ok=false;
-      else tc=(command=="confirmCrack"?"FC_ACCEPT;":"FC_REJECT;")+key;
+      else tc=(command=="confirmCrack"?"FC_ACCEPT;":command=="falseCrack"?"FC_FALSE!;":"FC_REJECT;")+key;
     }
     else if (command == "mark") {
       const char *tags[] = {"CHARGE", "DRY", "FCs", "FCe", "SCs", "DROP"};

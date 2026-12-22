@@ -22,6 +22,8 @@ inline void webStatus(cJSON* state,const Panel& mic,const cubean::Core& c,
       !window(c,now)?"armed":!current?"settling":r.silent?"quiet":
       r.clipped?"clipping":r.ready?"listening":"settling";
     cJSON_AddStringToObject(j,"status",status);
+    cJSON_AddNumberToObject(j,"batches",book.count);
+    cJSON_AddStringToObject(j,"sensitivity",levelName(c.running?mic.level:book.choose()));
     auto g=gauge(mic,c,now,audioReady);
     if(auto* meter=cJSON_AddObjectToObject(j,"meter")){
         cJSON_AddNumberToObject(meter,"percent",g.percent);
@@ -41,7 +43,7 @@ inline void webStatus(cJSON* state,const Panel& mic,const cubean::Core& c,
 // evidence only. Confirmation goes through normal manual FC command handling.
 inline std::string respond(Panel& mic,cubean::Core& c,bool accept,const std::string& key,
                            const char* boot,uint32_t epoch,uint32_t revision,uint64_t now,
-                           cubean::Source source=cubean::Source::Web) {
+                           cubean::Source source=cubean::Source::Web,bool negative=false) {
     if((source!=cubean::Source::Web && source!=cubean::Source::Local) ||
        (source==cubean::Source::Web && !c.canUseWeb(now)) ||
        !mic.suggested(c,now) || key!=alertKey(mic,boot) ||
@@ -49,7 +51,8 @@ inline std::string respond(Panel& mic,cubean::Core& c,bool accept,const std::str
         return "First crack or controls changed. Check the current roast.";
     if(accept)return source==cubean::Source::Web?c.webCommand("MARK;FC start",epoch,revision,now):
       c.command("MARK;FC start",source,now);
-    mic.clear();
+    if(negative)mic.reject();
+    else {mic.excluded=true;mic.clear();}
     return {};
 }
 } // namespace crack
