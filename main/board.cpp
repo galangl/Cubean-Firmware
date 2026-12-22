@@ -7,6 +7,7 @@
 #include "esp_heap_caps.h"
 #include "orientation.hpp"
 #include "orientation_storage.hpp"
+#include "crack_monitor.hpp"
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
 #include "esp_vfs_fat.h"
@@ -111,6 +112,7 @@ void board_init() {
                        lvgl_port_get_flush_cb());
     touch->config.process_coordinates = [](esp_lcd_touch_handle_t, uint16_t *x, uint16_t *y,
                                            uint16_t *, uint8_t *count, uint8_t) {
+        if (*count) crack::touches.fetch_add(1, std::memory_order_relaxed);
         orientation.mapPoints(x, y, *count);
     };
     if (cubean::loadOrientation() && !board_flip(true))
@@ -144,7 +146,7 @@ bool board_mount_sd() {
     slot.flags = SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
     esp_vfs_fat_sdmmc_mount_config_t mount{};
     mount.format_if_mount_failed = false;
-    mount.max_files = 5;
+    mount.max_files = 7; // Optional roast WAV + timing CSV.
     mount.allocation_unit_size = 16384;
     sdmmc_card_t *card = nullptr;
     const esp_err_t result = esp_vfs_fat_sdmmc_mount("/sdcard", &host, &slot, &mount, &card);

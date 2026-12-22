@@ -23,6 +23,7 @@ cubean::Core core;
 cubean::Parser parser;
 static uint64_t ms=1000;
 bool sdReady=true;
+void app_sound(int,bool){}
 uint64_t app_now(){return ms;}
 const char* app_boot_id(){return "bead1234ffff0000";}
 int coreMutex=0,portMAX_DELAY=0;
@@ -176,8 +177,8 @@ int main(){
  assert(start(cfg,true,true));task(nullptr);assert(state.storage==Storage::Error&&state.pairs==0&&state.total==4);
  assert(rows[2].pt.status==Code::NoSPI&&std::isnan(rows[2].delta()));
  stuck=-1;leave=true;sdReady=false;assert(start(cfg,true,true));task(nullptr);assert(!state.active&&state.total==3&&core.fan==40);
- core.fan=0;leave=false;limit=4000;assert(start(cfg,true,true));task(nullptr);assert(!state.active&&state.total==Capacity);
- std::cout<<"PASS PT100 conversion, SPI transfers, RTD fault, missing module, checksum, timing, steady windows, controller idle guard, SD collision, RAM fallback and 3600-row stop\n";
+ core.fan=0;leave=false;limit=15000;assert(start(cfg,true,true));task(nullptr);assert(!state.active&&state.total==Capacity);
+ std::cout<<"PASS PT100 conversion, SPI transfers, RTD fault, missing module, checksum, timing, steady windows, controller idle guard, SD collision, RAM fallback and 14400-row stop\n";
  free(rows);
 }
 '''

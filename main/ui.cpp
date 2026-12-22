@@ -1,4 +1,9 @@
 #include "app.hpp"
+#include "crack_monitor.hpp"
+#include "crack_gauge.hpp"
+#include "crack_web.hpp"
+#include "roast_audio.hpp"
+#include "fc_examples.hpp"
 #include "probe_log.hpp"
 #include "roastsense.hpp"
 #include "assist_protocol.hpp"
@@ -7,6 +12,7 @@
 #include <cstring>
 #include "capybara_asset.h"
 #include "cat_asset.h"
+#include "cracked_bean_asset.h"
 using namespace cubean;
 namespace {
 // Avoid invalidating unchanged labels on every telemetry tick.
@@ -20,6 +26,8 @@ void labelTextFmt(lv_obj_t *label,const char *format,...){
 #define lv_label_set_text labelText
 #define lv_label_set_text_fmt labelTextFmt
 probe::Config probeConfig;
+unsigned wizardPlan=0;
+bool drewReady=false,drewEnd=false;
 bool cn3Clear=false,replaceLog=false,drewActive=false;
 lv_obj_t *probeValues[3]{},*probeStatus=nullptr,*probeQuality=nullptr,*probeSummary=nullptr,*probeFile=nullptr;
 bool pendingRender=false,displayDirty=true;
@@ -42,6 +50,12 @@ lv_obj_t *meterValue=nullptr,*sensorMsg=nullptr,*sensorAddress=nullptr,*sensorHi
 lv_obj_t *meterButtons[5]{},*senseFields[6]{};
 uint32_t meterTint(){return themeId==1||themeId==3?0x863eaa:0xdca4ff;}
 int markerState[6]={-1,-1,-1,-1,-1,-1};
+lv_obj_t *micToggle,*micCheck,*micReset,*micLine,*micNote,*micBadge;
+lv_obj_t *fcPercent,*fcTrack,*fcFill,*fcTiming;
+lv_obj_t *recordToggle,*recordInfo,*infoLegend,*profileInfo;
+lv_obj_t *crackPopup=nullptr;
+std::string crackPopupKey;
+void hideCrackPopup(){if(crackPopup){lv_obj_delete(crackPopup);crackPopup=nullptr;}crackPopupKey.clear();}
 struct Palette{uint32_t bg,panel,text,accent,other;};
 const Palette palettes[]={{0x090b0e,0x20242b,0xf4f4f4,0xe63946,0xd77070},{0xf3efe5,0xe6e0d5,0x30332e,0x6023a5,0x527a52},{0x140b12,0x25101d,0xf7f3f5,0x3ce6cf,0xffdf00},{0xfff5e6,0xf4e5d2,0x51301c,0xdc773b,0x258b7c}};
 const char* themeNames[]={"Vader","Jedi Linen","Cyberpunk","Cat Cafe"};
@@ -126,6 +140,7 @@ void panel(int x,int y,int w,int h){auto*o=lv_obj_create(body);lv_obj_set_pos(o,
 
 lv_obj_t* button(lv_obj_t*p,const char*s,int x,int y,int w,int id,bool danger=false,int h=48){auto*o=lv_button_create(p);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);lv_obj_set_style_pad_all(o,3,0);lv_obj_set_style_radius(o,themeId==2?2:7,0);lv_obj_set_style_bg_color(o,lv_color_hex(danger?0xa81d35:colors().panel),0);lv_obj_set_style_border_color(o,lv_color_hex(danger?0xff4055:colors().accent),0);lv_obj_set_style_border_width(o,1,0);if(themeId==2&&(id==0||id==1))lv_obj_set_style_bg_color(o,lv_color_hex(colors().other),0);auto*l=lv_label_create(o);lv_label_set_text(l,s);lv_obj_set_style_text_color(l,lv_color_hex(danger?0xffffff:themeId==2&&(id==0||id==1)?0x140b12:colors().text),0);lv_obj_set_style_text_font(l,(id>=0&&id<4)?&lv_font_montserrat_28:&lv_font_montserrat_16,0);lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(l);lv_obj_add_event_cb(o,action,LV_EVENT_CLICKED,(void*)intptr_t(id));return o;}
 void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string cmd;bool rebuild=false,save=false;int hist=-2;
+ uint32_t commandEpoch=0,commandRevision=0;
  if(id>=601&&id<=605){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
   const bool available=core.meterPairingAllowed(app_now());
@@ -150,18 +165,29 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
   return;
  }
  xSemaphoreTake(coreMutex,portMAX_DELAY);
- if(id==700){
+ if(id==780||id==781){
+  if(crackPopup && !crackPopupKey.empty()){
+   cmd=std::string(id==780?"FC_ACCEPT;":"FC_REJECT;")+crackPopupKey;
+   commandEpoch=core.controlEpoch;commandRevision=core.controlRevision;
+  }
+ }else if(id==700){
   currentPage=22;cn3Clear=false;replaceLog=false;rebuild=true;
- }else if(id>=701&&id<=706&&currentPage==22){
+ }else if(id>=701&&id<=710&&currentPage==22){
   if(id==706)probe::stop();
-  else if(!probe::state.active){
+  else if(probe::state.active&&!probe::state.stopping){
+   auto &w=probe::state.wizard;
+   if(id==708&&w.ready())w.next();
+   if(id==709&&!w.ready())w.next();
+   if(id==710)w.retry();
+  }else if(!probe::state.active){
+   if(id==707)wizardPlan=(wizardPlan+1)%3;
    if(id!=705)replaceLog=false;
    if(id==701)probeConfig.wires=probeConfig.wires==4?2:probeConfig.wires+1;
    if(id==702)probeConfig.rref=probeConfig.rref==430?400:430;
    if(id==703)probeConfig.hz=probeConfig.hz==60?50:60;
    if(id==704)cn3Clear=!cn3Clear;
    if(id==705){
-    if(probe::start(probeConfig,cn3Clear,replaceLog)){cn3Clear=false;replaceLog=false;}
+    if(probe::start(probeConfig,cn3Clear,replaceLog)){probe::state.wizard.plan=wizardPlan;cn3Clear=false;replaceLog=false;}
     else replaceLog=cn3Clear&&probe::state.total&&!replaceLog;
    }
   }
@@ -228,6 +254,15 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==70){soundMuted=!soundMuted;save=true;}
  else if(id==71||id==72){soundVolume=std::clamp(soundVolume+(id==71?-10:10),0,100);save=true;}
  else if(id==73){currentPage=10;rebuild=true;}
+ else if(currentPage==10 && id==77)crack::panel.toggle();
+ else if(currentPage==10 && id==78 && crack::canCheck(core))crack::panel.check(core,app_now());
+ else if(currentPage==10 && id==79)crack::panel.clear();
+ else if(currentPage==10 && id==80){currentPage=23;rebuild=true;}
+ else if(currentPage==23 && id==81){
+  auto& rec=roast_audio::capture;
+  rec.toggle(core,app_now(),sdReady&&!sdFailed&&audioReady);
+  if(rec.phase==roast_audio::Phase::Armed && !crack::panel.enabled)crack::panel.toggle();
+ }
  else if(id==52){currentPage=9;rebuild=true;}
  else if(id==53){currentPage=4;rebuild=true;}
  else if(id==54){currentPage=13;rebuild=true;}
@@ -244,7 +279,7 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  if(id==305)network_toggle_ap();
  if(!cmd.empty()){
   bool reviewed=id==404||id==401||id==406;
-  auto result=app_command(cmd,Source::Local,reviewed?reviewEpoch:0,reviewed?reviewRevision:0);
+  auto result=app_command(cmd,Source::Local,reviewed?reviewEpoch:commandEpoch,reviewed?reviewRevision:commandRevision);
   if(result.empty()&&(id==401||id==440)){currentPage=id==401?1:9;rebuild=true;}
   if(result.empty()&&id==440&&editCeiling){
    editCeiling=false;currentPage=11;
@@ -321,9 +356,132 @@ void serviceOrientation(){
  orientationOverlay=orientationCountdown=nullptr;
  pendingRender=true;
 }
+void showGauge(uint64_t now){
+ const auto g=crack::gauge(crack::panel,core,now,audioReady);
+ const bool dark=themeId==0||themeId==2;
+ const uint32_t color=g.percent>=100?(dark?0xff7c75:0xb32234):g.percent>=70?(dark?0xff994c:0xbe5209):
+   g.percent>=45?(dark?0xffd14c:0xa56b00):(dark?0x51dcbf:0x137360);
+ if(g.percent<0)lv_label_set_text(fcPercent,"FC  --");
+ else lv_label_set_text_fmt(fcPercent,"FC  %d%%",g.percent);
+ if(g.eta>0)lv_label_set_text_fmt(fcTiming,"FC in ~%d:%02d",g.eta/60,g.eta%60);
+ else lv_label_set_text(fcTiming,g.timing);
+ if(g.percent<=0)lv_obj_add_flag(fcFill,LV_OBJ_FLAG_HIDDEN);
+ else {
+  lv_obj_remove_flag(fcFill,LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_width(fcFill,(230*g.percent+50)/100);
+  lv_obj_set_style_bg_color(fcFill,lv_color_hex(color),0);
+ }
+}
+// Persistent, non-modal card: the main outputs and milestone row stay accessible.
+// Called under coreMutex; the same alert key is checked again when a button is tapped.
+void showCrackPopup(uint64_t now){
+ if(!crack::panel.suggested(core,now)){hideCrackPopup();return;}
+ const auto key=crack::alertKey(crack::panel,app_boot_id());
+ if(crackPopup && key==crackPopupKey)return;
+ hideCrackPopup();hideInfo();closeIdle();crackPopupKey=key;
+ crackPopup=lv_obj_create(lv_layer_top());
+ lv_obj_set_pos(crackPopup,16,117);lv_obj_set_size(crackPopup,536,250);
+ lv_obj_remove_flag(crackPopup,LV_OBJ_FLAG_SCROLLABLE);
+ lv_obj_set_style_pad_all(crackPopup,0,0);
+ lv_obj_set_style_bg_color(crackPopup,lv_color_hex(0xfff0c5),0);
+ lv_obj_set_style_bg_opa(crackPopup,LV_OPA_COVER,0);
+ lv_obj_set_style_border_color(crackPopup,lv_color_hex(0xd18c12),0);
+ lv_obj_set_style_border_width(crackPopup,2,0);
+ lv_obj_set_style_radius(crackPopup,themeId==2?2:12,0);
+ auto* bean=lv_image_create(crackPopup);lv_image_set_src(bean,crackedBeanImage());
+ lv_obj_set_pos(bean,12,12);lv_obj_remove_flag(bean,LV_OBJ_FLAG_CLICKABLE);
+ auto* title=text(crackPopup,"First crack\ndetected?",148,16,370,28);
+ auto* hint=text(crackPopup,"Tap FC START to mark it\nand start development timing.",148,88,370);
+ auto* times=text(crackPopup,"",16,151,500,14);
+ for(auto* label:{title,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
+ auto first=crack::panel.reading.first/1000,alert=crack::panel.reading.alert/1000;
+ lv_label_set_text_fmt(times,"First pop %02u:%02u  |  Alert %02u:%02u",first/60,first%60,alert/60,alert%60);
+ auto* mark=button(crackPopup,"Mark FC START",16,184,228,780);
+ auto* dismiss=button(crackPopup,"Dismiss",254,184,124,781);
+ button(crackPopup,"STOP +\nCOOL",388,184,128,6,true);
+ lv_obj_set_style_bg_color(mark,lv_color_hex(0x422903),0);
+ lv_obj_set_style_border_color(mark,lv_color_hex(0x422903),0);
+ lv_obj_set_style_text_color(lv_obj_get_child(mark,0),lv_color_hex(0xfff7df),0);
+ lv_obj_set_style_bg_color(dismiss,lv_color_hex(0xfff0c5),0);
+ lv_obj_set_style_border_color(dismiss,lv_color_hex(0x986913),0);
+ lv_obj_set_style_text_color(lv_obj_get_child(dismiss,0),lv_color_hex(0x352003),0);
+}
+void showCrack(uint64_t now) {
+ const auto& m=crack::panel;
+ const auto& r=m.reading;
+ const bool current=m.session==core.session;
+ const bool candidate=m.suggested(core,now);
+ const bool testing=m.checking(core,now);
+ const bool listening=(m.enabled && crack::window(core,now,roast_audio::capture.active())) || testing;
+ const bool live=current && r.updated && now>=r.updated && now-r.updated<1000;
+ const unsigned first=r.first/1000,alert=r.alert/1000;
+ if(currentPage<2){
+  const char* badge=!m.enabled || core.events[FCs]>=0?"":m.error||!audioReady?"Mic error":
+    candidate?"FC?":!listening?"Armed":!live?"Starting":r.silent?"Mic quiet":
+    !r.ready?"Settling":r.clipped?"Clipping":r.pops>=2?"2 pops":r.pops==1?"1 pop":"Listening";
+  lv_label_set_text(micBadge,badge);
+  auto* b=markerButtons[FCs];
+  auto* l=lv_obj_get_child(b,0);
+  if(candidate)lv_label_set_text_fmt(l,"FC START\n? %02u:%02u",first/60,first%60);
+  else lv_label_set_text(l,"FC\nSTART");
+  const int state=candidate?2:core.events[FCs]>=0;
+  if(markerState[FCs]!=state){
+   markerState[FCs]=state;
+   lv_obj_set_style_border_width(b,state?3:1,0);
+   lv_obj_set_style_border_color(b,lv_color_hex(state?colors().other:colors().accent),0);
+   lv_obj_set_style_bg_color(b,lv_color_hex(candidate?0xffc857:colors().panel),0);
+   lv_obj_set_style_text_color(l,lv_color_hex(candidate?0x241700:colors().text),0);
+  }
+  return;
+ }
+ lv_label_set_text(lv_obj_get_child(micToggle,0),m.enabled?"Crack assist: ON":"Crack assist: OFF");
+ lv_label_set_text(lv_obj_get_child(micCheck,0),testing?"End mic check":"Check mic (10 s)");
+ if(crack::canCheck(core))lv_obj_remove_state(micCheck,LV_STATE_DISABLED);
+ else lv_obj_add_state(micCheck,LV_STATE_DISABLED);
+ if(candidate || m.error)lv_obj_remove_state(micReset,LV_STATE_DISABLED);
+ else lv_obj_add_state(micReset,LV_STATE_DISABLED);
+ if(m.error || !audioReady)lv_label_set_text(micLine,"Mic unavailable. Use FC START manually.");
+ else if(current && r.alert)
+  lv_label_set_text_fmt(micLine,"Possible first pop %02u:%02u    |    Cluster %02u:%02u",first/60,first%60,alert/60,alert%60);
+ else if(listening && live)
+  lv_label_set_text_fmt(micLine,"%s    |    Peak %d dBFS    |    %s",
+   testing?"Mic check":"Listening",r.level,r.silent?"No signal":r.clipped?"Clipping":r.ready?"Signal OK":"Settling");
+ else lv_label_set_text(micLine,listening?"Preparing microphone...":!m.enabled?"Off. Check the mic with all outputs off.":
+  core.events[FCs]>=0?"FC marked. Listening stopped.":"Armed after 2:00 and 170°C BT. Resets to off at reboot.");
+ lv_label_set_text(micNote,testing?"Speak near the screen. Watch the peak change. No audio is saved.":
+  "Amber FC START shows the first pop in a group. Tap to mark the current time.");
+}
+void showRecording(){
+ using roast_audio::Phase;
+ const auto& rec=roast_audio::capture;
+ const bool armed=rec.phase==Phase::Armed,busy=rec.phase==Phase::Closing;
+ const bool error=rec.phase==Phase::Error;
+ const char* badge=armed?"ARM | INFO":rec.active()?"REC | INFO":busy?"SAVE | INFO":error?"ERR | INFO":"INFO";
+ if(strcmp(lv_label_get_text(infoLegend),badge)){
+  lv_label_set_text(infoLegend,badge);
+  const auto ink=(rec.active()||error)?((themeId==1||themeId==3)?0xa62220:0xff9898):colors().text;
+  lv_obj_set_style_text_color(infoLegend,lv_color_hex(ink),0);
+ }
+ if(currentPage!=23)return;
+ const bool can=rec.canArm(core,sdReady&&!sdFailed&&audioReady);
+ if(armed || rec.active() || can)lv_obj_remove_state(recordToggle,LV_STATE_DISABLED);
+ else lv_obj_add_state(recordToggle,LV_STATE_DISABLED);
+ lv_label_set_text(lv_obj_get_child(recordToggle,0),armed?"Cancel recording":rec.active()?"Stop recording":busy?"Saving...":"Record next roast");
+ const char* reason=error?rec.marks.error:busy?"Saving audio - leave card in place":
+   rec.active()?"Recording to SD":armed?"Armed for the next CHARGE":
+   !sdReady||sdFailed?"Check SD card before arming":!audioReady?"Audio unavailable":
+   rec.phase==Phase::Saved?"Saved to SD":!can?"Wait for an idle roaster":"Off  /  Ready for one roast";
+ lv_label_set_text_fmt(recordInfo,"%s%s%s",reason,rec.name[0]?"   |   ":"",rec.name);
+ lv_label_set_text(profileInfo,!sdReady?"Waiting for SD card":roast_audio::profile.valid?
+  "Your examples are loaded. Comparison results go to the CSV only.":
+  roast_audio::profile.invalid?"Cannot read fc_model.txt - using standard detection only.":
+  "No saved examples. Use FC Review after the roast to label sounds.");
+}
 void refresh(lv_timer_t*){
  auto meter=rsp::view(app_now());
  xSemaphoreTake(coreMutex,portMAX_DELAY);uint64_t now=app_now();auto sec=core.elapsed(now);
+ showRecording();
+ showCrackPopup(now);
  const char* owner=core.owner==Source::Ble?(core.bleHeating?"HiBean + screen (app heat)":"HiBean + screen + web"):sourceName(core.owner);
  static std::string plottedProfile;
  if(core.assist.saved.hasProfile){auto&p=core.assist.saved.profile;std::string key=std::string(p.id)+":"+std::to_string(p.revision);if(key!=plottedProfile){plottedProfile=key;referenceSamples.clear();referenceSamples.reserve(p.count);for(size_t i=0;i<p.count;i++){auto&q=p.points[i];referenceSamples.push_back({q.sec,q.bt,NAN,uint8_t(q.heat),uint8_t(q.fan)});}referenceName=p.name;}}
@@ -409,7 +567,7 @@ void refresh(lv_timer_t*){
  if(currentPage==3&&networkLabel)lv_label_set_text_fmt(networkLabel,"%s | Mode: %s\nHome: %s\nHotspot: %s  |  http://192.168.4.1\nHotspot password: %s",networkStatus.c_str(),owner,networkAddress.empty()?"Not connected":networkAddress.c_str(),networkAP?networkAPName.c_str():"Off",networkPassword.c_str());
  if(currentPage==22){
   const auto &s=probe::state;const auto &r=s.last;
-  if(drewActive!=s.active)pendingRender=true;
+  if(drewActive!=s.active||drewReady!=s.wizard.ready()||drewEnd!=s.wizard.finished())pendingRender=true;
   bool late=s.active&&s.total&&now-r.tick>2500;
   const float v[3]={r.ntc.bt,r.pt.c,r.delta()};
   for(int i=0;i<3;++i){
@@ -427,9 +585,14 @@ void refresh(lv_timer_t*){
    if(!late&&std::isfinite(r.pt.ohms))snprintf(ohms,sizeof ohms,"%.2f ohm",double(r.pt.ohms));
    lv_label_set_text_fmt(probeQuality,"%s  |  Raw %s  %s    PT100 %s  %s   0x%02X",late?"Delayed":s.active?"Latest":"Last log",
      raw,late?"":probe::label(r.rx),ohms,late?"":probe::label(r.pt.status),unsigned(r.pt.fault));
-   lv_label_set_text_fmt(probeSummary,"%u / 3600 rows     %u pairs     %s      %s",s.total,s.pairs,
+   lv_label_set_text_fmt(probeSummary,"%u / 14400 rows     %u pairs     %s      %s",s.total,s.pairs,
      late?"Waiting":r.steady?"30 steady pairs":r.paired()?"Settling":"No comparison",probe::storageName(s.storage));
    lv_label_set_text_fmt(probeFile,"%s   |   Web dashboard  /  Probe log",s.file);
+  }
+  if(s.active&&s.wizard.plan){
+   char guide[128];s.wizard.describe(guide,sizeof guide);
+   if(s.wizard.target()&&!s.stopping)lv_label_set_text_fmt(probeStatus,"Target %u C    |    %s    |    %u passed, %u skipped",s.wizard.target(),s.wizard.ready()?"Complete":"Recording",s.wizard.done,s.wizard.skipped);
+   lv_label_set_text(probeFile,late?"Sample delayed. Wait for a fresh pair.":guide);
   }
  }
  if(currentPage==13)lv_label_set_text(restartSummary,app_diagnostics_text().c_str());
@@ -443,7 +606,8 @@ void refresh(lv_timer_t*){
  if(currentPage<2){
   lv_label_set_text_fmt(heatLabel,"Heat %u%%",core.heat);lv_label_set_text_fmt(fanLabel,"Fan %u%%",core.fan);
   lv_label_set_text_fmt(drumLabel,"DRUM\n%s",core.drum?"ON":"OFF");lv_label_set_text_fmt(coolLabel,"COOL\n%s",core.cooling?"ON":"OFF");
-  for(int i=0;i<6;i++){bool marked=core.events[i]>=0;if(markerState[i]==int(marked))continue;markerState[i]=int(marked);lv_obj_set_style_border_width(markerButtons[i],marked?3:1,0);lv_obj_set_style_border_color(markerButtons[i],lv_color_hex(marked?colors().other:colors().accent),0);}
+  showCrack(now);
+  for(int i=0;i<6;i++){if(i==FCs)continue;bool marked=core.events[i]>=0;if(markerState[i]==int(marked))continue;markerState[i]=int(marked);lv_obj_set_style_border_width(markerButtons[i],marked?3:1,0);lv_obj_set_style_border_color(markerButtons[i],lv_color_hex(marked?colors().other:colors().accent),0);}
   if(core.fresh(now))lv_label_set_text_fmt(primary[0],"BT %.1f %s",displayF?core.temp*1.8f+32:core.temp,displayF?"F":"C");else lv_label_set_text(primary[0],"BT --");
   if(std::isfinite(core.ror))lv_label_set_text_fmt(primary[1],"RoR %.1f",displayF?core.ror*1.8f:core.ror);else lv_label_set_text(primary[1],"RoR --");
   lv_label_set_text_fmt(primary[2],"%02u:%02u",unsigned(sec/60),unsigned(sec%60));
@@ -463,6 +627,7 @@ void refresh(lv_timer_t*){
    if(t<0||!std::isfinite(btval))lv_label_set_text(eventCells[row][1],"--");else lv_label_set_text_fmt(eventCells[row][1],"%.1f %s",displayF?btval*1.8f+32:btval,displayF?"F":"C");
   }
  }else if(currentPage==1){
+  showGauge(now);
   if(meter.reading.valid())lv_label_set_text_fmt(meterValue,"Agtron %.1f",meter.reading.ag10/10.);
   else lv_label_set_text(meterValue,!strcmp(meter.state,"off")?"RoastSense":meter.reconnecting?"Reconnecting":!strcmp(meter.state,"lost")?"Meter lost":"Agtron --");
   size_t n=std::max(size_t(2),std::min(size_t(500),std::max(core.count,referenceSamples.size())));
@@ -510,7 +675,8 @@ void refresh(lv_timer_t*){
   lv_label_set_text_fmt(controlSummary,"Step %d%%   |   Filter %u",controlStep,core.filter);
   lv_label_set_text_fmt(settingsLabel,"PID %s  |  Target %.0f C",core.pid?"ON":"OFF",core.setpoint);
  }else if(currentPage==10){
-  lv_label_set_text_fmt(settingsLabel,"Sound: %s | Volume: %d%% | 48k / 16-bit stereo\n%s\nPA config: GPIO47 active-high | DAC ref: enabled | Output: L+R",soundMuted?"MUTED":"ON",soundVolume,audioStatus.c_str());
+  lv_label_set_text_fmt(settingsLabel,"SPEAKER   /   %s   /   Volume %d%%   /   Cat Cafe sounds and tests only\n%s",soundMuted?"Muted":"On",soundVolume,audioStatus.c_str());
+  showCrack(now);
  }else if(currentPage==9){
   float values[15];controlValues(values);
   for(int i=0;i<4;i++){int n=parameterTabs[advancedTab][i];if(advancedValues[i]&&n>=0){char label[128];std::snprintf(label,sizeof label,"%s\n%.4g",parameterNames[n],values[n]);lv_label_set_text(advancedValues[i],label);}}
@@ -552,13 +718,18 @@ void controls(){
   catPaw=lv_obj_create(body);lv_obj_remove_style_all(catPaw);lv_obj_set_pos(catPaw,142,350);lv_obj_set_size(catPaw,22,13);lv_obj_set_style_radius(catPaw,7,0);lv_obj_set_style_bg_color(catPaw,lv_color_hex(0xffe3b2),0);lv_obj_set_style_bg_opa(catPaw,255,0);lv_obj_set_style_border_width(catPaw,1,0);lv_obj_set_style_border_color(catPaw,lv_color_hex(0x80502b),0);lv_obj_remove_flag(catPaw,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(catPaw,LV_OBJ_FLAG_SCROLLABLE);
  }
  for(int i=0;i<3;i++)primary[i]=text(body,"",10+i*184,4,180,i==2?28:28);
+ micBadge=text(body,"",481,10,78,14);
+ lv_obj_set_style_text_align(micBadge,LV_TEXT_ALIGN_CENTER,0);
+ lv_obj_set_style_text_color(micBadge,lv_color_hex(colors().other),0);
 }
 void render(){
+ hideCrackPopup();
  graphCount=SIZE_MAX;graphReferenceCount=SIZE_MAX;for(auto&m:markerState)m=-1;
  hideInfo();assistSummary=nullptr;catPaw=nullptr;preheatLabel=nullptr;controlDropdown=nullptr;holdLabel=nullptr;for(auto&v:advancedValues)v=nullptr;auto*root=lv_screen_active();lv_obj_clean(root);lv_obj_remove_flag(root,LV_OBJ_FLAG_SCROLLABLE);lv_obj_set_style_bg_color(root,lv_color_hex(colors().bg),0);lv_obj_set_style_text_color(root,lv_color_hex(colors().text),0);lv_obj_set_style_text_font(root,&lv_font_montserrat_16,0);
  // The graph is the default Roast tab; Details preserves the full milestone table.
  const int nav[]={1,0,2,3,4};for(int i=0;i<5;i++){auto*b=button(root,pages[nav[i]],8+i*130,4,122,100+nav[i],false,44);if(currentPage==nav[i])lv_obj_set_style_border_width(b,3,0);}
  auto*info=button(root,"INFO",664,4,128,90,false,44);lv_obj_remove_flag(info,LV_OBJ_FLAG_PRESS_LOCK);lv_obj_add_event_cb(info,infoEvent,LV_EVENT_ALL,nullptr);
+ infoLegend=lv_obj_get_child(info,0);
  body=lv_obj_create(root);lv_obj_remove_style_all(body);lv_obj_set_pos(body,0,54);lv_obj_set_size(body,800,408);lv_obj_remove_flag(body,LV_OBJ_FLAG_SCROLLABLE);
  if(currentPage==0){panel(8,44,550,74);panel(8,124,550,210);}
  if(currentPage<2)controls();
@@ -571,11 +742,19 @@ void render(){
   meterValue=lv_obj_get_child(button(body,"RoastSense",195,36,174,600,false,33),0);
   lv_obj_set_style_text_color(meterValue,lv_color_hex(meterTint()),0);
   button(body,"Assist",378,36,126,500,false,33);
-  chart=lv_chart_create(body);lv_obj_set_pos(chart,46,72);lv_obj_set_size(chart,468,232);lv_obj_set_style_pad_all(chart,0,0);lv_obj_set_style_bg_color(chart,lv_color_hex(colors().panel),0);lv_obj_set_style_size(chart,0,0,LV_PART_INDICATOR);lv_obj_set_style_line_width(chart,3,LV_PART_ITEMS);lv_chart_set_type(chart,LV_CHART_TYPE_SCATTER);lv_chart_set_div_line_count(chart,7,6);lv_chart_set_axis_range(chart,LV_CHART_AXIS_PRIMARY_Y,0,3000);lv_chart_set_axis_range(chart,LV_CHART_AXIS_SECONDARY_Y,-300,600);
+  chart=lv_chart_create(body);lv_obj_set_pos(chart,46,72);lv_obj_set_size(chart,468,216);lv_obj_set_style_pad_all(chart,0,0);lv_obj_set_style_bg_color(chart,lv_color_hex(colors().panel),0);lv_obj_set_style_size(chart,0,0,LV_PART_INDICATOR);lv_obj_set_style_line_width(chart,3,LV_PART_ITEMS);lv_chart_set_type(chart,LV_CHART_TYPE_SCATTER);lv_chart_set_div_line_count(chart,7,6);lv_chart_set_axis_range(chart,LV_CHART_AXIS_PRIMARY_Y,0,3000);lv_chart_set_axis_range(chart,LV_CHART_AXIS_SECONDARY_Y,-300,600);
   agLine=lv_chart_add_series(chart,lv_color_hex(meterTint()),LV_CHART_AXIS_PRIMARY_Y);
   ref=lv_chart_add_series(chart,lv_color_hex((themeId==1||themeId==3)?0x777777:0x9b9b9b),LV_CHART_AXIS_PRIMARY_Y);bt=lv_chart_add_series(chart,lv_color_hex(0xe88422),LV_CHART_AXIS_PRIMARY_Y);rr=lv_chart_add_series(chart,lv_color_hex((themeId==1||themeId==3)?0x007f78:0x39d5c4),LV_CHART_AXIS_SECONDARY_Y);
-  for(int i=0;i<7;i++){char b[12];snprintf(b,sizeof b,"%d",300-50*i);text(body,b,3,65+i*38,40,14);snprintf(b,sizeof b,"%d",60-15*i);text(body,b,519,65+i*38,40,14);}
-  const char*tags[]={"CH","DE","FCs","FCe","SCs","DR"};for(int i=0;i<6;i++){graphTicks[i]=text(body,"",36+i*94,312,62,14);graphMarks[i]=lv_obj_create(body);lv_obj_remove_style_all(graphMarks[i]);lv_obj_set_pos(graphMarks[i],46,72);lv_obj_set_size(graphMarks[i],1,232);lv_obj_set_style_bg_color(graphMarks[i],lv_color_hex(colors().accent),0);lv_obj_set_style_bg_opa(graphMarks[i],LV_OPA_50,0);graphTags[i]=text(body,tags[i],46,75+(i%2)*19,40,14);}
+  for(int i=0;i<7;i++){char b[12];snprintf(b,sizeof b,"%d",300-50*i);text(body,b,3,65+i*36,40,14);snprintf(b,sizeof b,"%d",60-15*i);text(body,b,519,65+i*36,40,14);}
+  const char*tags[]={"CH","DE","FCs","FCe","SCs","DR"};for(int i=0;i<6;i++){graphTicks[i]=text(body,"",36+i*94,292,62,14);graphMarks[i]=lv_obj_create(body);lv_obj_remove_style_all(graphMarks[i]);lv_obj_set_pos(graphMarks[i],46,72);lv_obj_set_size(graphMarks[i],1,216);lv_obj_set_style_bg_color(graphMarks[i],lv_color_hex(colors().accent),0);lv_obj_set_style_bg_opa(graphMarks[i],LV_OPA_50,0);graphTags[i]=text(body,tags[i],46,75+(i%2)*19,40,14);}
+  fcPercent=text(body,"",12,318,108);
+  fcTrack=lv_obj_create(body);lv_obj_remove_style_all(fcTrack);lv_obj_set_pos(fcTrack,168,322);lv_obj_set_size(fcTrack,230,12);
+  lv_obj_set_style_bg_color(fcTrack,lv_color_hex(colors().text),0);lv_obj_set_style_bg_opa(fcTrack,LV_OPA_20,0);lv_obj_set_style_radius(fcTrack,6,0);
+  lv_obj_remove_flag(fcTrack,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(fcTrack,LV_OBJ_FLAG_SCROLLABLE);
+  fcFill=lv_obj_create(fcTrack);lv_obj_remove_style_all(fcFill);lv_obj_set_size(fcFill,230,12);
+  lv_obj_set_style_bg_opa(fcFill,LV_OPA_COVER,0);lv_obj_set_style_radius(fcFill,6,0);
+  lv_obj_remove_flag(fcFill,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(fcFill,LV_OBJ_FLAG_SCROLLABLE);
+  fcTiming=text(body,"",401,318,155);lv_obj_set_style_text_align(fcTiming,LV_TEXT_ALIGN_RIGHT,0);
  }else if(currentPage==2){historyLabel=text(body,"Loading",20,5,760);button(body,"Previous",20,245,130,30);button(body,"Next",165,245,130,31);button(body,"Load reference",310,245,180,32);button(body,"Clear overlay",505,245,160,33);button(body,"Refresh SD list",20,300,180,34);button(body,"New roast details",220,300,190,40);}
  else if(currentPage==3){
  text(body,"CONTROL & NETWORK",20,4,760,28);
@@ -624,8 +803,10 @@ void render(){
  if(currentPage==22){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
   drewActive=probe::state.active;
+  const auto wizard=probe::state.wizard;
+  drewReady=wizard.ready();drewEnd=wizard.finished();
   xSemaphoreGive(coreMutex);
-  text(body,"PROBE LOG",16,3,212,28);probeStatus=text(body,"",232,10,554,16);
+  text(body,drewActive&&wizard.plan?"PT100 TEST":"PROBE LOG",16,3,212,28);probeStatus=text(body,"",232,10,554,16);
   const char *titles[]={"Stock NTC  /  Atom S3","PT100  /  MAX31865","NTC minus PT100"};
   for(int i=0;i<3;++i){
    int x=8+263*i;panel(x,44,256,84);text(body,titles[i],x+13,54,232,16);
@@ -641,12 +822,23 @@ void render(){
    button(body,leads,8,225,124,701,false,48);button(body,ohms,140,225,134,702,false,48);
    button(body,hz,282,225,118,703,false,48);
    button(body,cn3Clear?"CN3 disconnected  /  Yes":"Confirm CN3 disconnected",408,225,384,704,false,48);
-   text(body,replaceLog?"Replace clears the previous log from RAM. Save its CSV first.":"Confirm the wiring before starting. The logger sends no controls.",16,294,548,14);
+   button(body,wizardPlan==1?"Air fryer: Quick":wizardPlan==2?"Air fryer: Full":"Wizard: Off",8,282,204,707,false,54);
+   text(body,replaceLog?"Save CSV first. Replace clears RAM.":wizardPlan==1?"80 / 110 / 150 C   -   Manual heat":wizardPlan==2?"18 steps   -   Skip unsupported targets":"Tap Wizard for air fryer tests.",222,298,332,14);
    button(body,replaceLog?"Replace log":"Start log",560,282,232,705,replaceLog,54);
   }else{
+   if(wizard.plan){
+    text(body,"Manual fryer heat only. Keep Cubean idle and CN3 disconnected.",16,238,770,16);
+    if(drewEnd)text(body,"Save full CSV and target summary before a new log.",16,298,534,16);
+    else if(drewReady)button(body,"Next",8,282,256,708,false,54);
+    else{
+     button(body,"Restart hold",8,282,256,710,false,54);
+     button(body,"Skip target",272,282,256,709,false,54);
+    }
+   }else{
    char note[160];snprintf(note,sizeof note,"%s    /    %s    /    %s       Keep CAN and RS485 disconnected.",leads,ohms,hz);
    text(body,note,16,236,764,16);
    text(body,"Logging ends if the controller leaves idle.",16,295,528,16);
+   }
    button(body,"Stop log",560,282,232,706,false,54);
   }
  }
@@ -674,10 +866,29 @@ void render(){
   keyboard=lv_keyboard_create(body);lv_obj_set_align(keyboard,LV_ALIGN_TOP_LEFT);lv_obj_set_pos(keyboard,10,140);lv_obj_set_size(keyboard,780,200);lv_keyboard_set_textarea(keyboard,beanInput);
  }
  if(currentPage==10){
-  panel(8,0,784,116);settingsLabel=text(body,"",20,14,760);
-  button(body,"Mute / unmute",8,132,250,70,false,60);button(body,"Volume -",274,132,250,71,false,60);button(body,"Volume +",540,132,252,72,false,60);
-  button(body,"Test meow",8,212,250,74,false,60);button(body,"Test rawr",274,212,250,75,false,60);button(body,"Test tone",540,212,252,76,false,60);
-  text(body,"Adjustment sounds play only in Cat Cafe. Mute also silences tests.",16,300,770);
+  settingsLabel=text(body,"",16,4,768);
+  button(body,"Mute / unmute",8,54,250,70);button(body,"Volume -",274,54,250,71);button(body,"Volume +",540,54,252,72);
+  button(body,"Test meow",8,110,250,74);button(body,"Test rawr",274,110,250,75);button(body,"Test tone",540,110,252,76);
+  panel(8,172,784,162);
+  text(body,"FIRST CRACK   /   Experimental   /   Visual alert only",22,183,750);
+  micToggle=button(body,"Crack assist: OFF",20,213,242,77);
+  micCheck=button(body,"Check mic (10 s)",277,213,242,78);
+  micReset=button(body,"Dismiss and reset",534,213,244,79);
+  micLine=text(body,"",22,273,754);
+  micNote=text(body,"",22,302,754,14);
+  button(body,"Roast audio",275,348,250,80,false,56);
+ }
+ if(currentPage==23){
+  text(body,"Roast audio",18,6,766,28);
+  panel(8,54,784,198);
+  recordInfo=text(body,"",24,71,748);
+  text(body,"Record one roast from CHARGE to DROP. The mic can pick up nearby voices.",24,110,748);
+  text(body,"Saves WAV + timing CSV on the SD card only. Allow 6 MB per minute.",24,140,748);
+  text(body,"Arming turns on crack assist. Speaker sounds pause while recording.",24,170,748);
+  text(body,"Arm within 30 minutes of CHARGE. Tap FC START when you hear it.",24,200,748);
+  profileInfo=text(body,"",24,227,748,14);
+  recordToggle=button(body,"Record next roast",8,268,384,81,false,64);
+  button(body,"Back to Sound",408,268,384,73,false,64);
  }
  if(currentPage==9){
   text(body,"ADVANCED TEMPERATURE CONTROL",16,2,760,28);

@@ -1,4 +1,8 @@
 #include "app.hpp"
+#include "crack_monitor.hpp"
+#include "crack_gauge.hpp"
+#include "crack_web.hpp"
+#include "roast_audio.hpp"
 #include "probe_log.hpp"
 namespace probe {
 State state;
@@ -48,7 +52,12 @@ void app_files(const char *name){chosenFile=name;}
 std::string app_diagnostics_text(){return "This boot: Task watchdog\nUptime: 2 min 00 sec  |  Firmware 0.5.2\nInternal RAM: 90000 bytes free; minimum 80000\nLargest internal block: 60000 bytes\n\nLast unexpected reset: Task watchdog\nRecent action before that reset: COOL;0\nReport saved: Yes\n\nWeb Update > Download restart report\nA report identifies reset type; it does not prove its cause.";}
 static uint64_t now=600000;
 uint64_t app_now(){return now;}
-std::string app_command(const std::string&s,cubean::Source src,uint32_t,uint32_t){return core.command(s,src,now);}
+const char* app_boot_id(){return "face0123456789ff";}
+std::string app_command(const std::string&s,cubean::Source src,uint32_t epoch,uint32_t revision){
+ if(s.rfind("FC_ACCEPT;",0)==0||s.rfind("FC_REJECT;",0)==0)
+  return crack::respond(crack::panel,core,s.rfind("FC_ACCEPT;",0)==0,s.substr(10),app_boot_id(),epoch,revision,now,src);
+ return core.command(s,src,now);
+}
 void app_select(cubean::Source src){core.select(src,now);}
 using cubean::PanelOrientation;
 static PanelOrientation panel;
@@ -109,11 +118,109 @@ int main(int argc,char**argv){
  auto click=[](const char*label){
   // Page changes complete on the next UI service tick after event dispatch.
   lv_tick_inc(20);lv_timer_handler();
-  auto*b=find_text(lv_screen_active(),label);if(!b)fprintf(stderr,"Missing label: %s\n",label);assert(b);
+  auto*b=find_text(lv_layer_top(),label);if(!b)b=find_text(lv_screen_active(),label);if(!b)fprintf(stderr,"Missing label: %s\n",label);assert(b);
   lv_obj_send_event(b,LV_EVENT_CLICKED,nullptr);lv_tick_inc(20);lv_timer_handler();
  };
  if(page==21){core.stop();core.temp=25;core.lastRx=now;core.notice="Ready";}
- if(page>=43&&page<=46){
+ if(page==52||page==53){
+  auto tick=[](){lv_tick_inc(300);lv_timer_handler();};
+  core.events[cubean::FCs]=-1;core.notice="Recording roast";
+  auto& panel=crack::panel;panel.toggle();
+  crack::Reading r;r.updated=now;r.first=594000;r.alert=599800;r.ready=true;
+  const auto before=core.packet(now);const auto revision=core.controlRevision;
+  panel.publish(panel.request(core,now),r,0,core,now);tick();
+  assert(find_text(lv_layer_top(),"First crack\ndetected?"));
+  assert(find_text(lv_layer_top(),"Tap FC START to mark it\nand start development timing."));
+  assert(core.packet(now)==before&&core.controlRevision==revision&&core.events[cubean::FCs]<0);
+  click("Dismiss");tick();assert(!panel.suggested(core,now)&&!find_text(lv_layer_top(),"Mark FC START"));
+  panel.publish(panel.request(core,now),r,0,core,now);tick();
+  // A replaced alert cannot be confirmed by a stale card before its next paint.
+  panel.clear();click("Mark FC START");tick();assert(core.events[cubean::FCs]<0);
+  panel.publish(panel.request(core,now),r,0,core,now);tick();
+  core.lastRx=now-5000;tick();assert(!find_text(lv_layer_top(),"Mark FC START"));
+  core.lastRx=now;tick();assert(find_text(lv_layer_top(),"Mark FC START"));
+  if(page==53){click("Settings");click("Sound");tick();assert(find_text(lv_layer_top(),"Mark FC START"));}
+  auto* card=lv_obj_get_parent(find_text(lv_layer_top(),"Mark FC START"));
+  lv_area_t bounds;lv_obj_get_coords(card,&bounds);
+  assert(bounds.x1>=0&&bounds.y1>=54&&bounds.x2<560&&bounds.y2<400);
+ }else if(page==51){
+  core.events[cubean::FCs]=-1;core.beans="Antigua";core.weight=180;
+  core.temp=187;core.ror=8;core.notice="Recording roast";
+  for(auto t:{192.f,193.f,194.f})crack::history.add(crack::Example::make("Antigua",180,t));
+  auto& panel=crack::panel;panel.toggle();
+  crack::Reading r;r.updated=now;r.ready=true;r.lastPop=now;r.pops=2;r.contrast=5;
+  panel.publish(panel.request(core,now),r,0,core,now);
+  lv_tick_inc(300);lv_timer_handler();
+  assert(find_text(lv_screen_active(),"FC in ~0:45"));
+  assert(find_text(lv_screen_active(),"FC  85%"));
+ }else if(page==49||page==50){
+  using namespace roast_audio;
+  auto tick=[](){lv_tick_inc(300);lv_timer_handler();};
+  core.stop();core.running=false;core.events.fill(-1);core.notice="Ready";
+  const auto before=core.packet(now);
+  click("Settings");click("Sound");click("Roast audio");tick();
+  sdReady=false;tick();
+  assert(lv_obj_has_state(find_text(lv_screen_active(),"Record next roast"),LV_STATE_DISABLED));
+  sdReady=true;tick();
+  click("Record next roast");tick();
+  assert(capture.phase==Phase::Armed && crack::panel.enabled && find_text(lv_screen_active(),"ARM | INFO"));
+  click("Cancel recording");tick();
+  assert(capture.phase==Phase::Off && core.packet(now)==before);
+  if(page==50){
+   click("Record next roast");tick();
+   assert(core.mark(cubean::Charge,now));capture.observe(core,now);tick();
+   assert(capture.active()&&find_text(lv_screen_active(),"REC | INFO"));
+   click("Stop recording");tick();
+   assert(core.running && capture.phase==Phase::Closing && !core.heat && !core.cooling);
+  }
+ }else if(page==47||page==48){
+  auto& panel=crack::panel;
+  auto tick=[](){lv_tick_inc(300);lv_timer_handler();};
+  core.events[cubean::FCs]=-1;
+  core.notice="Recording roast";
+  if(page==48){
+   core.stop();core.running=false;core.events.fill(-1);core.notice="Ready";
+  }
+  click("Settings");click("Sound");tick();
+  click("Crack assist: OFF");tick();
+  assert(panel.enabled&&find_text(lv_screen_active(),"Crack assist: ON"));
+  if(page==48){
+   click("Check mic (10 s)");tick();
+   auto req=panel.request(core,now);
+   assert(req.mode==crack::Mode::Check);
+   crack::Reading r;r.updated=now;r.level=-31;r.ready=true;
+   panel.publish(req,r,0,core,now);tick();
+   assert(find_text(lv_screen_active(),"End mic check"));
+  }else{
+   const auto before=core.packet(now);
+   auto revision=core.controlRevision;
+   auto req=panel.request(core,now);
+   assert(req.mode==crack::Mode::Roast);
+   crack::Reading r;r.updated=now;r.first=594000;r.alert=599800;r.ready=true;
+   panel.publish(req,r,0,core,now);tick();
+   click("Dismiss and reset");tick();
+   assert(!panel.suggested(core,now));
+   panel.publish(req,r,0,core,now);
+   assert(!panel.suggested(core,now));
+   panel.publish(panel.request(core,now),r,0,core,now);
+   click("Roast");tick();
+   assert(find_text(lv_screen_active(),"FC START\n? 09:54"));
+   assert(core.packet(now)==before&&core.controlRevision==revision&&core.events[cubean::FCs]==-1);
+  }
+ }else if(page>=54&&page<=56){
+  core.stop();core.running=false;core.notice="Ready";core.temp=81.12f;
+  click("Settings");click("Diagnostics");click("Probe log");click("Wizard: Off");
+  if(page!=54){
+   click("Confirm CN3 disconnected");click("Start log");
+   auto &s=probe::state;assert(s.active&&s.wizard.plan==1);
+   s.last.ntc.bt=81.12f;s.last.pt.c=80.03f;s.last.pt.ohms=130.91f;
+   s.last.ntc.frame[2]=14;s.last.ntc.frame[3]=204;
+   s.total=s.pairs=page==55?534:601;
+   for(unsigned j=1;j<=s.total;++j)s.wizard.sample(j*1000,j,80.03,81.12,true,j>=451);
+   assert(s.wizard.ready()==(page==56));lv_tick_inc(330);lv_timer_handler();
+  }
+  assert(!core.running&&!core.heat&&!core.fan&&!core.pid);
+ }else if(page>=43&&page<=46){
   core.stop();core.running=false;core.notice="Ready";core.temp=24.31f;
   click("Settings");click("Diagnostics");click("Probe log");
   click("Start log");assert(!probe::state.active);
@@ -346,6 +453,32 @@ int main(int argc,char**argv){
   assert(core.heat==55&&core.fan==70&&core.drum==2&&!core.cooling);
  }
  assert(!find_text(lv_screen_active(),"Confirm BT")&&!find_text(lv_screen_active(),"Ack fault"));
+ if(page==52||page==53){
+  auto tick=[](){lv_tick_inc(300);lv_timer_handler();};
+  auto tap=[](const char*label){
+   auto*b=find_text(lv_layer_top(),label);assert(b);lv_obj_update_layout(b);
+   lv_area_t bounds;lv_obj_get_coords(b,&bounds);
+   point={(bounds.x1+bounds.x2)/2,(bounds.y1+bounds.y2)/2};
+   if(board_flipped()){point.x=799-point.x;point.y=479-point.y;}
+   down=true;for(int i=0;i<4;++i){lv_tick_inc(50);lv_timer_handler();}
+   down=false;for(int i=0;i<4;++i){lv_tick_inc(50);lv_timer_handler();}
+  };
+  if(page==52){
+   tap("Mark FC START");tick();
+   assert(core.events[cubean::FCs]==600&&!find_text(lv_layer_top(),"Mark FC START"));
+   assert(core.heat==55&&core.fan==70&&core.drum==2&&!core.cooling);
+  }else{
+   tap("STOP +\nCOOL");tick();
+   assert(!core.heat&&core.cooling&&core.events[cubean::FCs]<0&&!find_text(lv_layer_top(),"Mark FC START"));
+  }
+  printf("PASS theme %d orientation %d: bean popup, explicit FC instruction, dismiss, stale alert, missing telemetry, all pages, manual confirmation or STOP\n",themeId,board_flipped()?180:0);
+ }
+ if(page==47){
+  click("FC START\n? 09:54");lv_tick_inc(300);lv_timer_handler();
+  assert(core.events[cubean::FCs]==600 && !crack::panel.suggested(core,now));
+  assert(find_text(lv_screen_active(),"FC\nSTART"));
+  assert(core.heat==55 && core.fan==70 && core.drum==2 && !core.cooling);
+ }
  if(page==11){
   int v=soundVolume;click("Volume +");assert(soundVolume==v+10);click("Volume -");assert(soundVolume==v);
   click("Mute / unmute");assert(soundMuted);click("Mute / unmute");assert(!soundMuted);

@@ -15,13 +15,13 @@ args = parser.parse_args()
 build = args.build.resolve()
 out = root / "firmware"
 out.mkdir(exist_ok=True)
-prefix = "Cubean_VIEWE_S31_Full_v0.11.1"
+prefix = "Cubean_VIEWE_S31_Full_v0.11.4-pt1"
 flash = json.loads((build / "flasher_args.json").read_text())
 application = build / flash["app"]["file"]
 data = application.read_bytes()
 assert data[0] == 0xe9 and int.from_bytes(data[12:14], "little") == 32
 assert data[80:112].split(b"\0", 1)[0] == b"cubean_viewe_full"
-assert data[48:80].split(b"\0", 1)[0] == b"0.11.1-viewe-full"
+assert data[48:80].split(b"\0", 1)[0] == b"0.11.4-pt1-viewe-full"
 assert len(data) <= 0x600000
 full = out / f"{prefix}_full.bin"
 command = [sys.executable, "-m", "esptool", "--chip", "esp32s31", "merge-bin", "--output", str(full)]

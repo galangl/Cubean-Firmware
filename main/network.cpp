@@ -1,4 +1,7 @@
 #include "app.hpp"
+#include "crack_web.hpp"
+#include "roast_audio.hpp"
+#include "recording_files.hpp"
 #include "probe_log.hpp"
 #include "roastsense.hpp"
 #include "assist_protocol.hpp"
@@ -22,6 +25,7 @@
 #include <new>
 #include <cstdio>
 #include <cstring>
+#include <sys/socket.h>
 using namespace cubean;
 std::string networkStatus = "Wi-Fi starting", networkAddress, networkAPName,
             networkPassword;
@@ -123,6 +127,7 @@ cJSON *body(httpd_req_t *r) {
   }
   return cJSON_ParseWithLength(s.data(), s.size());
 }
+#include "recordings_http.inc"
 bool owns(Client *c) { return core.ownsNetwork(c->source, c->fd, c->epoch); }
 bool claim(Client *c) {
   Lock l;
@@ -191,6 +196,8 @@ cJSON *state(Client *c, cJSON *request) {
     if (c->source == Source::Web) {
       boolean(j, "fresh", fresh);
       boolean(j, "sharedControl", true);
+      crack::webStatus(j,crack::panel,core,app_now(),app_boot_id(),audioReady);
+      recordingStatus(j);
       cJSON_AddStringToObject(j,"bootId",app_boot_id());
       number(j,"uptimeSeconds",app_now()/1000);
       cJSON_AddStringToObject(j,"resetReason",app_reset_reason());
@@ -425,6 +432,11 @@ esp_err_t websocket(httpd_req_t *r) {
       for(auto key:fields){auto*n=cJSON_GetObjectItemCaseSensitive(req,key);if(!cJSON_IsNumber(n)||!std::isfinite(n->valuedouble)){ok=false;break;}tc+=';'+std::to_string(n->valuedouble);}
     } else if (command == "stop") tc = "ESTOP";
     else if (command == "off") tc = "OFF";
+    else if ((command=="confirmCrack" || command=="dismissCrack") && c->source==Source::Web) {
+      std::string key=str(req,"key");
+      if(key.empty() || key.size()>55)ok=false;
+      else tc=(command=="confirmCrack"?"FC_ACCEPT;":"FC_REJECT;")+key;
+    }
     else if (command == "mark") {
       const char *tags[] = {"CHARGE", "DRY", "FCs", "FCe", "SCs", "DROP"};
       for (int i = 0; i < EventCount; ++i)
@@ -548,6 +560,20 @@ esp_err_t probeData(httpd_req_t *r) {
   cJSON_AddStringToObject(j,"status",snapshot.stopping?"Finishing log":snapshot.message);
   cJSON_AddStringToObject(j,"storage",probe::storageName(snapshot.storage));
   boolean(j,"active",snapshot.active);
+  const auto &w=snapshot.wizard;
+  if(w.plan){
+    char line[128];w.describe(line,sizeof line);
+    cJSON_AddStringToObject(j,"wizard",line);
+    number(j,"passed",w.done);number(j,"skipped",w.skipped);
+    std::string results;
+    for(unsigned i=0;i<w.count();++i){
+      const char* status=w.ends[i]?"passed":i<w.index?"skipped":i==w.index?"incomplete":"pending";
+      snprintf(line,sizeof line,"%u,%s,%u,%u",w.targetAt(i),status,w.starts[i],w.ends[i]);
+      if(i)results+='\n';
+      results+=line;
+    }
+    cJSON_AddStringToObject(j,"targets",results.c_str());
+  }
   number(j,"from",first);number(j,"run",snapshot.run);number(j,"total",snapshot.total);
   number(j,"pairs",snapshot.pairs);number(j,"sum",snapshot.sum);
   number(j,"age",snapshot.total?app_now()-snapshot.last.tick:0);
@@ -922,7 +948,7 @@ void task(void *) {
   }
   boot_checkpoint("Starting web server");
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
-  hc.max_uri_handlers = 13;
+  hc.max_uri_handlers = 14;
   hc.max_open_sockets = 7;
   hc.stack_size = 12288;
   hc.keep_alive_enable = true;
@@ -964,6 +990,8 @@ void task(void *) {
       err = route("/api/history", HTTP_GET, history);
     if (err == ESP_OK)
       err = route("/api/download", HTTP_GET, download);
+    if (err == ESP_OK)
+      err = route("/api/recordings", HTTP_GET, recordings);
     if (err == ESP_OK)
       err = route("/api/update", HTTP_POST, update);
     if (err == ESP_OK)

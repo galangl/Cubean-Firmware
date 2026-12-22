@@ -1,4 +1,5 @@
 #pragma once
+#include "probe_wizard.hpp"
 // Portable part of the paired logger. No controller or hardware dependencies.
 #include <algorithm>
 #include <cmath>
@@ -6,7 +7,7 @@
 #include <cstdio>
 #include <cstring>
 namespace probe {
-constexpr unsigned Capacity=3600, MaxAgeMs=500, StableN=30;
+constexpr unsigned Capacity=14400, MaxAgeMs=500, StableN=30;
 struct Config {
  unsigned wires=4,rref=430,hz=60;
  bool valid() const {
@@ -142,6 +143,7 @@ inline const char *storageName(Storage s){
    s==Storage::Error?"SD failed - use web CSV":"RAM only - use web CSV";
 }
 struct State {
+ Wizard wizard;
  Config cfg;
  Row last;
  uint64_t started=0;

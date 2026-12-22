@@ -1,4 +1,8 @@
 #include "app.hpp"
+#include "audio_file.hpp"
+#include "crack_web.hpp"
+#include "crack_archive.hpp"
+#include "esp_vfs_fat.h"
 #include "probe_log.hpp"
 #include "driver/uart.h"
 #include "esp_timer.h"
@@ -82,7 +86,10 @@ static LogRow capture_row(int event,bool end){
  return r;
 }
 static void enqueue_row(const LogRow&r){
- if(xQueueSend(logQueue,&r,0)!=pdTRUE){sdFailed=true;core.notice="SD queue full - recording incomplete";}
+ if(xQueueSend(logQueue,&r,0)!=pdTRUE){
+  sdFailed=true;core.notice="SD queue full - recording incomplete";
+  if(r.event==Charge && roast_audio::capture.active())roast_audio::capture.finish("SD queue full");
+ }
 }
 static void log_row(int event,bool end=false){enqueue_row(capture_row(event,end));}
 std::string app_command(const std::string &s,Source source,uint32_t epoch,uint32_t revision){
@@ -96,15 +103,21 @@ std::string app_command(const std::string &s,Source source,uint32_t epoch,uint32
  std::string result;
  if(source==Source::Local&&epoch&&(epoch!=core.controlEpoch||revision!=core.controlRevision))
   result="# ERR Controls changed. Review the current values and adjust again.\r\n";
+ else if((source==Source::Web || source==Source::Local) && (s.rfind("FC_ACCEPT;",0)==0 || s.rfind("FC_REJECT;",0)==0))
+  result=crack::respond(crack::panel,core,s.rfind("FC_ACCEPT;",0)==0,s.substr(10),
+                        app_boot_id(),epoch,revision,app_now(),source);
  else result=source==Source::Web?core.webCommand(s,epoch,revision,app_now()):core.command(s,source,app_now());
  if(traced){diagnostics_sample(core);diagnostics_control(s,source,result.empty()?1:2);}
  rsp::running(core.running);
+ if(old[Drop]<0 && core.events[Drop]>=0 && session==core.session)crack::history.completed(core);
+ roast_audio::capture.observe(core,app_now(),result.empty()&&(s=="OFF"||s=="ESTOP"||s=="NEWROAST"));
  if(result.empty()&&s=="NEWROAST"){
   if(restarting)enqueue_row(partial);
  }else if(core.session!=session)log_row(Charge);
  else for(int i=1;i<EventCount;i++)if(old[i]!=core.events[i])log_row(i,i==Drop);
  if(core.running&&old==core.events&&session==core.session&&(h!=core.heat||f!=core.fan||d!=core.drum||c!=core.cooling))log_row(-1);
- bool sound=result.empty()&&themeId==3;
+ if(sdFailed && roast_audio::capture.pending())roast_audio::capture.stop(app_now(),"SD_ERROR","SD journal unavailable");
+ bool sound=result.empty()&&themeId==3&&!roast_audio::capture.active();
  int cue=s.rfind("OT1;",0)==0&&h!=core.heat?1:s.rfind("OT2;",0)==0&&f!=core.fan?0:-1;
  if(!result.empty()&&source==Source::Local)core.notice=result;
  xSemaphoreGive(coreMutex);
@@ -154,6 +167,7 @@ static void control_task(void*){
   core.rxBytes=roaster.bytes;core.badChecksums=roaster.badChecksums;
   core.rxRecent=roaster.recent;core.rxRecentCount=roaster.recentCount;core.rxBad=roaster.lastBad;core.rxExpected=roaster.expectedSum;
   auto count=core.count;bool wasRunning=core.running;core.tick(now);
+  roast_audio::capture.observe(core,now);
   if(now-diagnosed>=1000){diagnostics_sample(core);diagnosed=now;}
   rsp::running(core.running);
   rsp::allowPairing(core.meterPairingAllowed(now));
@@ -217,10 +231,60 @@ static void history_load(int index){
  if(cJSON_IsArray(rows)){int n=std::min(cJSON_GetArraySize(rows),4000);for(int i=0;i<n;i++){auto*r=cJSON_GetArrayItem(rows,i);auto*t=cJSON_GetArrayItem(r,0);auto*v=cJSON_GetArrayItem(r,1);if(cJSON_IsNumber(t)&&t->valuedouble>=0&&t->valuedouble<=3600&&cJSON_IsNumber(v))samples.push_back({uint32_t(t->valuedouble),float(v->valuedouble),NAN,uint8_t(cJSON_GetArraySize(r)>3?std::clamp(cJSON_GetArrayItem(r,3)->valuedouble,0.,100.):0),uint8_t(cJSON_GetArraySize(r)>4?std::clamp(cJSON_GetArrayItem(r,4)->valuedouble,0.,100.):0)});}}
  cJSON_Delete(root);xSemaphoreTake(coreMutex,portMAX_DELAY);if(!samples.empty()){referenceSamples=std::move(samples);referenceName=name;core.notice="Reference loaded - open Graph";}else core.notice="Invalid or empty roast file";xSemaphoreGive(coreMutex);
 }
+// Drain short batches between journal writes. Never wait on SD under coreMutex.
+static void drain_audio(roast_audio::Writer& out){
+ auto& rec=roast_audio::capture;
+ for(unsigned i=0;i<=roast_audio::slots && out.opened();i++){
+  roast_audio::Block block;
+  xSemaphoreTake(coreMutex,portMAX_DELAY);
+  bool got=rec.pop(block);
+  bool done=!got && rec.phase==roast_audio::Phase::Closing;
+  auto marks=rec.marks;
+  xSemaphoreGive(coreMutex);
+  if(!got&&!done)break;
+  const char *err=got?out.writeBlock(block):out.end(marks);
+  if(err || done){
+   if(got){
+    xSemaphoreTake(coreMutex,portMAX_DELAY);
+    rec.stop(app_now(),"WRITE_ERROR",err);marks=rec.marks;
+    xSemaphoreGive(coreMutex);
+    marks.error=err;out.end(marks);
+   }
+   xSemaphoreTake(coreMutex,portMAX_DELAY);rec.finish(err);xSemaphoreGive(coreMutex);
+   break;
+  }
+  if(i>=63 && uxQueueMessagesWaiting(logQueue))break;
+ }
+}
+static void start_audio(roast_audio::Writer& out,uint32_t session,const std::string& base,bool ready){
+ auto& rec=roast_audio::capture;
+ xSemaphoreTake(coreMutex,portMAX_DELAY);
+ bool wanted=rec.pending() && session==rec.marks.session;
+ xSemaphoreGive(coreMutex);
+ if(!wanted)return;
+ uint64_t total=0,freeBytes=0;
+ const char *err=!ready || esp_vfs_fat_info("/sdcard",&total,&freeBytes)!=ESP_OK?
+    "SD card unavailable":out.begin(base,freeBytes);
+ xSemaphoreTake(coreMutex,portMAX_DELAY);
+ if(err)rec.finish(err);
+ else snprintf(rec.name,sizeof rec.name,"%s.wav",base.substr(base.rfind('/')+1).c_str());
+ xSemaphoreGive(coreMutex);
+}
 static void storage_task(void*){
+ roast_audio::Writer audio;
  bool ready=board_mount_sd();
+ if(ready){
+  FILE *examples=fopen("/sdcard/fc_model.txt","rb");
+  roast_audio::profile.load(examples);
+  if(examples)fclose(examples);
+ }
  xSemaphoreTake(coreMutex,portMAX_DELAY);sdReady=ready;if(ready)sdMount="/sdcard";xSemaphoreGive(coreMutex);
- if(ready){history_scan();storage_files("");}
+ std::vector<std::string> previous;
+ if(ready){
+  history_scan();
+  xSemaphoreTake(coreMutex,portMAX_DELAY);previous=historyFiles;xSemaphoreGive(coreMutex);
+  storage_files("");
+ }
  FILE *file=nullptr;uint32_t session=0;LogRow row;std::string base;std::vector<LogRow> rows;rows.reserve(4000);
  for(;;){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
@@ -228,19 +292,30 @@ static void storage_task(void*){
   // Defer changes to the saved BLE address until all outputs are idle.
   const bool meterSave=core.meterPairingAllowed(app_now())&&!core.assist.busy()&&!core.running&&
                        !core.heat&&!core.pid&&!core.fan&&!core.cooling&&!core.drum&&!core.armed;
+  const bool scanHistory=!previous.empty() && !roast_audio::capture.pending() &&
+       !core.running && !core.maintenance && !core.assist.calBusy() && !core.fault;
   xSemaphoreGive(coreMutex);
   if(save)settings_io(false);
   if(meterSave)rsp::saveMeterIfChanged();
   FileRequest req;
   if(xQueueReceive(filesQueue,&req,0)==pdTRUE&&ready)storage_files(req.name);
   int idx;if(xQueueReceive(historyQueue,&idx,0)==pdTRUE&&ready){if(idx<0)history_scan();else history_load(idx);}
-  if(xQueueReceive(logQueue,&row,pdMS_TO_TICKS(100))!=pdTRUE)continue;
+  drain_audio(audio);
+  if(xQueueReceive(logQueue,&row,pdMS_TO_TICKS(audio.opened()?32:scanHistory?20:100))!=pdTRUE){
+   if(scanHistory){
+    auto example=crack::readPast(sdMount+"/"+previous.back());
+    previous.pop_back();
+    xSemaphoreTake(coreMutex,portMAX_DELAY);crack::history.add(example);xSemaphoreGive(coreMutex);
+   }
+   continue;
+  }
   if(!ready)continue;
   if(row.session!=session){
    if(file){fclose(file);file=nullptr;}rows.clear();
    char path[256];int fd=-1;
    for(int i=0;i<5&&fd<0;i++){snprintf(path,sizeof path,"%s/roast_%08lx",sdMount.c_str(),(unsigned long)esp_random());base=path;fd=open((base+".jsonl").c_str(),O_CREAT|O_EXCL|O_WRONLY,0666);}
    if(fd>=0){file=fdopen(fd,"w");if(!file)close(fd);}session=row.session;
+   start_audio(audio,session,base,file!=nullptr);
   }
   bool bad=!file;
   if(file){
@@ -257,7 +332,7 @@ static void storage_task(void*){
     diagnostics_note(bad?"Roast save failed":"Roast save completed");
    }
   }
-  if(bad){xSemaphoreTake(coreMutex,portMAX_DELAY);sdFailed=true;core.notice="SD write error - recording incomplete";xSemaphoreGive(coreMutex);}
+  if(bad){xSemaphoreTake(coreMutex,portMAX_DELAY);sdFailed=true;roast_audio::capture.stop(app_now(),"SD_ERROR","SD journal failure");core.notice="SD write error - recording incomplete";xSemaphoreGive(coreMutex);}
  }
 }
 void boot_checkpoint(const char*label){

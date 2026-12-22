@@ -1,0 +1,44 @@
+name: VIEWE S31 PT100 OTA
+on:
+  push:
+    branches: ['feature/s31-pt100-air-fryer']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the wizard
+        run: |
+          g++ -std=c++17 tests/wizard_test.cpp -o /tmp/wizard
+          /tmp/wizard
+      - name: Prepare pinned ESP-IDF for S31
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y git wget flex bison gperf python3-venv python3-pip cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
+          git clone --depth 1 --branch v6.1.1 https://github.com/espressif/esp-idf.git "$RUNNER_TEMP/idf"
+          cd "$RUNNER_TEMP/idf"
+          test "$(git rev-parse HEAD)" = 051e4c4eb20346e043cdd47bc388fde75ff8af63
+          git submodule update --init --recursive --depth 1 --jobs 4
+          ./install.sh esp32s31
+      - name: Build and check S31 OTA
+        run: |
+          . "$RUNNER_TEMP/idf/export.sh"
+          idf.py --preview build
+          python tools/make_firmware.py --build build
+          cd firmware
+          sha256sum -c SHA256SUMS.txt
+          sha256sum *_ota.bin > OTA.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean-VIEWE-S31-PT100-OTA
+          path: |
+            firmware/*_ota.bin
+            firmware/OTA.sha256
+          if-no-files-found: error
+          retention-days: 14

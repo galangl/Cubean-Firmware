@@ -38,7 +38,7 @@ th,td{padding:9px;border-bottom:1px solid var(--line)}th:first-child,td:first-ch
  const header="HEADER_HERE",sampleText="SAMPLE_HERE"
  function load(fileContent,name){
   const lines=fileContent.trim().split(/\r?\n/),h=lines.shift()
-  if(h!==header||!lines.length||lines.length>3600)throw Error('Choose a full Cubean probe_ CSV with 1 to 3600 rows. Use the paired file for this viewer.')
+  if(h!==header||!lines.length||lines.length>14400)throw Error('Choose a full Cubean probe_ CSV with 1 to 14400 rows. Use the paired file for this viewer.')
   let boot,run,n=0,sum=0,prior=-1
   const size=h.split(',').length
   for(const [i,line] of lines.entries()){

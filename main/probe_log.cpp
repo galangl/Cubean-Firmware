@@ -194,6 +194,7 @@ void run(){
   rows[i].steady=sample.steady=stable(rows,i+1);
   {
    Guard lock;state.last=sample;state.total=i+1;
+   if(!state.stopping&&state.wizard.sample(now,i+1,sample.pt.c,sample.ntc.bt,sample.paired(),sample.steady))app_sound(2,true);
    if(sample.paired()){++state.pairs;state.sum+=sample.delta();}
   }
   if(file){
@@ -210,7 +211,7 @@ void run(){
     Guard lock;trace.active=false;
    }
   }
-  if(i+1==Capacity){Guard lock;state.message="Complete - 3600 rows";break;}
+  if(i+1==Capacity){Guard lock;state.message="Complete - 14400 rows";break;}
   while(proceed()){
    uint64_t t=app_now();
    if(t>=begin+1000)break;

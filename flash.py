@@ -9,7 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", help="CH340C serial port, e.g. COM7 or /dev/ttyUSB0")
     args = parser.parse_args()
-    image = pathlib.Path(__file__).resolve().parent / "firmware" / "Cubean_VIEWE_S31_Full_v0.11.1_full.bin"
+    image = pathlib.Path(__file__).resolve().parent / "firmware" / "Cubean_VIEWE_S31_Full_v0.11.4-pt1_full.bin"
     if not image.is_file():
         parser.error("Included full image is missing. Extract the complete ZIP first.")
     subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32s31",
