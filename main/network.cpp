@@ -194,6 +194,9 @@ cJSON *state(Client *c, cJSON *request) {
     number(d, "Drum", core.drum ? 100 : 0);
     number(d, "Cool", core.cooling ? 100 : 0);
     if (c->source == Source::Web) {
+      boolean(j,"decoderReady",core.trace.rows!=nullptr);
+      number(j,"decoderRows",core.trace.total);
+      number(j,"decoderLost",core.trace.lost);
       number(j,"btView",core.btMode);
       number(j,"viewBT",fresh?core.displayBT():NAN);
       number(j,"viewRate",fresh?core.displayRate():NAN);
@@ -521,6 +524,40 @@ esp_err_t info(httpd_req_t *r) {
   number(j,"uptimeSeconds",app_now()/1000);
   cJSON_AddStringToObject(j, "artisanPath", "/artisan");
   return json(r, j);
+}
+// Snapshot only immutable rows under the controller lock. A download is
+// pinned to the boot and charge, even when another roast starts mid-fetch.
+esp_err_t decoderData(httpd_req_t *r) {
+  if(!localRequestAllowed(r))
+    return error(r,"403 Forbidden","Open the dashboard directly on the S31");
+  char query[96]{},boot[24]{},run[16]{},from[16]{};
+  if(httpd_req_get_url_query_str(r,query,sizeof query)!=ESP_OK||
+     httpd_query_key_value(query,"boot",boot,sizeof boot)!=ESP_OK||
+     httpd_query_key_value(query,"run",run,sizeof run)!=ESP_OK||
+     httpd_query_key_value(query,"from",from,sizeof from)!=ESP_OK||
+     !run[0]||!from[0]||strspn(run,"0123456789")!=strlen(run)||
+     strspn(from,"0123456789")!=strlen(from))
+    return error(r,"400 Bad Request","Expected boot, run and from");
+  const auto id=strtoull(run,nullptr,10),cursor=strtoull(from,nullptr,10);
+  constexpr unsigned Limit=64;
+  DecoderLog::Row page[Limit];
+  unsigned n=0;
+  {
+    Lock l;
+    const auto &log=core.trace;
+    if(!strcmp(boot,app_boot_id())&&id==core.session&&cursor<log.total&&log.rows){
+      n=std::min(Limit,log.total-unsigned(cursor));
+      std::copy_n(log.rows+unsigned(cursor),n,page);
+    }
+  }
+  if(!n)return error(r,"409 Conflict","Decoder log changed. Refresh the dashboard.");
+  std::string data;
+  data.reserve(n*150+320);
+  if(!cursor)data+=DecoderLog::header;
+  for(unsigned i=0;i<n;++i)DecoderLog::append(data,page[i]);
+  httpd_resp_set_hdr(r,"Cache-Control","no-store");
+  httpd_resp_set_type(r,"text/csv");
+  return httpd_resp_send(r,data.data(),data.size());
 }
 // Read-only, bounded pages. No SD access, JSON allocations or socket writes
 // while the real-time controller lock is held.
@@ -953,7 +990,7 @@ void task(void *) {
   }
   boot_checkpoint("Starting web server");
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
-  hc.max_uri_handlers = 14;
+  hc.max_uri_handlers = 15;
   hc.max_open_sockets = 7;
   hc.stack_size = 12288;
   hc.keep_alive_enable = true;
@@ -1003,6 +1040,8 @@ void task(void *) {
       err = route("/api/diagnostics", HTTP_GET, diagnostics);
     if (err == ESP_OK)
       err = route("/api/probes", HTTP_GET, probeData);
+    if (err == ESP_OK)
+      err = route("/api/decoder", HTTP_GET, decoderData);
     if (err == ESP_OK)
       err = route("/api/roast-files", HTTP_GET, roastFiles);
     if (err == ESP_OK)

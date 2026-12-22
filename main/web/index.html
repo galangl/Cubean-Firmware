@@ -135,7 +135,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
  <div class="fc-meter-head"><strong>First crack <span id="fcPercent"></span></strong><span id="fcPhase"></span><b id="fcEta"></b></div>
  <div role="meter" id="fcTrack" aria-label="First crack evidence score" aria-valuemin="0" aria-valuemax="100"><div id="fcFill"></div></div>
  <div class="fc-caption"><span>Evidence score · not a probability</span><span id="fcBasis"></span></div>
-</div><div id="meterStrip" hidden style="border-top:1px solid var(--line);padding:12px 0;line-height:1.65;overflow-wrap:anywhere"><strong id="meterHead"></strong><div id="meterStats" class="sub"></div></div><div class="sub" id="btCompare"></div><div class="sub" id="graphHint">Press Charge to start recording.</div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div><section class="drop-zone" data-zone="bottom" aria-label="Bottom layout area"><div class="zone-title">Bottom area</div><div class="zone-contents"><article class="card layout-module " data-module="milestones"><div class="marks" id="marks"><button id="preheat"><span id="heatAction">PREHEAT</span><small id="preheatStatus">Set temperature</small></button></div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div>
+</div><div id="meterStrip" hidden style="border-top:1px solid var(--line);padding:12px 0;line-height:1.65;overflow-wrap:anywhere"><strong id="meterHead"></strong><div id="meterStats" class="sub"></div></div><div class="sub" id="btCompare"></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0"><button type="button" id="decoderCSV" disabled>Download decoder CSV</button><span class="sub" id="decoderInfo"></span><span class="sub" role="status" id="decoderProgress"></span></div><div class="sub" id="graphHint">Press Charge to start recording.</div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div><section class="drop-zone" data-zone="bottom" aria-label="Bottom layout area"><div class="zone-title">Bottom area</div><div class="zone-contents"><article class="card layout-module " data-module="milestones"><div class="marks" id="marks"><button id="preheat"><span id="heatAction">PREHEAT</span><small id="preheatStatus">Set temperature</small></button></div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div>
 <p id="roastAssistLine" class="auto-status"></p><div class="actions"><button onclick="tab('assist')">Roast Assist · profile / calibration</button></div><div class="notice" id="notice">Connecting…</div><p class="sub" id="controlHint">Screen and web controls work together.</p></section>
 <section id="assist" role="tabpanel" hidden>
 <div class="eyebrow">Roast Assist</div><h1>Prepare. Test. Roast. Learn.</h1>
@@ -757,7 +757,39 @@ function connect(){lostConnection();sliders?.cancel();preheatPending=null;resetP
  ws.onclose=()=>{if(socket!==ws)return;lostConnection();clearInterval(poll);pendingRead=null;sliders?.cancel();controls();if(!busyUpdate&&navigator.onLine){reconnect=setTimeout(connect,retryDelay+Math.random()*250);retryDelay=Math.min(8000,retryDelay*2)}};ws.onerror=()=>{toast('Connection failed. Check your Wi-Fi connection and device address.');};
 }
 let paintedTheme=-1;
-function render(){let s=state,d=s.data,t=Math.max(0,Math.min(3,s.theme));if(t!==paintedTheme){paintedTheme=t;palettes[t].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent','--other'][i],v));document.documentElement.style.setProperty('--line',palettes[t][2]+'28');document.documentElement.style.setProperty('--radius',t===2?'3px':'18px');document.body.classList.toggle('cat',t===3);}$('#themeName').textContent=themeNames[t];let temp=x=>s.fahrenheit?x*1.8+32:x;const alt=s.btView&&Number.isFinite(s.viewBT),shown=alt?s.viewBT:d.BT,rate=alt?s.viewRate:d.RoR;
+// Decoder comparison CSV
+let decoderBusy=false;
+function decoderStatus(s){
+ const n=s.decoderRows||0;
+ $('#decoderCSV').disabled=decoderBusy||!n;
+ $('#decoderInfo').textContent=s.decoderReady===false?'Decoder log unavailable (memory).':
+ !n?'Automatic from CHARGE to DROP.':(s.running?'Recording · ':'Ready · ')+n+' rows'+
+ (s.decoderLost?' · INCOMPLETE · '+s.decoderLost+' omitted':'')+' · Save before next CHARGE or restart.';
+}
+async function saveDecoderCSV(){
+ if(decoderBusy||!state?.decoderRows)return;
+ const {bootId,session,decoderRows:total,decoderLost,running}=state;
+ const status=$('#decoderProgress'),parts=[];
+ decoderBusy=true;decoderStatus(state);
+ try{
+  for(let first=0;first<total;first+=64){
+   status.textContent='Downloading '+first+' / '+total;
+   const r=await api('/api/decoder?boot='+encodeURIComponent(bootId)+'&run='+session+'&from='+first,{cache:'no-store'});
+   const lines=(await r.text()).split('\r\n');
+   const count=Math.min(64,total-first)+(first?0:1);
+   if(lines.length<=count||lines.at(-1)!==''||lines.slice(0,count).some(l=>l.split(',').length!==19))throw Error('Incomplete CSV page. Try again.');
+   parts.push(lines.slice(0,count).join('\r\n')+'\r\n');
+  }
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob(parts,{type:'text/csv;charset=utf-8'}));
+  a.href=url;a.download='decoder_'+bootId+'_'+session+(decoderLost?'_incomplete':running?'_snapshot':'')+'.csv';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  status.textContent=total+' rows exported'+(running?' · Live snapshot. Download again after DROP.':'');
+ }catch(e){status.textContent='Download failed. '+e.message}
+ finally{decoderBusy=false;if(state)decoderStatus(state)}
+}
+$('#decoderCSV').onclick=saveDecoderCSV;
+// End decoder comparison
+function render(){decoderStatus(state);let s=state,d=s.data,t=Math.max(0,Math.min(3,s.theme));if(t!==paintedTheme){paintedTheme=t;palettes[t].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent','--other'][i],v));document.documentElement.style.setProperty('--line',palettes[t][2]+'28');document.documentElement.style.setProperty('--radius',t===2?'3px':'18px');document.body.classList.toggle('cat',t===3);}$('#themeName').textContent=themeNames[t];let temp=x=>s.fahrenheit?x*1.8+32:x;const alt=s.btView&&Number.isFinite(s.viewBT),shown=alt?s.viewBT:d.BT,rate=alt?s.viewRate:d.RoR;
  $('#btViewName').textContent=alt?(s.btView===2?'PT100 calibrated':'Corrected BT'):'Bean temperature';
  $('#bt').textContent=s.fresh?temp(shown).toFixed(1)+'°'+(s.fahrenheit?'F':'C'):'—';
  $('#ror').textContent=s.fresh&&Number.isFinite(rate)?(rate*(s.fahrenheit?1.8:1)).toFixed(1)+'°/min':'—';

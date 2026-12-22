@@ -347,6 +347,8 @@ void runtime_start(){
  // allocation disables the meter without compromising roaster operation.
  rsp::history=new(std::nothrow) rsp::Reading[Core::MaxSamples];
  rsp::restoreMeter();
+ core.trace.rows=new(std::nothrow) DecoderLog::Row[DecoderLog::Capacity];
+ if(!core.trace.rows)diagnostics_note("Decoder log unavailable");
  coreMutex=xSemaphoreCreateMutex();snprintf(bootId,sizeof bootId,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());core.controlEpoch=esp_random()|1;settings_io(true);app_brightness();filesQueue=xQueueCreate(3,sizeof(FileRequest));historyQueue=xQueueCreate(4,sizeof(int));logQueue=xQueueCreate(64,sizeof(LogRow));
  ESP_ERROR_CHECK(coreMutex&&logQueue&&filesQueue&&historyQueue?ESP_OK:ESP_ERR_NO_MEM);
  // Type-C CH340C is Artisan UART0. H1 GPIO33/34 is the roaster UART1.

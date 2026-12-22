@@ -10,6 +10,7 @@
 #include <vector>
 #include "controllers.hpp"
 #include "assist.hpp"
+#include "decoder_log.hpp"
 namespace cubean {
 enum class Source { Local, Ble, Serial, Web, ArtisanWS };
 inline const char* sourceName(Source s){const char* names[]={"Standalone","HiBean BLE","Artisan USB","Standalone Web","Artisan Wi-Fi"};return names[int(s)];}
@@ -308,6 +309,15 @@ struct Core {
   }
   stop();owner=s;networkActive=false;networkClient=-1;++controlEpoch;lastRemote=now;notice="Control changed; heat off";
  }
+ DecoderLog trace;
+ void logDecoder(uint64_t now,unsigned kind){
+  if(!running||!trace.rows)return;
+  bool ok=fresh(now);
+  trace.add({uint32_t(now>=started?now-started:0),validPackets,
+   {temp,obs[0].value.bt,obs[1].value.bt},{ror,obs[0].value.rate,obs[1].value.rate},
+   rawTemp,uint8_t(kind),heat,fan,uint8_t(decoder.usedHigh),uint8_t(decoder.high),uint8_t(btMode),
+   uint8_t(decoder.guarded | (obs[0].filter.guarded<<1) | (obs[1].filter.guarded<<2)),uint8_t(ok)});
+ }
  void receive(const uint8_t *p,uint64_t now){
   assist.clock(now);
   ++validPackets;packetAt=now;rawTemp=uint16_t(p[2])*256+p[3];
@@ -320,9 +330,9 @@ struct Core {
     o.filter=decoder;o.value.bt=o.filter.prev=k&&decoder.usedHigh?Decoder::calibrated(t):t;
    }else o.value.bt=o.filter.atom(rawTemp,-1,now,&decoder,k==1,running&&now>=started&&now-started<180000);
   }
-  if(!std::isfinite(t)||t< -10||t>300){++rejectedTemps;temp=NAN;raiseFault("Invalid temperature - heat off");return;}
+  if(!std::isfinite(t)||t< -10||t>300){++rejectedTemps;temp=NAN;logDecoder(now,DecoderLog::Packet);raiseFault("Invalid temperature - heat off");return;}
   if(fault&&now-lastRx>3000)faultHealthySince=0;
-  temp=t;lastRx=now;
+  temp=t;lastRx=now;logDecoder(now,DecoderLog::Packet);
  }
  uint32_t elapsed(uint64_t now)const{return events[Drop]>=0?events[Drop]:running?uint32_t((now>=started?now-started:0)/1000):count?samples[count-1].sec:0;}
  void clearPreheat(){warmup.clear();preheating=false;preheatReady=false;preheatInBand=0;}
@@ -337,11 +347,12 @@ struct Core {
   char b[256];std::snprintf(b,sizeof b,"CONTROL;CONFIG;%d;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g",control.kind,kp,ki,kd,pidMax,slew,control.periodMs,control.b0,control.wc,control.wo,control.preheatFan,control.readyBand,control.readySeconds,control.timeoutMinutes);return b;
  }
  bool mark(Event e,uint64_t now){
-  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;for(auto& o:obs){o.tp=-1;o.minimum=NAN;o.marks.fill(NAN);o.marks[Charge]=fresh(now)?o.value.bt:NAN;o.value.rate=NAN;}ror=NAN;notice="Recording roast";return true;}
+  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;for(auto& o:obs){o.tp=-1;o.minimum=NAN;o.marks.fill(NAN);o.marks[Charge]=fresh(now)?o.value.bt:NAN;o.value.rate=NAN;}ror=NAN;trace.total=trace.lost=0;logDecoder(now,DecoderLog::Start);notice="Recording roast";return true;}
   if(!running||events[e]>=0){notice="Start roast or milestone already marked";return false;}
   if((e==FCe||e==SCs)&&events[FCs]<0){notice="Mark first crack start first";return false;}
   if(e==Dry&&events[FCs]>=0){notice="Dry end must precede first crack";return false;}
   ++controlRevision;events[e]=elapsed(now);eventTemps[e]=fresh(now)?temp:NAN;for(auto& o:obs)o.marks[e]=fresh(now)?o.value.bt:NAN;
+  logDecoder(now,DecoderLog::Start+unsigned(e));
   if(e==Drop){running=false;stop(true);notice="Dropped - cooling; roast retained";}
   else notice=eventNames[e];
   return true;
@@ -418,7 +429,7 @@ struct Core {
   }
   if(!fresh(now)){ror=NAN;for(auto& o:obs)o.value.rate=NAN;}
   if(running&&now>=lastSample&&now-lastSample>=1000){lastSample=now;
-   if(count==MaxSamples || elapsed(now)>3600){running=false;stop(true);notice="60 minute recording limit - cooling";return;}
+   if(count==MaxSamples || elapsed(now)>3600){logDecoder(now,DecoderLog::Limit);running=false;stop(true);notice="60 minute recording limit - cooling";return;}
    uint32_t sec=elapsed(now);
    samples[count++]={sec,fresh(now)?temp:NAN,ror,heat,fan,drum,cooling};
    if(fresh(now))for(int k=0;k<2;k++){
@@ -494,6 +505,7 @@ struct Core {
    if(assist.busy())return "# ERR stop the profile or calibration first\r\n";
    // Never clear a safety latch or silently disable cooling. End an
    // unfinished recording without inventing a DROP or logging a new CHARGE.
+   logDecoder(now,DecoderLog::Reset);
    if(heat||pid||running||cooling||fault)stop(true);
    running=false;started=lastSample=0;events.fill(-1);eventTemps.fill(NAN);
    count=0;turning=-1;turningTemp=NAN;for(auto& o:obs){o.tp=-1;o.minimum=NAN;o.marks.fill(NAN);}assist.manualChanges=0;
