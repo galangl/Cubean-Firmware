@@ -1,4 +1,4 @@
-# S31 PT100 wizard 0.11.4-pt2
+# S31 corrected BT and PT100 estimate 0.11.5-bt1
 
 Read [START_HERE.md](START_HERE.md) for the current build, test plans and CSV export. The following notes describe the 0.11.3 base release.
 

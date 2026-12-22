@@ -194,6 +194,11 @@ cJSON *state(Client *c, cJSON *request) {
     number(d, "Drum", core.drum ? 100 : 0);
     number(d, "Cool", core.cooling ? 100 : 0);
     if (c->source == Source::Web) {
+      number(j,"btView",core.btMode);
+      number(j,"viewBT",fresh?core.displayBT():NAN);
+      number(j,"viewRate",fresh?core.displayRate():NAN);
+      number(j,"correctedBT",fresh?core.obs[0].value.bt:NAN);
+      number(j,"calibratedBT",fresh?core.obs[1].value.bt:NAN);
       boolean(j, "fresh", fresh);
       boolean(j, "sharedControl", true);
       crack::webStatus(j,crack::panel,core,app_now(),app_boot_id(),audioReady);
@@ -253,7 +258,7 @@ cJSON *state(Client *c, cJSON *request) {
           rs->valuedouble == core.session && since->valuedouble >= 0 &&
           since->valuedouble <= core.count)
         start = size_t(since->valuedouble);
-      size_t finish=std::min(core.count,start+size_t(240));
+      size_t finish=std::min(core.count,start+size_t(120));
       more=finish<core.count;
       samples.assign(core.samples.begin()+start,core.samples.begin()+finish);
       if(rsp::history&&finish>start)optical.assign(rsp::history+start,rsp::history+finish);
@@ -283,7 +288,7 @@ cJSON *state(Client *c, cJSON *request) {
     for (auto &s : samples) {
       auto *p = cJSON_CreateArray();
       for (double v : {double(s.sec), double(s.temp), double(s.ror),
-                       double(s.heat), double(s.fan)})
+                       double(s.heat), double(s.fan),double(s.view[0].bt),double(s.view[0].rate),double(s.view[1].bt),double(s.view[1].rate)})
         cJSON_AddItemToArray(p, std::isfinite(v) ? cJSON_CreateNumber(v)
                                                  : cJSON_CreateNull());
       cJSON_AddItemToArray(a, p);

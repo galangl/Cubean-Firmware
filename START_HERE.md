@@ -1,6 +1,10 @@
-# PT100 air fryer wizard • 0.11.4-pt2
+# VIEWE S31 Full 0.11.5-bt1
 
-Experimental VIEWE S31 Full for PLCM-UES31S043H800V480C-U. Based on 0.11.3. Keeps stock decoding, heater controls, FC4 and recording downloads. No fitted correction or charge filter patch. This is a measurement assistant. It does not operate either appliance.
+Experimental display for PLCM-UES31S043H800V480C-U. Export any in-memory wizard summary before updating. Refresh the dashboard after updating.
+
+Open Settings → Display options and tap BT to cycle through Corrected (default), PT100 calibrated and Original. The selection persists. Compare all three there. The roast graph, live BT, RoR and TP follow the selected view. Details, control, safety, saved roast data, probe files, Artisan and HiBean retain original BT. Use original BT for control targets.
+
+Corrected rejects isolated opposing divider transients near 80 °C. During the first 180 seconds after charge it allows faster confirmed drops above 85 °C. PT100 calibrated also subtracts 5.435465 × (1 − exp(−(max(0,H−85)/50)²)) from the high curve H in °C before filtering. This estimate needs no connected reference. It can read low on another setup. It is based on bench logs and has not been validated in a physical roast. The wizard does not automatically change the fit.
 
 ## First run
 

@@ -122,7 +122,12 @@ int main(int argc,char**argv){
   lv_obj_send_event(b,LV_EVENT_CLICKED,nullptr);lv_tick_inc(20);lv_timer_handler();
  };
  if(page==21){core.stop();core.temp=25;core.lastRx=now;core.notice="Ready";}
- if(page==52||page==53){
+ if(page>=57&&page<=59){
+  core.temp=199.8f;core.lastRx=now;core.obs[0].value.bt=199.7f;core.obs[1].value.bt=194.3f;
+  click("Settings");click("Display options");click("BT: Corrected");assert(core.btMode==2);
+  if(page==58)click("Roast");
+  if(page==59){click("BT: PT100 calibrated");assert(core.btMode==0);click("BT: Original");assert(core.btMode==1);}
+ }else if(page==52||page==53){
   auto tick=[](){lv_tick_inc(300);lv_timer_handler();};
   core.events[cubean::FCs]=-1;core.notice="Recording roast";
   auto& panel=crack::panel;panel.toggle();

@@ -15,7 +15,9 @@ enum class Source { Local, Ble, Serial, Web, ArtisanWS };
 inline const char* sourceName(Source s){const char* names[]={"Standalone","HiBean BLE","Artisan USB","Standalone Web","Artisan Wi-Fi"};return names[int(s)];}
 enum Event { Charge, Dry, FCs, FCe, SCs, Drop, EventCount };
 inline constexpr const char *eventNames[] = {"Charge","Dry end","FC start","FC end","SC start","Drop"};
-struct Sample { uint32_t sec; float temp, ror; uint8_t heat,fan; uint8_t drum=0; bool cooling=false; };
+// Extra channels are observation only. Control, faults and interchange keep stock BT.
+struct ViewBT { float bt=NAN,rate=NAN; };
+struct Sample { uint32_t sec; float temp, ror; uint8_t heat,fan; uint8_t drum=0; bool cooling=false; ViewBT view[2]{}; };
 struct Parser {
  std::array<uint8_t,11> b{}; size_t n=0; uint32_t bytes=0,badChecksums=0;
  std::array<uint8_t,32> recent{};size_t recentCount=0;
@@ -50,7 +52,11 @@ struct Decoder {
  void clearTracking(){
    clearTransfer();rate=0;pendingCnt=0;allowTransient=false;usedHigh=fam;priorCurve=NAN;
  }
- float atom(uint16_t raw,int panel,uint64_t now){
+ static float calibrated(float h){
+   const float x=std::max(0.f,h-85.f)/50.f;
+   return h-5.435465f*(1.f-std::exp(-x*x));
+ }
+ float atom(uint16_t raw,int panel,uint64_t now,const Decoder* stock=nullptr,bool fit=false,bool chargeWindow=false){
   // Never turn invalid ADC samples into a synthetic or held temperature.
   guarded=false;applied=0;
   if(raw==0||raw>=4095){clearTracking();return NAN;}
@@ -66,8 +72,9 @@ struct Decoder {
    // Curves
    const float x  = std::log(float(raw)/(4095-raw));
    const float yL = 74.49f - 24.65f*x - .24f*x*x*x;
-   const float yH = -66.198f*std::asin(std::clamp(.00063224f*raw-1.4507f,-1.f,1.f))+162.93f;
+   float yH = -66.198f*std::asin(std::clamp(.00063224f*raw-1.4507f,-1.f,1.f))+162.93f;
  
+   if(fit)yH=calibrated(yH);
    // First sample -> start LOW
    if (std::isnan(prev)) {
      fam=false;usedHigh=false;
@@ -111,7 +118,19 @@ struct Decoder {
    const bool credible=inBand && std::fabs(candidate-prev)<=3.f &&
                        std::fabs(other-prev)>16.f;
    usedHigh=credible?prefer:fam;
+   // Keep the controller's range selection, even if the viewed curve leads
+   // the controller on a fast charge. The shadow channel never issues requests.
+   if(stock){usedHigh=stock->usedHigh;fam=stock->fam;high=stock->high;}
    float y=usedHigh?yH:yL;
+   // A divider settling frame can be implausible on BOTH curves. Ignore
+   // at most one opposing jump per pending switch on the display only.
+   if(stock && inBand && usedHigh==priorUsed && stock->high!=usedHigh &&
+      now>=stock->requestAt && now-stock->requestAt<=1200 &&
+      (lastGuard==0 || (now>=lastGuard && now-lastGuard>3000)) &&
+      ((!usedHigh && yL<prev-4.f && yH>prev+25.f) ||
+       (usedHigh && yH>prev+4.f && yL<prev-25.f))){
+     guarded=true;lastGuard=lastMs=now;clearTransfer();return prev;
+   }
 
    // At the rising threshold a frame between the two ADC bands can
    // momentarily read 70 C on the low curve, with the high curve >150 C.
@@ -121,6 +140,7 @@ struct Decoder {
                          now>=requestAt && now-requestAt<=1200;
    allowTransient=false;
    const bool approaching=!priorFamily && !priorUsed && rate>0.f && priorCurve>=79.8f;
+   const float previousInput=priorCurve;
    priorCurve=y;
    guarded=inBand && !usedHigh && (firstReply || approaching) &&
            (lastGuard==0 || (now>=lastGuard && now-lastGuard>3000)) &&
@@ -162,10 +182,17 @@ struct Decoder {
    // Retain the 4 C/s input slew limit and 0.30 EMA. Serial frames read in
    // one scheduler pass share a timestamp and cannot earn extra slew.
    const float maxStep=haveTime && now>=lastMs ? 4.f*dt : 999.f;
+   // A pre-EMA clamp of 4 C/s otherwise limits the output to 1.2 C/s.
+   // Only accelerate the decline supported by two consecutive high readings.
+   float downStep=maxStep;
+   if(stock && chargeWindow && fresh && dt>=.05f && dt<=.6f &&
+      priorFamily && priorUsed && usedHigh && high &&
+      previousInput>85.f && y>85.f && prev>85.f)
+     downStep=std::clamp(prev-previousInput,maxStep,maxStep/.30f);
    lastMs=now;haveTime=true;
    const float delta=y-prev;
    if(delta>maxStep)y=prev+maxStep;
-   else if(delta< -maxStep)y=prev-maxStep;
+   else if(delta< -downStep)y=prev-downStep;
    y=prev+.30f*(y-prev);
    if(fresh && dt>=.05f && usedHigh==priorUsed){
      const float velocity=std::clamp((y-prev)/dt,-1.2f,1.2f);
@@ -192,6 +219,17 @@ struct Decoder {
 };
 struct Core {
  Source owner=Source::Local;Decoder decoder;
+ struct Observation {
+   Decoder filter;
+   ViewBT value;
+   int32_t tp=-1;float minimum=NAN;
+   std::array<float,EventCount> marks{};
+ };
+ Observation obs[2];
+ unsigned btMode=1; // 0 original, 1 transition + charge, 2 also high fit
+ const char* btName()const{return btMode==2?"PT100 calibrated":btMode==1?"Corrected":"Original";}
+ float displayBT()const{return btMode&&std::isfinite(obs[btMode-1].value.bt)?obs[btMode-1].value.bt:temp;}
+ float displayRate()const{return btMode?obs[btMode-1].value.rate:ror;}
  // Mode grants permission. Only an active HiBean heat command delegates
  // supervision. Local fan/marker changes must not renew or cancel that timer.
  bool bleHeating=false,blePush=false;
@@ -274,6 +312,14 @@ struct Core {
   assist.clock(now);
   ++validPackets;packetAt=now;rawTemp=uint16_t(p[2])*256+p[3];
   float t=decoder.decode(rawTemp,panelLive(now)?panel:-1,now);
+  for(int k=0;k<2;k++){
+   auto& o=obs[k];
+   if(panelLive(now)){
+    o.filter=Decoder{};o.value.bt=k&&((panel&0xf0)==0x30||(panel&0xf0)==0x70)?Decoder::calibrated(t):t;
+   }else if(!std::isfinite(o.filter.prev)&&std::isfinite(t)){
+    o.filter=decoder;o.value.bt=o.filter.prev=k&&decoder.usedHigh?Decoder::calibrated(t):t;
+   }else o.value.bt=o.filter.atom(rawTemp,-1,now,&decoder,k==1,running&&now>=started&&now-started<180000);
+  }
   if(!std::isfinite(t)||t< -10||t>300){++rejectedTemps;temp=NAN;raiseFault("Invalid temperature - heat off");return;}
   if(fault&&now-lastRx>3000)faultHealthySince=0;
   temp=t;lastRx=now;
@@ -291,11 +337,11 @@ struct Core {
   char b[256];std::snprintf(b,sizeof b,"CONTROL;CONFIG;%d;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g",control.kind,kp,ki,kd,pidMax,slew,control.periodMs,control.b0,control.wc,control.wo,control.preheatFan,control.readyBand,control.readySeconds,control.timeoutMinutes);return b;
  }
  bool mark(Event e,uint64_t now){
-  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;ror=NAN;notice="Recording roast";return true;}
+  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;for(auto& o:obs){o.tp=-1;o.minimum=NAN;o.marks.fill(NAN);o.marks[Charge]=fresh(now)?o.value.bt:NAN;o.value.rate=NAN;}ror=NAN;notice="Recording roast";return true;}
   if(!running||events[e]>=0){notice="Start roast or milestone already marked";return false;}
   if((e==FCe||e==SCs)&&events[FCs]<0){notice="Mark first crack start first";return false;}
   if(e==Dry&&events[FCs]>=0){notice="Dry end must precede first crack";return false;}
-  ++controlRevision;events[e]=elapsed(now);eventTemps[e]=fresh(now)?temp:NAN;
+  ++controlRevision;events[e]=elapsed(now);eventTemps[e]=fresh(now)?temp:NAN;for(auto& o:obs)o.marks[e]=fresh(now)?o.value.bt:NAN;
   if(e==Drop){running=false;stop(true);notice="Dropped - cooling; roast retained";}
   else notice=eventNames[e];
   return true;
@@ -360,13 +406,25 @@ struct Core {
   }
   if(now-lastLive>=1000){lastLive=now;ror=NAN;
    if(liveCount>=15&&fresh(now)){auto&s=live[(liveCount-15)%16];uint32_t sec=now/1000;if(std::isfinite(s.temp)&&sec>s.sec)ror=(temp-s.temp)*60.f/(sec-s.sec);}
+   for(int k=0;k<2;k++){
+    auto& v=obs[k].value;v.rate=NAN;
+    if(liveCount>=15&&fresh(now)){
+     const auto& old=live[(liveCount-15)%16];const uint32_t sec=now/1000;
+     if(sec>old.sec&&std::isfinite(old.view[k].bt))v.rate=(v.bt-old.view[k].bt)*60.f/(sec-old.sec);
+    }
+   }
    live[liveCount++%16]={uint32_t(now/1000),fresh(now)?temp:NAN,ror,heat,fan};
+   if(fresh(now))for(int k=0;k<2;k++)live[(liveCount-1)%16].view[k]=obs[k].value;
   }
-  if(!fresh(now))ror=NAN;
+  if(!fresh(now)){ror=NAN;for(auto& o:obs)o.value.rate=NAN;}
   if(running&&now>=lastSample&&now-lastSample>=1000){lastSample=now;
    if(count==MaxSamples || elapsed(now)>3600){running=false;stop(true);notice="60 minute recording limit - cooling";return;}
    uint32_t sec=elapsed(now);
    samples[count++]={sec,fresh(now)?temp:NAN,ror,heat,fan,drum,cooling};
+   if(fresh(now))for(int k=0;k<2;k++){
+    auto& o=obs[k];samples[count-1].view[k]=o.value;
+    if(sec<=180&&std::isfinite(o.value.bt)&&(o.tp<0||o.value.bt<o.minimum)){o.tp=sec;o.minimum=o.value.bt;}
+   }
    if(fresh(now)&&sec<=180&&(turning<0||temp<turningTemp)){turning=sec;turningTemp=temp;}
   }
  }
@@ -438,7 +496,7 @@ struct Core {
    // unfinished recording without inventing a DROP or logging a new CHARGE.
    if(heat||pid||running||cooling||fault)stop(true);
    running=false;started=lastSample=0;events.fill(-1);eventTemps.fill(NAN);
-   count=0;turning=-1;turningTemp=NAN;assist.manualChanges=0;
+   count=0;turning=-1;turningTemp=NAN;for(auto& o:obs){o.tp=-1;o.minimum=NAN;o.marks.fill(NAN);}assist.manualChanges=0;
    notice=fault?"Heat off - resolve temperature fault first":
           cooling?"New roast - finish cooling, then tap PREHEAT":"New roast - choose PREHEAT or CHARGE";
    return applied(true);
