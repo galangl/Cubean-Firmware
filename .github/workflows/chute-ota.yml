@@ -1,0 +1,26 @@
+name: VIEWE S31 chute OTA
+on:
+  push:
+    branches: [feature/s31-espnow-chute]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile VIEWE Full
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -DIDF_TARGET=esp32s31 build
+          test $(stat -c %s build/cubean_viewe_full.bin) -le 6291456
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S31-chute-unpaired
+          path: build/cubean_viewe_full.bin
+          if-no-files-found: error

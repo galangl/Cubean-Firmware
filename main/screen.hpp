@@ -1,0 +1,56 @@
+#pragma once
+#include "link.hpp"
+#include <esp_timer.h>
+namespace chute {
+static Msg latest;
+static int64_t seen=0,ping=0,requested=0;
+static bool ready=false,confirmed=false;
+static Msg pending;static int64_t retryAt=0;
+inline int64_t ms(){return esp_timer_get_time()/1000;}
+inline void poll(){
+ static const bool enabled=paired();if(!enabled)return;
+ auto now=ms();
+ if(!ready){
+   uint8_t c=0;wifi_second_chan_t sec;
+   if(esp_wifi_get_channel(&c,&sec)!=ESP_OK||!c)return;
+   if(q)return;
+   ready=begin()&&peer(node,true)&&peer(all,false);
+   if(!ready)return;
+ }
+ Rx r;
+ for(int n=0;n<8&&xQueueReceive(q,&r,0);n++){
+   if(!r.broadcast&&!memcmp(r.from,node,6)&&r.m.kind==Status){
+     latest=r.m;seen=now;
+     if(requested&&latest.left)confirmed=true;
+   }
+ }
+ if(retryAt&&now>=retryAt){if(now-retryAt<120&&!confirmed)send(node,pending);retryAt=0;}
+ if(now-seen>500&&now-ping>350){Msg m;m.kind=Discover;send(all,m);ping=now;}
+}
+inline bool online(){return ready&&seen&&ms()-seen<450;}
+inline void charge(){
+ requested=ms();confirmed=false;retryAt=0;
+ if(!online()||latest.left||latest.error)return;
+ Msg m;m.kind=Load;m.token=latest.token;send(node,m);pending=m;retryAt=requested+100;
+}
+inline void closeNow(){
+ retryAt=0;
+ if(!online())return;
+ Msg m;m.kind=Close;m.token=latest.token;send(node,m);
+}
+inline const char* label(){
+ static char buf[40];
+ if(online()&&latest.error)return "CHARGE\nPWM ERR";
+ if(online()&&latest.left){
+  snprintf(buf,sizeof buf,"CLOSE\nNOW %us",unsigned((latest.left+999)/1000));return buf;
+ }
+ if(requested&&ms()-requested<15000&&!confirmed)return "CHECK\nCHUTE";
+ if(!online()){
+  uint8_t c=0;wifi_second_chan_t sec;
+  if(esp_wifi_get_channel(&c,&sec)!=ESP_OK)c=0;
+  snprintf(buf,sizeof buf,"CHARGE\nOFF ch%u",unsigned(c));return buf;
+ }
+ if(confirmed&&ms()-requested<15000&&latest.pulse==1000)return "CHARGE\n1000 us";
+ return "CHARGE\nAUTO";
+}
+}

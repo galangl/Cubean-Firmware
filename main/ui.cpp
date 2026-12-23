@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "screen.hpp"
 #include "crack_monitor.hpp"
 #include "crack_gauge.hpp"
 #include "crack_web.hpp"
@@ -141,6 +142,7 @@ void panel(int x,int y,int w,int h){auto*o=lv_obj_create(body);lv_obj_set_pos(o,
 
 lv_obj_t* button(lv_obj_t*p,const char*s,int x,int y,int w,int id,bool danger=false,int h=48){auto*o=lv_button_create(p);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);lv_obj_set_style_pad_all(o,3,0);lv_obj_set_style_radius(o,themeId==2?2:7,0);lv_obj_set_style_bg_color(o,lv_color_hex(danger?0xa81d35:colors().panel),0);lv_obj_set_style_border_color(o,lv_color_hex(danger?0xff4055:colors().accent),0);lv_obj_set_style_border_width(o,1,0);if(themeId==2&&(id==0||id==1))lv_obj_set_style_bg_color(o,lv_color_hex(colors().other),0);auto*l=lv_label_create(o);lv_label_set_text(l,s);lv_obj_set_style_text_color(l,lv_color_hex(danger?0xffffff:themeId==2&&(id==0||id==1)?0x140b12:colors().text),0);lv_obj_set_style_text_font(l,(id>=0&&id<4)?&lv_font_montserrat_28:&lv_font_montserrat_16,0);lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(l);lv_obj_add_event_cb(o,action,LV_EVENT_CLICKED,(void*)intptr_t(id));return o;}
 void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string cmd;bool rebuild=false,save=false;int hist=-2;
+ if(id==200 && chute::online() && chute::latest.left){chute::closeNow();return;}
  uint32_t commandEpoch=0,commandRevision=0;
  if(id>=601&&id<=605){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
@@ -284,6 +286,7 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  if(!cmd.empty()){
   bool reviewed=id==404||id==401||id==406;
   auto result=app_command(cmd,Source::Local,reviewed?reviewEpoch:commandEpoch,reviewed?reviewRevision:commandRevision);
+  if(id==200 && result.empty())chute::charge();
   if(result.empty()&&(id==401||id==440)){currentPage=id==401?1:9;rebuild=true;}
   if(result.empty()&&id==440&&editCeiling){
    editCeiling=false;currentPage=11;
@@ -614,6 +617,7 @@ void refresh(lv_timer_t*){
   lv_label_set_text_fmt(heatLabel,"Heat %u%%",core.heat);lv_label_set_text_fmt(fanLabel,"Fan %u%%",core.fan);
   lv_label_set_text_fmt(drumLabel,"DRUM\n%s",core.drum?"ON":"OFF");lv_label_set_text_fmt(coolLabel,"COOL\n%s",core.cooling?"ON":"OFF");
   showCrack(now);
+  lv_label_set_text(lv_obj_get_child(markerButtons[0],0),chute::label());
   for(int i=0;i<6;i++){if(i==FCs)continue;bool marked=core.events[i]>=0;if(markerState[i]==int(marked))continue;markerState[i]=int(marked);lv_obj_set_style_border_width(markerButtons[i],marked?3:1,0);lv_obj_set_style_border_color(markerButtons[i],lv_color_hex(marked?colors().other:colors().accent),0);}
   const float viewT=core.displayBT(),viewR=core.displayRate();
   if(core.fresh(now))lv_label_set_text_fmt(primary[0],"%s %.1f %s",core.btMode==2?"Cal":core.btMode?"Fix":"BT",displayF?viewT*1.8f+32:viewT,displayF?"F":"C");else lv_label_set_text(primary[0],"BT --");
@@ -1015,6 +1019,7 @@ void render(){
 }
 }
 void uiService(lv_timer_t*){
+ chute::poll();
 #ifdef ESP_PLATFORM
  boot_ui_ready();
 #endif
