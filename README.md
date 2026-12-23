@@ -1,6 +1,6 @@
-# S31 corrected BT and PT100 estimate 0.11.5-bt2
+# VIEWE S31 Full 0.11.8-fix1 — Corrected BT only
 
-Read [START_HERE.md](START_HERE.md) for the current build, test plans and CSV export. The following notes describe the 0.11.3 base release.
+See [START_HERE.md](START_HERE.md) for the single decoder, CSV changes and optional reference tests. Older release notes follow.
 
 # Cubean VIEWE S31 Full v0.11.3
 

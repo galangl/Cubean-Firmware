@@ -197,11 +197,6 @@ cJSON *state(Client *c, cJSON *request) {
       boolean(j,"decoderReady",core.trace.rows!=nullptr);
       number(j,"decoderRows",core.trace.total);
       number(j,"decoderLost",core.trace.lost);
-      number(j,"btView",core.btMode);
-      number(j,"viewBT",fresh?core.displayBT():NAN);
-      number(j,"viewRate",fresh?core.displayRate():NAN);
-      number(j,"correctedBT",fresh?core.obs[0].value.bt:NAN);
-      number(j,"calibratedBT",fresh?core.obs[1].value.bt:NAN);
       boolean(j, "fresh", fresh);
       boolean(j, "sharedControl", true);
       crack::webStatus(j,crack::panel,core,app_now(),app_boot_id(),audioReady);
@@ -209,7 +204,7 @@ cJSON *state(Client *c, cJSON *request) {
       cJSON_AddStringToObject(j,"bootId",app_boot_id());
       number(j,"uptimeSeconds",app_now()/1000);
       cJSON_AddStringToObject(j,"resetReason",app_reset_reason());
-      cJSON_AddStringToObject(j,"decoderId","atom-s3-lite-v0.8");
+      cJSON_AddStringToObject(j,"decoderId",cubean::DecoderId);
       cJSON_AddStringToObject(j,"arcController",networkAPName.c_str());
       cJSON_AddItemToObject(j,"assist",wire::status(core,app_now()));
       auto*meta=cJSON_AddObjectToObject(j,"batch");wire::s(meta,"beans",core.beans.c_str());wire::s(meta,"notes",core.notes.c_str());wire::n(meta,"weight",core.weight);
@@ -291,7 +286,7 @@ cJSON *state(Client *c, cJSON *request) {
     for (auto &s : samples) {
       auto *p = cJSON_CreateArray();
       for (double v : {double(s.sec), double(s.temp), double(s.ror),
-                       double(s.heat), double(s.fan),double(s.view[0].bt),double(s.view[0].rate),double(s.view[1].bt),double(s.view[1].rate)})
+                       double(s.heat), double(s.fan)})
         cJSON_AddItemToArray(p, std::isfinite(v) ? cJSON_CreateNumber(v)
                                                  : cJSON_CreateNull());
       cJSON_AddItemToArray(a, p);

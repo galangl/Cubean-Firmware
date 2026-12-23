@@ -78,7 +78,7 @@ inline bool arcModel(const cJSON*j,ArcModel&m,const char*controller){
  char kind[32]{},decoder[32]{};uint32_t schema;
  if(!controller||!*controller||!cJSON_IsObject(j)||!counter(j,"schema",schema,1,1)||
     !string(j,"kind",kind,sizeof kind)||std::strcmp(kind,"cubean-arc-1")||
-    !string(j,"decoder",decoder,sizeof decoder)||std::strcmp(decoder,"atom-s3-lite-v0.8")||
+    !string(j,"decoder",decoder,sizeof decoder)||std::strcmp(decoder,cubean::DecoderId)||
     !string(j,"controller",m.controller,sizeof m.controller)||std::strcmp(m.controller,controller)||
     !string(j,"id",m.id,sizeof m.id)||!string(j,"beans",m.beans,sizeof m.beans)||!cJSON_IsBool(get(j,"dual")))return false;
  auto *ids=get(j,"sources");

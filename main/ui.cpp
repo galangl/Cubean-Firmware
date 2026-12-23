@@ -28,7 +28,7 @@ void labelTextFmt(lv_obj_t *label,const char *format,...){
 #define lv_label_set_text_fmt labelTextFmt
 probe::Config probeConfig;
 unsigned wizardPlan=0;
-lv_obj_t *btCompare=nullptr;
+
 bool drewReady=false,drewEnd=false;
 bool cn3Clear=false,replaceLog=false,drewActive=false;
 lv_obj_t *probeValues[3]{},*probeStatus=nullptr,*probeQuality=nullptr,*probeSummary=nullptr,*probeFile=nullptr;
@@ -274,9 +274,6 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==45){displayF=!displayF;save=true;}
  else if(id==46||id==47){brightness=std::clamp(brightness+(id==46?-10:10),10,100);save=true;}
  else if(id==48){controlStep=controlStep==1?5:controlStep==5?10:1;save=true;}
- else if(id==711&&currentPage==6){
-  core.btMode=(core.btMode+1)%3;rebuild=true;save=true;
- }
  else if(id==49){showRor=!showRor;save=true;}
  else if(id==43)cmd="FILTER;"+std::to_string(core.filter%5+1);
  else if(id>=60&&id<=62){controlStep=id==60?1:id==61?5:10;save=true;}
@@ -619,8 +616,8 @@ void refresh(lv_timer_t*){
   showCrack(now);
   lv_label_set_text(lv_obj_get_child(markerButtons[0],0),chute::label());
   for(int i=0;i<6;i++){if(i==FCs)continue;bool marked=core.events[i]>=0;if(markerState[i]==int(marked))continue;markerState[i]=int(marked);lv_obj_set_style_border_width(markerButtons[i],marked?3:1,0);lv_obj_set_style_border_color(markerButtons[i],lv_color_hex(marked?colors().other:colors().accent),0);}
-  const float viewT=core.displayBT(),viewR=core.displayRate();
-  if(core.fresh(now))lv_label_set_text_fmt(primary[0],"%s %.1f %s",core.btMode==2?"Cal":core.btMode?"Fix":"BT",displayF?viewT*1.8f+32:viewT,displayF?"F":"C");else lv_label_set_text(primary[0],"BT --");
+  const float viewT=core.temp,viewR=core.ror;
+  if(core.fresh(now))lv_label_set_text_fmt(primary[0],"%s %.1f %s","BT",displayF?viewT*1.8f+32:viewT,displayF?"F":"C");else lv_label_set_text(primary[0],"BT --");
   if(std::isfinite(viewR))lv_label_set_text_fmt(primary[1],"RoR %.1f",displayF?viewR*1.8f:viewR);else lv_label_set_text(primary[1],"RoR --");
   lv_label_set_text_fmt(primary[2],"%02u:%02u",unsigned(sec/60),unsigned(sec%60));
  }
@@ -634,15 +631,7 @@ void refresh(lv_timer_t*){
  if(currentPage==0){
   int fc=core.events[FCs],dry=core.events[Dry];unsigned dev=fc>=0?sec-fc:0;
   lv_label_set_text_fmt(progress,"%s   |   Dev %02u:%02u   |   DTR %.1f%%\nDrum %s   Cooling %s   PID %s / %.0f C",fc>=0?"Development":dry>=0?"Maillard":core.running?"Drying":"Ready",dev/60,dev%60,sec?100.f*dev/sec:0,core.drum?"ON":"OFF",core.cooling?"ON":"OFF",core.pid?"ON":"OFF",core.setpoint);
-  if(core.btMode&&core.fresh(now)){
-   lv_label_set_text_fmt(progress,"%s   |   Control %.1f C   |   PID %s\nDev %02u:%02u   |   DTR %.1f%%   |   Drum %s   Cool %s",core.btName(),core.temp,core.pid?"ON":"OFF",dev/60,dev%60,sec?100.f*dev/sec:0,core.drum?"ON":"OFF",core.cooling?"ON":"OFF");
-  }
   for(int row=0;row<7;row++){int i=row==0?Charge:row-1;int t=row==1?core.turning:core.events[i];float btval=row==1?core.turningTemp:core.eventTemps[i];
-   if(core.btMode){
-    const auto& o=core.obs[core.btMode-1];
-    if(row==1&&o.tp>=0){t=o.tp;btval=o.minimum;}
-    if(row!=1&&t>=0&&std::isfinite(o.marks[i]))btval=o.marks[i];
-   }
    if(t<0)lv_label_set_text(eventCells[row][0],"--:--");else lv_label_set_text_fmt(eventCells[row][0],"%02d:%02d",t/60,t%60);
    if(t<0||!std::isfinite(btval))lv_label_set_text(eventCells[row][1],"--");else lv_label_set_text_fmt(eventCells[row][1],"%.1f %s",displayF?btval*1.8f+32:btval,displayF?"F":"C");
   }
@@ -665,9 +654,6 @@ void refresh(lv_timer_t*){
   for(size_t i=0;i<n;i++){
    for(int k=0;k<2;k++){size_t count=k?referenceSamples.size():core.count;const Sample*s=count?&(k?referenceSamples[i*(count-1)/(n-1)]:core.samples[i*(count-1)/(n-1)]):nullptr;
     float t=s?s->temp:NAN,r=s?s->ror:NAN;
-    if(!k&&s&&core.btMode&&std::isfinite(s->view[core.btMode-1].bt)){
-     t=s->view[core.btMode-1].bt;r=s->view[core.btMode-1].rate;
-    }
     (k?refX:btX)[i]=s?s->sec:0;(k?refY:btY)[i]=std::isfinite(t)?int(t*10):LV_CHART_POINT_NONE;
     if(!k){
      auto color=s&&rsp::history?rsp::history[i*(count-1)/(n-1)]:rsp::Reading{};
@@ -690,15 +676,12 @@ void refresh(lv_timer_t*){
   historyIndex=std::clamp(historyIndex,0,std::max(0,int(historyFiles.size())-1));
   lv_label_set_text_fmt(historyLabel,"Saved roasts: %u\n\n%s\n\nReference: %s\n\nLoad to view on Graph / overlay your current roast.\nSD files: Artisan JSON plus a recovery journal.",unsigned(historyFiles.size()),historyFiles.empty()?"No completed recordings":historyFiles[historyIndex].c_str(),referenceName.empty()?"None":referenceName.c_str());
  }else if(currentPage==6){
-  if(core.fresh(now)&&std::isfinite(core.obs[1].value.bt))
-   lv_label_set_text_fmt(btCompare,"Stock %.1f    Fix %.1f    Cal %.1f C",core.temp,core.obs[0].value.bt,core.obs[1].value.bt);
-  else lv_label_set_text(btCompare,"Waiting for temperature");
   lv_label_set_text_fmt(settingsLabel,"%s   |   Brightness %d%%   |   %s   |   Step %d%%   |   Graph RoR %s",themeNames[themeId],brightness,displayF?"°F":"°C",controlStep,showRor?"on":"off");
   const char *hint=orientationResult?orientationResult:"Tap an angle to preview the screen and touch controls.";
   lv_label_set_text(orientationHint,orientationAllowed()?hint:"Select Standalone and wait until the roaster is idle with all outputs off.");
  }else if(currentPage==4){
   lv_label_set_text_fmt(displaySummary,"%s  |  %d%% brightness  |  %s",themeNames[themeId],brightness,displayF?"F":"C");
-  lv_label_set_text_fmt(tempSummary,"View: %s\nBT: %s\n%s",core.btName(),core.fresh(now)?"Live":"Missing",core.fault?(core.faultRestartReady(now)?"Recovered - retry Heat or Start":"Fault - heat off; waiting for recovery"):"Automatic temperature checks active");
+  lv_label_set_text_fmt(tempSummary,"View: %s\nBT: %s\n%s","Corrected",core.fresh(now)?"Live":"Missing",core.fault?(core.faultRestartReady(now)?"Recovered - retry Heat or Start":"Fault - heat off; waiting for recovery"):"Automatic temperature checks active");
   lv_label_set_text_fmt(controlSummary,"Step %d%%   |   Filter %u",controlStep,core.filter);
   lv_label_set_text_fmt(settingsLabel,"PID %s  |  Target %.0f C",core.pid?"ON":"OFF",core.setpoint);
  }else if(currentPage==10){
@@ -834,7 +817,7 @@ void render(){
   drewReady=wizard.ready();drewEnd=wizard.finished();
   xSemaphoreGive(coreMutex);
   text(body,drewActive&&wizard.plan?"PT100 TEST":"PROBE LOG",16,3,212,28);probeStatus=text(body,"",232,10,554,16);
-  const char *titles[]={"Stock NTC  /  Atom S3","PT100  /  MAX31865","NTC minus PT100"};
+  const char *titles[]={"NTC  /  Corrected BT","PT100  /  MAX31865","NTC minus PT100"};
   for(int i=0;i<3;++i){
    int x=8+263*i;panel(x,44,256,84);text(body,titles[i],x+13,54,232,16);
    probeValues[i]=text(body,"--",x+13,79,232,28);
@@ -883,9 +866,7 @@ void render(){
   auto *flipped=button(body,"Flipped (180°)",556,126,210,551,false,54);
   highlightOrientation(board_flipped()?flipped:normal);
   button(body,"Preview idle screen",16,246,210,51,false,50);
-  button(body,core.btMode==2?"BT: PT100 calibrated":core.btMode?"BT: Corrected":"BT: Original",236,246,224,711,false,50);
-  btCompare=text(body,"",471,261,320,16);
-  text(body,"Tap BT to change the display. Control, safety and SD logs use stock BT.",16,308,770,16);
+  text(body,"Corrected BT  /  Display, controls and logs",245,260,535,24);
  }
  if(currentPage==5){
   text(body,"Bean / batch",10,5,155);text(body,"Weight (g)",10,48,155);text(body,"Notes",10,91,155);

@@ -1,16 +1,10 @@
-# VIEWE S31 Full 0.11.5-bt2
+# VIEWE S31 Full 0.11.8-fix1
 
-Experimental display for PLCM-UES31S043H800V480C-U. Export any in-memory wizard summary before updating. Refresh the dashboard after updating.
+Only Corrected BT is active. The old display preference is ignored. Live BT, RoR, TP, milestones, controls, faults, SD, Wi-Fi and BLE share this measurement. The independent PT100 probe logger remains available. The optional fitted high-temperature estimate is removed. Historical roasts are not converted.
 
-Open Settings → Display options and tap BT to cycle through Corrected (default), PT100 calibrated and Original. The selection persists. Compare all three there. The roast graph, live BT, RoR and TP follow the selected view. Details, control, safety, saved roast data, probe files, Artisan and HiBean retain original BT. Use original BT for control targets.
+The decoder requests the high range at 80 C and low at 78 C. It rejects one isolated opposing divider transient and allows faster confirmed high-range declines during the first 180 seconds after CHARGE. A physical turning point is expected. Check the transition in both directions and compare against a reference before relying on automatic controls. ARC evidence must use cubean-corrected-v1.
 
-Corrected rejects isolated opposing divider transients near 80 °C. During the first 180 seconds after charge it allows faster confirmed drops above 85 °C. PT100 calibrated also subtracts 5.435465 × (1 − exp(−(max(0,H−85)/50)²)) from the high curve H in °C before filtering. This estimate needs no connected reference. It can read low on another setup. It is based on bench logs and has not been validated in a physical roast. The wizard does not automatically change the fit.
-
-## Decoder comparison
-
-On the Roast dashboard, check for Download decoder CSV below the graph. CHARGE starts a new memory log even offline. DROP ends it. Download after DROP before another CHARGE, update or power cycle. During recording you can export a snapshot. NEW ROAST retains the last capture until CHARGE. No SD or PT100 required. The existing SD roast remains stock. A low-memory warning disables comparison only. After about 18,000 frames the log flags omissions and reserves space for events.
-
-Use packet rows for analysis. Milestones repeat the latest available reading. Elapsed time is in ms from CHARGE. Each valid-checksum packet records raw ADC, sequence, curve used, next requested range, three temperatures, latest displayed rates (15-second window refreshed about once a second), heat, fan, selected view and transient guards. Missing readings are blank. Calibrated is a computed estimate. No independent RTD measurement is included.
+Export memory logs before updating. Update an idle VIEWE Full screen using the paired OTA, then refresh the web dashboard. Repository builds are unpaired. Download decoder CSV after DROP and before another CHARGE or restart. It records raw counts, range, corrected BT and 15-second RoR, heat, fan and guard flags. The separate probe test below is optional.
 
 ## First run
 
