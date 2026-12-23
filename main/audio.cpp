@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "esp_timer.h"
 #include "crack_monitor.hpp"
 #include "roast_audio.hpp"
 #include "driver/i2s_std.h"
@@ -75,7 +76,9 @@ void worker(void*){
    if(!rc && bytes!=crack::frames*4)rc=-3;
    auto taps=crack::touches.load(std::memory_order_relaxed);
    const auto now=app_now();
+   const int64_t beforeDSP=esp_timer_get_time();
    bool publish=rc || mic.stream.input(req,now,taps,stereo);
+   if(!rc)mic.stream.accountCost(uint32_t(esp_timer_get_time()-beforeDSP));
    if(publish || record) {
     xSemaphoreTake(coreMutex,portMAX_DELAY);
     if(publish)crack::panel.publish(req,mic.stream.value,rc,core,app_now(),rec.active());

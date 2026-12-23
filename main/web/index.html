@@ -214,6 +214,16 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
   <p class="sub">Download your roast audio and its matching crack data from the touchscreen’s SD card.</p>
   <p id="recordingsState" role="status">Connecting to Cubean…</p>
   <p class="sub" id="recordingsGate"></p>
+  <section id="fcListen" hidden style="margin:14px 0;padding:12px;border:1px solid currentColor;border-radius:12px">
+   <strong>Listen for cracks</strong> · <span id="clipName"></span>
+   <p class="sub">Load up to 10 seconds from the SD card. Pop focus reduces low rumble and boosts playback. Start at low volume.</p>
+   <div class="actions"><label>Start (m:ss) <input id="clipStart" type="text" maxlength="5" style="width:85px" value="8:00"></label>
+   <button id="clipLoad" disabled>Load clip</button>
+   <label><input type="checkbox" id="clipFocus" style="width:auto"> Pop focus</label>
+   <label>Speed <select id="clipSpeed"><option value="1">1×</option><option value=".75">0.75×</option><option value=".5">0.5×</option></select></label></div>
+   <p class="sub" id="clipStatus" role="status"></p>
+   <audio id="fcPlayer" style="width:100%" controls preload="metadata"></audio>
+  </section>
   <div id="recordingsList" aria-live="polite"></div>
   <p id="recordingsResult" role="status"></p>
   <p class="sub">Before your next roast, choose Settings → Sound → Roast audio → Record next roast on the touchscreen. Crack assist alone does not save audio.</p>
@@ -304,13 +314,63 @@ function toast(s){$('#toast').textContent=s;$('#toast').hidden=false;clearTimeou
 function send(command,extra={}){if(layoutEditor?.editing&&!['getData','stop'].includes(command))return;if(ws?.readyState!==WebSocket.OPEN){toast('Disconnected. Use the touchscreen controls.');return}if(command==='getData'&&pendingRead)return;const id=++requestId;if(command==='getData')pendingRead={id,at:Date.now()};ws.send(JSON.stringify({command,id,epoch:state?.controlEpoch,revision:state?.controlRevision,...extra}));return id}
 async function api(path,options={}){const r=await fetch(path,options);if(!r.ok){let j=await r.json().catch(()=>({error:r.statusText}));throw Error(j.error)}return r}
 const roastRecordings=(()=>{
+ const box=$('#fcListen'),audio=$('#fcPlayer'),startField=$('#clipStart'),msg=$('#clipStatus'),load=$('#clipLoad'),focus=$('#clipFocus'),speed=$('#clipSpeed');
+ let selected='',clipURL='',buffer=null,clipRequest=0,fetching=false;
+ function releaseClip(){
+  audio.pause();audio.removeAttribute('src');audio.load();
+  if(clipURL)URL.revokeObjectURL(clipURL);
+  clipURL='';buffer=null;
+ }
+ function rate(){audio.preservesPitch=false;audio.playbackRate=Number(speed.value)}
+ function setClip(){
+  if(!buffer)return;
+  const copy=buffer.slice(0),samples=new Int16Array(copy,44);
+  // Listening aid only: 1.6 kHz high pass plus bounded playback gain.
+  if(focus.checked){
+   let prev=0,y=0,peak=1;
+   const filtered=new Float32Array(samples.length);
+   for(let i=0;i<samples.length;i++){
+    y=.827*(y+samples[i]-prev);prev=samples[i];filtered[i]=y;
+    peak=Math.max(peak,Math.abs(y));
+   }
+   const gain=Math.min(4,28000/peak);
+   for(let i=0;i<samples.length;i++)samples[i]=Math.round(filtered[i]*gain);
+  }
+  audio.pause();
+  if(clipURL)URL.revokeObjectURL(clipURL);
+  clipURL=URL.createObjectURL(new Blob([copy],{type:'audio/wav'}));
+  audio.src=clipURL;audio.onloadedmetadata=rate;rate();
+ }
+ speed.onchange=rate;focus.onchange=setClip;
+ function pickRecording(file){
+  ++clipRequest;fetching=false;releaseClip();selected=file.name;
+  box.hidden=false;$('#clipName').textContent=file.name;
+  startField.value=time(Math.max(0,Math.floor((file.seconds||10)-10)));
+  msg.textContent='Enter the start time, then load a clip.';box.scrollIntoView({block:'nearest'});
+  update(live());
+ }
+ load.onclick=async()=>{
+  if(!selected||fetching||!live()||!state?.roastAudio?.available||busyUpdate)return;
+  const match=/^(\d{1,2}):([0-5]\d)$/.exec(startField.value.trim());
+  if(!match){msg.textContent='Use minutes:seconds, for example 8:00.';return}
+  const sec=Number(match[1])*60+Number(match[2]),id=++clipRequest;
+  releaseClip();fetching=true;load.disabled=true;msg.textContent='Loading clip…';
+  try{
+   const res=await api('/api/recordings?name='+encodeURIComponent(selected)+'&clip='+sec,{signal:AbortSignal.timeout(60000),redirect:'error',cache:'no-store'});
+   const data=await res.arrayBuffer();
+   if(id!==clipRequest)return;
+   if(data.byteLength<=44||data.byteLength>960044||new DataView(data).getUint32(40,true)!==data.byteLength-44)throw Error('Incomplete clip. Retry while idle.');
+   buffer=data;setClip();msg.textContent='Clip starts at '+time(sec)+' · '+((data.byteLength-44)/96000).toFixed(1)+' s. Press play.';
+  }catch(e){if(id===clipRequest)msg.textContent='Could not load audio. '+e.message}
+  finally{if(id===clipRequest){fetching=false;update(live())}}
+ };
  const list=$('#recordingsList'),status=$('#recordingsResult'),refreshButton=$('#recordingsRefresh');
  let loading=false,wanted=false,knownBoot='',lastKey='',generation=0;
  const size=bytes=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.ceil(bytes/1024)+' KB';
  const live=()=>ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500;
  function update(connected){
   const r=state?.roastAudio,boot=state?.bootId||'';
-  if(boot!==knownBoot){knownBoot=boot;generation++;list.replaceChildren();status.textContent='';wanted=true;lastKey=''}
+  if(boot!==knownBoot){++clipRequest;releaseClip();box.hidden=true;selected='';fetching=false;knownBoot=boot;generation++;list.replaceChildren();status.textContent='';wanted=true;lastKey=''}
   const key=boot+':'+r?.name+':'+r?.phase;
   if(key!==lastKey){lastKey=key;wanted=true}
   const reason=!connected?'Connect to Cubean to download recordings.':!r?'Reload the dashboard after installing firmware 0.11.3 or newer.':
@@ -320,6 +380,8 @@ const roastRecordings=(()=>{
   const labels={off:'Recording is off.',armed:'Ready to record the next roast.',recording:'Recording this roast…',saving:'Saving to SD…',saved:'Saved to SD.',error:'Recording ended with an error.'};
   $('#recordingsState').textContent=!connected?'Waiting for live recording status…':r?(labels[r.phase]||'')+(r.name?' '+r.name:'')+(r.error?' '+r.error:''):'Recording downloads need the updated firmware.';
   refreshButton.disabled=!!reason||loading;
+  load.disabled=!!reason||loading||fetching||!selected;
+  list.querySelectorAll('button[data-listen]').forEach(b=>b.disabled=!!reason||loading||fetching);
   list.querySelectorAll('a[data-file]').forEach(a=>{
    a.setAttribute('aria-disabled',String(!!reason));a.tabIndex=reason?-1:0;
    if(reason)a.removeAttribute('href');else a.href='/api/recordings?name='+encodeURIComponent(a.dataset.file);
@@ -348,6 +410,10 @@ const roastRecordings=(()=>{
      a.target='_blank';a.rel='noopener';a.setAttribute('aria-label',label+' '+name);
      a.onclick=e=>{update(live());if(a.getAttribute('aria-disabled')==='true'){e.preventDefault();return}status.textContent='Download requested. Check your browser’s Downloads for progress.'};
      actions.append(a);
+    }
+    if(file.complete){
+     const b=document.createElement('button');b.type='button';b.dataset.listen='true';b.textContent='Listen';
+     b.onclick=()=>pickRecording(file);actions.prepend(b);
     }
     row.append(title,actions);list.append(row);
    }
@@ -600,7 +666,7 @@ function updateCrack(live,available){
  if(!fc){delete banner.dataset.key;return}
  if(banner.dataset.key!==fc.key){
   banner.dataset.key=fc.key;
-  $('#fcTimes').textContent='First pop '+time(fc.firstMs/1000)+' · Alert '+time(fc.alertMs/1000);
+  $('#fcTimes').textContent=(fc.agreement?'Both paths agree':'Raw audio')+' · '+fc.popCount+' pops · First '+time(fc.firstMs/1000)+' · Alert '+time(fc.alertMs/1000);
  }
  // Keep this ID across transient disconnects and missed polls.
  if(fcSeen!==fc.key){fcSeen=fc.key;fcRing()}

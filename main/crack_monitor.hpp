@@ -1,5 +1,6 @@
 #pragma once
 #include "crack_detector.hpp"
+#include "fc_spectral.hpp"
 #include "core.hpp"
 #include "fc_learning.hpp"
 #include <atomic>
@@ -23,6 +24,7 @@ struct Request {
 };
 
 struct Reading {
+    bool agreement=false, sparseAlert=false, rawOnly=false;
     Trial trial{};
     uint64_t updated=0;
     uint64_t lastPop=0;
@@ -119,7 +121,71 @@ inline Panel panel;
 
 // A burst of queued DMA frames can arrive in a single tick. Timestamp
 // events from the PCM clock within a continuous run, not from read calls.
+// Secondary advisory for sparse onset. Require two isolated, broadband
+// peaks on the same uninterrupted stream, including one strong high band.
+// No link to heat, event marking, stored examples, or a particular roast time.
+struct SparsePair {
+    uint32_t previous=0;
+    bool strong=false;
+    uint32_t hear(uint32_t now,const Detector& detector){
+        std::array<int8_t,7> f{};
+        if(!detector.describe(f) || f[0]<6 || f[1]<7 || f[2]<-6 || f[2]>4 ||
+           f[4]<6 || f[5]<3 || f[6]<6) return 0;
+        const auto at=now-Detector::delayMs;
+        if(previous && at-previous<350) return 0;
+        const bool clearHigh=f[1]>=10;
+        const uint32_t first=previous && at-previous<=groupMs && (strong||clearHigh)?previous:0;
+        previous=at; strong=clearHigh;
+        return first;
+    }
+};
+// Only the raw path can publish an alert. The filtered path must match
+// both the first pop and the decision, not just a high energy frame.
+class Corroboration {
+    LightSpectrum spectrum;
+    Detector filtered,offset;
+    SparsePair pair{};
+    Evidence recent{};
+    int16_t delayed[frames+64]{},half[frames]{};
+    bool ready=false;
+    static bool near(uint32_t a,uint32_t b){return a && b && (a>b?a-b:b-a)<=100;}
+public:
+    void reset(){
+        spectrum.reset(); filtered.reset(); offset.reset(); pair={}; recent={};ready=false;
+        std::fill_n(delayed,64,0);
+    }
+    bool process(const int16_t* stereo,uint32_t t,int level,const Evidence& raw){
+        // Pad the FFT latency to three whole detector frames (12 ms).
+        spectrum.process(stereo,delayed+64);
+        filtered.frame(delayed);
+        const auto at=t-12;
+        uint32_t first=0;
+        if(ready){
+            std::copy_n(delayed,frames/2,half+frames/2);
+            offset.frame(half);
+            if(level<2)first=pair.hear(at-2,offset);
+        }
+        std::copy_n(delayed+frames/2,frames/2,half);
+        std::copy_n(delayed+frames,64,delayed);
+        ready=true;
+        if(!first && level<2)first=pair.hear(at,filtered);
+        if(recent.alert && at>recent.alert+100)recent={};
+        recent.hear(at,filtered.hit[level]);
+        if(first && !recent.alert){recent.first=first;recent.alert=at;}
+        return near(raw.first,recent.first) && near(raw.alert,recent.alert);
+    }
+};
 class Stream {
+    Corroboration support;
+    bool bypass=false;
+    unsigned slow=0;
+    SparsePair sparse{};
+    // Same 4 ms analysis, also shifted by 2 ms. Only the advisory uses
+    // this second pass. Both offsets share the same echo exclusion.
+    Detector staggered{};
+    int16_t stagger[frames]{};
+    bool halfReady=false;
+    void resetSparse(){support.reset();sparse={};staggered.reset();halfReady=false;}
     Detector detector;
     Evidence tracks[3]{};
     bool armed=false;
@@ -131,8 +197,14 @@ class Stream {
     bool clipping=false;
 public:
     Reading value;
+    // Bound DSP cost on slower boards; always retain unfiltered detection.
+    void accountCost(uint32_t us){
+        if(!armed || bypass)return;
+        if(us>3400)slow+=2;else if(slow) --slow;
+        if(slow>=12){bypass=true;value.rawOnly=true;value.agreement=false;}
+    }
     void interrupt() {
-        armed=false; running={}; for(auto& e:tracks){e={};} value.trial={}; detector.reset(); value={};
+        armed=false; running={}; resetSparse(); for(auto& e:tracks){e={};} value.trial={}; detector.reset(); value={};
         peak=silence=0; clipping=false; time=0; holdUntil=0;
     }
 
@@ -142,6 +214,7 @@ public:
     bool input(const Request& req, uint64_t now, uint32_t touch, const int16_t* samples) {
         if(req.mode==Mode::Idle) { interrupt(); return false; }
         if(!(req==running) || finger!=touch || now<lastRead || now-lastRead>150) {
+            if(req.session!=running.session){bypass=false;slow=0;}
             interrupt();
             running=req; finger=touch; resume=now+350; nextMeter=resume+200;
         }
@@ -151,7 +224,7 @@ public:
         else time+=frameMs;
         if(armed!=req.eligible){
             armed=req.eligible; startGate=time+Detector::delayMs;
-            for(auto& e:tracks)e={};
+            resetSparse(); for(auto& e:tracks)e={};
             value={}; holdUntil=0;
         }
         detector.frame(samples,2);
@@ -161,16 +234,47 @@ public:
         if(silence>=125 && detector.peak>=8) { detector.reset(); pop=false; }
         silence=detector.peak<8?silence+1:0;
         if(silence>=125) {
-            for(auto& e:tracks){e={};} value.trial={}; holdUntil=0;
+            resetSparse(); for(auto& e:tracks){e={};} value.trial={}; holdUntil=0;
             if(silence==125) detector.reset();
+            value.agreement=false;value.sparseAlert=false;
         }
         auto& evidence=tracks[req.level];
         if(req.mode==Mode::Roast && armed && time>=startGate && pop){value.lastPop=now;value.contrast=detector.contrast;}
         if(req.mode==Mode::Roast && armed && time>=startGate){
+            const uint32_t prior=sparse.previous;
+            uint32_t pairFirst=0;
+            if(halfReady){
+                for(int k=0;k<frames/2;k++)stagger[frames/2+k]=samples[2*k];
+                staggered.frame(stagger);
+                pairFirst=sparse.hear(time-frameMs/2,staggered);
+            }
+            for(int k=0;k<frames/2;k++)stagger[k]=samples[frames+2*k];
+            halfReady=true;
+            if(!pairFirst)pairFirst=sparse.hear(time,detector);
+            if(req.level<2 && prior!=sparse.previous){
+                value.lastPop=now;
+            }
             for(int i=0;i<3;i++){
-                if(tracks[i].hear(time,detector.hit[i]) && i==req.level)holdUntil=now+160;
+                auto& track=tracks[i];
+                bool raised=track.hear(time,detector.hit[i]);
+                const bool triple=raised;
+                // Keep Strict as the original three-pop fallback.
+                if(i<2 && pairFirst && !track.alert){
+                    track.first=pairFirst;
+                    track.alert=time;
+                    raised=true;
+                }
+                if(raised && i==req.level){
+                    holdUntil=now+160;
+                    value.sparseAlert=!triple;
+                    value.agreement=false;
+                }
                 value.trial.at[i]=tracks[i].alert;
             }
+        }
+        value.rawOnly=bypass;
+        if(req.mode==Mode::Roast && armed && time>=startGate && silence<125 && !bypass){
+            if(support.process(samples,time,req.level,evidence))value.agreement=true;
         }
         if(now<nextMeter && !(holdUntil && now>=holdUntil)) return false;
         nextMeter=now+200;
@@ -180,6 +284,8 @@ public:
         value.silent=silence>=125;
         value.ready=detector.settled() && !value.silent;
         value.pops=evidence.cluster.count;
+        if(req.level<2 && sparse.previous && time-sparse.previous<groupMs)
+            value.pops=std::max(value.pops,1);
         if(holdUntil && now>=holdUntil) {
             value.first=evidence.first;
             value.alert=evidence.alert;

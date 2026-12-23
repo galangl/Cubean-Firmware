@@ -10,6 +10,7 @@ const char* recordingBlockLocked() {
   return "";
 }
 #include "probe_archive.inc"
+#include "fc_preview.hpp"
 void recordingStatus(cJSON* parent) { // Caller holds coreMutex.
   auto* j=cJSON_AddObjectToObject(parent,"roastAudio");
   const auto& rec=roast_audio::capture;
@@ -36,9 +37,20 @@ esp_err_t recordingsWork(httpd_req_t* r) {
   if(single && httpd_req_get_url_query_str(r,query,sizeof query)==ESP_OK &&
       (!strncmp(query,"archive=",8)||!strncmp(query,"csv=",4)||!strncmp(query,"bundle=",7)))
     return probe_archive::work(r,query);
+  unsigned second=0;
+  const bool preview=single && strstr(query,"&clip=")!=nullptr;
+  if(preview){
+    const char* t=strstr(query,"&clip=")+6;
+    if(!*t || strlen(t)>4)return error(r,"400 Bad Request","Invalid clip start.");
+    for(;*t;t++){
+      if(*t<'0'||*t>'9')return error(r,"400 Bad Request","Invalid clip start.");
+      second=second*10+unsigned(*t-'0');
+    }
+  }
   if(single && (httpd_req_get_url_query_str(r,query,sizeof query)!=ESP_OK ||
       httpd_query_key_value(query,"name",filename,sizeof filename)!=ESP_OK ||
-      kind(filename)==Kind::None || std::string(query)!="name="+std::string(filename)))
+      kind(filename)==Kind::None || (preview && kind(filename)!=Kind::Wav) ||
+      std::string(query)!="name="+std::string(filename)+(preview?"&clip="+std::to_string(second):"")))
     return error(r,"400 Bad Request","Choose a WAV, crack CSV or JSON from Roast recordings.");
   std::string mount,latest,blocked;
   {Lock l;mount=sdMount;latest=roast_audio::capture.name;blocked=recordingBlockLocked();}
@@ -83,6 +95,22 @@ esp_err_t recordingsWork(httpd_req_t* r) {
   httpd_resp_set_type(r,type==Kind::Wav?"audio/wav":type==Kind::Csv?"text/csv":"application/json");
   httpd_resp_set_hdr(r,"Cache-Control","no-store");
   httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
+  if(preview){
+    uint8_t h[44];uint32_t left=0;
+    if(!fc_clip::previewHeader(f,bytes,second,h,left)||!allowed()){
+      fclose(f);return error(r,"409 Conflict","Select a time within a complete recording while idle.");
+    }
+    bool ok=httpd_resp_send_chunk(r,reinterpret_cast<const char*>(h),44)==ESP_OK;
+    char buffer[4096];
+    while(ok && left){
+      const auto n=std::min<size_t>(sizeof buffer,left);
+      ok=allowed() && fread(buffer,1,n,f)==n && allowed() && httpd_resp_send_chunk(r,buffer,n)==ESP_OK;
+      left-=n;
+      vTaskDelay(1);
+    }
+    fclose(f);
+    return ok?httpd_resp_send_chunk(r,nullptr,0):ESP_FAIL;
+  }
   const std::string disposition="attachment; filename=\""+name+"\"";
   httpd_resp_set_hdr(r,"Content-Disposition",disposition.c_str());
   const bool ok=stream(f,bytes,allowed,[&](const char* data,size_t n){

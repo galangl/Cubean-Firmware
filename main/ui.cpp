@@ -367,7 +367,8 @@ void showGauge(uint64_t now){
    g.percent>=45?(dark?0xffd14c:0xa56b00):(dark?0x51dcbf:0x137360);
  if(g.percent<0)lv_label_set_text(fcPercent,"FC  --");
  else lv_label_set_text_fmt(fcPercent,"FC  %d%%",g.percent);
- if(g.eta>0)lv_label_set_text_fmt(fcTiming,"FC in ~%d:%02d",g.eta/60,g.eta%60);
+ if(g.pops>0 && g.percent<90)lv_label_set_text(fcTiming,"Listen for pops");
+ else if(g.eta>0)lv_label_set_text_fmt(fcTiming,"FC in ~%d:%02d",g.eta/60,g.eta%60);
  else lv_label_set_text(fcTiming,g.timing);
  if(g.percent<=0)lv_obj_add_flag(fcFill,LV_OBJ_FLAG_HIDDEN);
  else {
@@ -394,12 +395,12 @@ void showCrackPopup(uint64_t now){
  lv_obj_set_style_radius(crackPopup,themeId==2?2:12,0);
  auto* bean=lv_image_create(crackPopup);lv_image_set_src(bean,crackedBeanImage());
  lv_obj_set_pos(bean,12,12);lv_obj_remove_flag(bean,LV_OBJ_FLAG_CLICKABLE);
- auto* title=text(crackPopup,"First crack\ndetected?",148,16,370,28);
+ auto* title=text(crackPopup,crack::panel.reading.agreement?"FC? Both agree":"First crack?",148,16,370,28);
  auto* hint=text(crackPopup,"Tap FC START to mark it\nand start development timing.",148,88,370);
  auto* times=text(crackPopup,"",16,151,500,14);
  for(auto* label:{title,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
  auto first=crack::panel.reading.first/1000,alert=crack::panel.reading.alert/1000;
- lv_label_set_text_fmt(times,"First pop %02u:%02u  |  Alert %02u:%02u",first/60,first%60,alert/60,alert%60);
+ lv_label_set_text_fmt(times,"%s  |  First %02u:%02u  |  Alert %02u:%02u",crack::panel.reading.sparseAlert?"2 pops":"3 pops",first/60,first%60,alert/60,alert%60);
  auto* mark=button(crackPopup,"FC START",12,184,124,780);
  auto* dismiss=button(crackPopup,"Dismiss",284,184,100,781);
  button(crackPopup,"False Alarm",141,184,138,782);
@@ -453,7 +454,7 @@ void showCrack(uint64_t now) {
    testing?"Mic check":"Listening",r.level,r.silent?"No signal":r.clipped?"Clipping":r.ready?"Signal OK":"Settling");
  else lv_label_set_text(micLine,listening?"Preparing microphone...":!m.enabled?"Off. Check the mic with all outputs off.":
   core.events[FCs]>=0?"FC marked. Listening stopped.":"Noise from 0:15. Alerts from 2:00 and 170°C BT.");
- if(!testing)lv_label_set_text_fmt(micNote,"FC learning  |  %u batches  |  %s  |  %s",unsigned(crack::book.count),
+ if(!testing)lv_label_set_text_fmt(micNote,"FC6 %s | %u batches | %s | %s",r.rawOnly?"raw":"hybrid",unsigned(crack::book.count),
   crack::levelName(core.running?m.level:crack::book.choose()),!sdReady?"RAM only":crack::saveError?"SD error":crack::dirty?"Save pending":"SD");
  else lv_label_set_text(micNote,testing?"Speak near the screen. Watch the peak change. No audio is saved.":
   "Amber FC START shows the first pop in a group. Tap to mark the current time.");

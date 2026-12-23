@@ -24,7 +24,10 @@ inline Gauge gauge(const Panel& mic,const cubean::Core& c,uint64_t now,bool audi
     }
     if(!c.fresh(now)){g.stage="Waiting for BT";g.timing="No live BT";return g;}
     if(mic.suggested(c,now)){
-        g.percent=100;g.pops=3;g.stage="FC detected?";g.timing="Confirm FC";return g;
+        g.percent=mic.reading.agreement?100:90;
+        g.pops=mic.reading.sparseAlert?2:3;
+        g.stage=mic.reading.agreement?"Both paths agree":"Possible FC";
+        g.timing="Confirm FC";return g;
     }
     if(c.elapsed(now)<minRoastSec || c.temp<140){
         g.percent=0;g.stage="Monitoring";g.timing="Too early";return g;
