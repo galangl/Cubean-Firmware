@@ -171,7 +171,9 @@ public:
         if(metronomic(a,b))return true;
         if(!a || !b || spans[next].to<first)return false;
         const auto x=std::min(a,b),y=std::max(a,b),k=(y+x/2)/x;
-        return k>=3 && std::fabs(float(y)-k*x)<=std::max(25.f,.04f*x)+k*frameMs &&
+        // Apply the same 4% drift test as metronomic to the elapsed span,
+        // not one tick. Allow one frame of alignment error per period.
+        return k>=3 && std::fabs(float(y)-k*x)<=std::max(25.f+k*frameMs,.04f*y) &&
                hidden(a>b?first:middle,y,k);
     }
 };

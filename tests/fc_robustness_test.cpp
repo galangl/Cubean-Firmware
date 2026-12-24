@@ -140,6 +140,19 @@ int main(){
         assert(r.s.value.alert && !r.s.value.sparseAlert && r.s.value.first<125100);
         assert(r.s.value.trial.at[1] && r.s.value.trial.at[2]);
     }
+    for(int kind:{1,2}){ // a small timing error must not compound over masked ticks
+        Rig r;for(uint32_t t=125000;t<132000;t+=900)r.pops.push_back(t==125900?t+16:t);
+        r.run(126300);
+        if(kind==1)++r.req.drive;
+        else {r.s.pause();r.t+=900;}
+        r.run(132000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+    }
+    {   // Frame alignment alone can move the first audible tick after a cue.
+        Rig r;for(uint32_t t=125000;t<130000;t+=375)r.pops.push_back(t);
+        r.run(125750);r.s.pause();r.t+=900;r.run(130000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+    }
     {   // The same interruption only delays a real pair.
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
