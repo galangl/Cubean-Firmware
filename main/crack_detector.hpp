@@ -237,9 +237,10 @@ class Background {
     static constexpr uint32_t span=60,skip=groupMs/1000,size=span+skip+1;
     uint8_t bins[size]{};
     uint32_t sec=0,since=0;
-    // At most three distinct hits (>80 ms apart) in a 240 ms touch
-    // lookback, plus the previous hit for the duplicate filter.
-    uint32_t recent[4]{};
+    // Latest hits, newest first: for the duplicate filter, the touch
+    // lookback, and to split the one second that a pop shares with a knock.
+    static constexpr int kept=32;
+    uint32_t recent[kept]{};
     bool started=false;
     float mean=0;
     void advance(uint32_t now){
@@ -263,32 +264,35 @@ public:
     void add(uint32_t when){
         advance(when);
         if(recent[0] && when<=recent[0]+80)return;
-        for(int i=3;i>0;--i)recent[i]=recent[i-1];
+        for(int i=kept-1;i>0;--i)recent[i]=recent[i-1];
         recent[0]=when;
         auto& n=bins[(when/1000)%size];
         if(n<255)++n;
     }
-    uint32_t retract(uint32_t from){
+    void retract(uint32_t from){
         // These bins are still excluded from the running mean.
         while(recent[0] && recent[0]>=from){
             --bins[(recent[0]/1000)%size];
-            for(int i=0;i<3;++i)recent[i]=recent[i+1];
-            recent[3]=0;
+            for(int i=0;i<kept-1;++i)recent[i]=recent[i+1];
+            recent[kept-1]=0;
         }
-        return recent[0];
     }
     // Impulses expected in one ten-second cluster window. The latest ten
     // seconds are excluded, so this only changes when the second does.
     float expected()const{return mean;}
-    // During the beat check, a wide pair's first pop can enter the
-    // background. Only a knock before that pair should veto it.
-    bool knockedBefore(uint32_t first)const{
-        if(!mean)return false;
-        for(uint32_t k=skip;k<skip+span && k<=sec;k++){
+    // Knocks in the past minute before the pops being judged. The latest ten
+    // seconds count only up to armed: anything heard before alerts could be
+    // raised is the machine, anything after may be beans.
+    int knocksBefore(uint32_t first,uint32_t armed)const{
+        int n=0;
+        const uint32_t own=first/1000;
+        for(uint32_t k=0;k<skip+span && k<=sec;k++){
             const auto s=sec-k;
-            if(s<first/1000 && bins[s%size])return true;
+            if(s<own && (k>=skip || s<armed/1000))n+=bins[s%size];
         }
-        return false;
+        // The pop's own second needs exact times.
+        for(auto t:recent)if(t/1000==own && t<first && (t<armed || own+skip<=sec))++n;
+        return n;
     }
     // Smallest cluster that chance alone makes in roughly 0.1% of windows
     // (normal approximation to a Poisson tail). Three on a quiet machine.

@@ -257,7 +257,6 @@ class Stream {
     SparsePair sparse{},priorSparse{};
     PairGate gate{},priorGate{};
     Background pairKnocks{};
-    uint32_t lastBaselineKnock=0;
     Track tracks[3]{};
     SparsePair::Found basis{};
     bool armed=false;
@@ -282,8 +281,7 @@ class Stream {
         if(!time)return;
         const uint32_t since=time>touchLookback?time-touchLookback:0;
         masks.cover(since,time);
-        const auto last=pairKnocks.retract(since);
-        if(lastBaselineKnock>=since)lastBaselineKnock=last;
+        pairKnocks.retract(since);
         for(auto& t:tracks){
             t.knocks.retract(since);
             auto& e=t.evidence;
@@ -303,16 +301,17 @@ class Stream {
         if(i!=level)return;
         holdUntil=now+guardMs;value.sparseAlert=pair;value.agreement=false;
     }
+    // A machine that keeps knocking makes chance pairs; leave those batches to
+    // the larger clusters. One sound is not a pattern: on a recorded roast the
+    // only one in eight minutes was an early pop, 14 s before the next.
+    bool knocking(uint32_t first)const{return pairKnocks.knocksBefore(first,startGate)>=2;}
     // One framing of one block. at is the time of the candidate pop.
     void listen(const Detector& d,uint32_t end,uint64_t now,const Request& req){
         const uint32_t at=end-Detector::delayMs;
         if(end<Detector::delayMs || at<quietUntil)return;
         bool clear=false;
         const bool broad=SparsePair::fits(d,clear);
-        if(broad){
-            pairKnocks.add(at);
-            if(!armed || end<startGate)lastBaselineKnock=at;
-        }
+        if(broad)pairKnocks.add(at);
         for(int i=0;i<3;i++)if(d.hit[i])tracks[i].knocks.add(at);
         if(!armed || end<startGate)return;
         if(d.hit[req.level]){value.lastPop=now;value.contrast=d.contrast;}
@@ -327,12 +326,7 @@ class Stream {
         priorSparse=prior;
         priorGate=gate;
         if(req.level<2)value.lastPop=now;
-        // A machine that has knocked in the past minute makes chance pairs.
-        // Leave those batches to the larger clusters.
-        // Check at the first pop. By the second, a pre-arm knock can have
-        // aged into the same background bin we exclude for the first pop.
-        if(pair.second && (pairKnocks.knockedBefore(pair.first) ||
-                           (lastBaselineKnock && pair.first-lastBaselineKnock<groupMs)))pair={};
+        if(pair.second && knocking(pair.first))pair={};
         advise(0,pair,end,now,req.level);
         // An irregular third hit can confirm a pair even when it passes
         // only the broadband path. A later touch must retract that hit.
@@ -343,7 +337,7 @@ class Stream {
     void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level,
                 uint32_t confirmingHit=0){
         auto& e=tracks[i].evidence;
-        if(!pair.second || e.alert || pairKnocks.knockedBefore(pair.first))return;
+        if(!pair.second || e.alert || knocking(pair.first))return;
         e.first=pair.first;e.lastPop=confirmingHit?confirmingHit:pair.second;e.alert=end;
         if(i==level)basis=pair;
         raise(i,true,now,level);
@@ -380,7 +374,7 @@ public:
                         req.revision==running.revision && req.origin==running.origin;
         if(!same){
             if(req.session!=session || req.origin!=origin){
-                bypass=false;slow=0;pairKnocks={};lastBaselineKnock=0;
+                bypass=false;slow=0;pairKnocks={};
                 for(auto& t:tracks)t.knocks={};
                 session=req.session;origin=req.origin;
             }

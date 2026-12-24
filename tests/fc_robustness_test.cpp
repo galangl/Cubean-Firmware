@@ -36,6 +36,9 @@ int main(){
     {   Background b;b.observe(60000);
         for(uint32_t t=60500;t<120000;t+=1000)b.add(t);
         assert(b.expected()>9.5f && b.expected()<10.5f);
+        Background busy;busy.observe(60000);  // far more knocks than the exact list holds
+        for(uint32_t t=60500;t<120000;t+=200)busy.add(t);
+        assert(busy.knocksBefore(119000,60000)>=200 && b.knocksBefore(119000,60000)>=40);
         Background fresh;fresh.observe(60000);
         for(uint32_t t=61000;t<69000;t+=500)fresh.add(t);
         assert(fresh.expected()==0); // an onset does not raise its own bar
@@ -114,30 +117,36 @@ int main(){
         Rig r;r.pops={125000,126000};r.run(tap);++r.touch;r.run(129000);
         assert(r.s.value.alert && r.s.value.trial.at[1]==r.s.value.alert && r.s.value.heard()==2);
     }
-    {   // A knock that joins the background during the wait still blocks the pair.
-        Rig r;r.pops={125000,132500,134500};r.run(126000);++r.req.revision;r.run(137000);
+    {   // Two knocks that join the background during the wait still block the pair.
+        Rig r;r.pops={123000,125000,132500,134500};r.run(126000);++r.req.revision;r.run(137000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1]);
     }
-    {   // So does one heard just before alerts were armed.
-        Rig r;r.req.eligible=false;r.pops={125000,127000,128000};r.run(126000);r.req.eligible=true;r.run(130000);
+    {   // So do two heard just before alerts were armed.
+        Rig r;r.req.eligible=false;r.pops={123500,125000,127000,128000};r.run(126000);r.req.eligible=true;r.run(130000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
     }
     for(bool previous:{false,true}){ // a retracted tap must not become a machine knock
-        Rig r;r.req.eligible=false;r.pops={125000,140000,141000};
+        Rig r;r.req.eligible=false;r.pops={123000,125000,140000,141000};
         if(previous)r.pops.push_back(124500);
         r.run(125090);++r.touch;r.run(130000);r.req.eligible=true;r.run(144000);
         assert(bool(r.s.value.alert)==!previous && bool(r.s.value.trial.at[0])==!previous);
-        assert((r.s.value.needed>3)==previous);
+        assert(r.s.value.needed==(previous?6:4)); // one or two knocks in 20 s
     }
     {   // A tap while draining DMA after Dismiss cannot erase older knocks.
-        Rig r;r.pops={125000,139500,140400};r.run(137000);++r.req.revision;
+        Rig r;r.pops={123000,125000,139500,140400};r.run(137000);++r.req.revision;
         r.run(137100);++r.touch;r.run(143000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && r.s.value.needed>3);
     }
     {   // The pre-arm knock and first pop can share a one-second background bin.
-        Rig r;r.req.eligible=false;r.pops={125100,125700,135300};r.run(125400);
+        Rig r;r.req.eligible=false;r.pops={123000,125100,125700,135300};r.run(125400);
         r.req.eligible=true;r.run(138000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
+    }
+    for(int level:{0,1}){
+        // Spacing from a recorded roast: an early pop, then a pair 14 s later.
+        // One stray sound must not count as a knocking machine.
+        Rig r;r.req.level=level;r.pops={128200,142000,147500};r.run(152000);
+        assert(r.s.value.alert && r.s.value.sparseAlert && r.s.value.first>141900);
     }
     for(uint32_t gap:{9000u,9700u}){ // a wide pair is not its own background
         Rig r;r.pops={125900,125900+gap};r.run(139000);assert(r.s.value.alert && r.s.value.sparseAlert);
