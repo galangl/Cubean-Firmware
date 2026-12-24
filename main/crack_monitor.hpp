@@ -297,9 +297,10 @@ class Stream {
         if(req.level<2 && prior!=sparse.previous)value.lastPop=now;
         // A machine that has knocked in the past minute makes chance pairs.
         // Leave those batches to the larger clusters.
-        // A pre-arm knock is already known while it is still in the
-        // ten seconds excluded from the background estimate.
-        if((pair.second && pairKnocks.knockedBefore(pair.first)) || (lastBaselineKnock && at-lastBaselineKnock<groupMs))pair={};
+        // Check at the first pop. By the second, a pre-arm knock can have
+        // aged into the same background bin we exclude for the first pop.
+        if(pair.second && (pairKnocks.knockedBefore(pair.first) ||
+                           (lastBaselineKnock && pair.first-lastBaselineKnock<groupMs)))pair={};
         advise(0,pair,end,now,req.level);
         if(prior!=sparse.previous)advise(1,gate.hear(at,pair,deaf),end,now,req.level);
     }

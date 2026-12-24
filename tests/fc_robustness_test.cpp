@@ -94,6 +94,11 @@ int main(){
         Rig r;r.req.eligible=false;r.pops={125000,127000,128000};r.run(126000);r.req.eligible=true;r.run(130000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
     }
+    {   // The pre-arm knock and first pop can share a one-second background bin.
+        Rig r;r.req.eligible=false;r.pops={125100,125700,135300};r.run(125400);
+        r.req.eligible=true;r.run(138000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
+    }
     for(uint32_t gap:{9000u,9700u}){ // a wide pair is not its own background
         Rig r;r.pops={125900,125900+gap};r.run(139000);assert(r.s.value.alert && r.s.value.sparseAlert);
     }
