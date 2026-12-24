@@ -37,7 +37,7 @@ inline void webStatus(cJSON* state,const Panel& mic,const cubean::Core& c,
     cJSON_AddBoolToObject(j,"rawOnly",r.rawOnly);
     if(!pending)return;
     cJSON_AddBoolToObject(j,"agreement",r.agreement);
-    cJSON_AddNumberToObject(j,"popCount",r.sparseAlert?2:3);
+    cJSON_AddNumberToObject(j,"popCount",r.heard());
     cJSON_AddStringToObject(j,"key",alertKey(mic,boot).c_str());
     cJSON_AddNumberToObject(j,"firstMs",r.first);
     cJSON_AddNumberToObject(j,"alertMs",r.alert);

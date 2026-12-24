@@ -93,7 +93,7 @@ void worker(void*){
   xSemaphoreGive(coreMutex);
   if(skip)continue;
   // Stop analyzing for the entire cue and drain the speaker tail on resume.
-  mic.stream.interrupt();
+  mic.stream.pause();
   const int16_t*pcm=cue.kind==1?rawrPcm:meowPcm;
   const size_t sourceCount=cue.kind==1?sizeof(rawrPcm)/2:sizeof(meowPcm)/2;
   const size_t count=cue.kind==2?48000:sourceCount*2;

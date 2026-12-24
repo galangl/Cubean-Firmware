@@ -18,8 +18,12 @@ struct Request {
     uint64_t origin=0;
     bool eligible=true;
     int level=1;
+    // Fan, drum or filter changed. Learn the new noise level, but keep the
+    // pops already heard. A new revision still discards them.
+    uint32_t drive=0;
     bool operator==(const Request& r) const {
-        return mode==r.mode && session==r.session && revision==r.revision && origin==r.origin;
+        return mode==r.mode && session==r.session && revision==r.revision &&
+               origin==r.origin && drive==r.drive;
     }
 };
 
@@ -31,7 +35,10 @@ struct Reading {
     int contrast=0;
     uint32_t first=0, alert=0;
     int pops=0, level=-96;
+    int needed=3; // Pops in ten seconds for an alert, given this machine's knocks.
     bool ready=false, clipped=false, silent=false;
+    // Pops behind the alert: two for a sparse pair, otherwise the cluster.
+    int heard() const {return sparseAlert?2:std::max(pops,needed);}
 };
 
 inline bool canCheck(const cubean::Core& c) {
@@ -63,7 +70,7 @@ struct Panel {
     bool trackingDrive=false;
     uint8_t fan=0, drum=0, filter=0;
     uint64_t checkUntil=0;
-    uint32_t revision=0, session=0;
+    uint32_t revision=0, session=0, drive=0;
     Reading reading{};
     int error=0;
     void clear() {
@@ -82,119 +89,221 @@ struct Panel {
     bool suggested(const cubean::Core& c,uint64_t now) const {
         return enabled && session==c.session && reading.alert && window(c,now);
     }
+    // After an alert keep scoring the other sensitivities, up to the instant
+    // past the mark at which Trial::loss stops accepting them. Otherwise the
+    // slower setting looks as though it missed every roast the faster one caught.
+    bool scoring(const cubean::Core& c,uint64_t now) const {
+        return reading.alert && !excluded && !(batch.at[0] && batch.at[1] && batch.at[2]) &&
+               (c.events[cubean::FCs]<0 || (batch.mark && now<c.started+batch.mark+4000));
+    }
+    bool listening(const cubean::Core& c,uint64_t now,bool review) const {
+        return window(c,now,review || scoring(c,now));
+    }
     Request request(const cubean::Core& c,uint64_t now,bool review=false) {
         if(session!=c.session) { clear(); session=c.session; batch={}; excluded=false; level=book.choose(); }
         if(checkUntil && !checking(c,now)) { checkUntil=0; ++revision; reading={}; }
         if(error) return {};
         if(checking(c,now)) return {Mode::Check,session,revision,checkUntil-10000};
-        const bool eligible=window(c,now,review);
+        const bool eligible=listening(c,now,review);
         const bool baseline=c.running && c.events[cubean::FCs]<0 && c.events[cubean::Drop]<0 &&
             !c.fault && !c.maintenance && !c.cooling && !c.assist.calBusy() && c.fresh(now) && c.elapsed(now)>=15;
-        if(!enabled || (!eligible && !baseline) || reading.alert) {
+        if(!enabled || (!eligible && !baseline) || (reading.alert && !scoring(c,now))) {
             trackingDrive=false;
             return {};
         }
         // A fan step or drum/filter change can sound like a crack. Invalidate
         // even an in-flight block and settle again at the new noise level.
+        // Pops heard before the change still count toward the cluster.
         // Accumulate small fan changes so a one-point trim doesn't continually
         // restart detection. This also covers commands from HiBean and ARC.
         if(!trackingDrive || std::abs(int(c.fan)-fan)>=5 || drum!=c.drum || filter!=c.filter) {
             trackingDrive=true;
-            ++revision; reading={};
+            ++drive;
             fan=c.fan; drum=c.drum; filter=c.filter;
         }
-        return {Mode::Roast,session,revision,c.started,eligible,level};
+        return {Mode::Roast,session,revision,c.started,eligible,level,drive};
     }
     void publish(const Request& req, const Reading& data, int err,
                  const cubean::Core& c, uint64_t now,bool review=false) {
         if(req.mode==Mode::Idle || !(req==request(c,now,review))) return;
-        if(err) { error=err; checkUntil=0; reading={}; }
-        else if(req.mode==Mode::Check || req.eligible==window(c,now,review)){
-            reading=data;
-            if(req.mode==Mode::Roast && req.eligible && c.events[cubean::FCs]<0){
+        if(err) { error=err; checkUntil=0; if(!reading.alert)reading={}; }
+        else if(req.mode==Mode::Check || req.eligible==listening(c,now,review)){
+            if(req.mode==Mode::Roast && req.eligible && (c.events[cubean::FCs]<0 || scoring(c,now))){
                 for(int i=0;i<3;i++)if(!batch.at[i])batch.at[i]=data.trial.at[i];
             }
+            // The prompt on screen is keyed to this alert. Do not replace it.
+            if(!reading.alert)reading=data;
         }
     }
 };
 inline Panel panel;
 
-// A burst of queued DMA frames can arrive in a single tick. Timestamp
-// events from the PCM clock within a continuous run, not from read calls.
 // Secondary advisory for sparse onset. Require two isolated, broadband
-// peaks on the same uninterrupted stream, including one strong high band.
+// peaks on the same stream, including one strong high band.
 // No link to heat, event marking, stored examples, or a particular roast time.
 struct SparsePair {
     uint32_t previous=0;
     bool strong=false;
-    uint32_t hear(uint32_t now,const Detector& detector){
+    struct Found { uint32_t first=0, second=0; };
+    static bool fits(const Detector& detector,bool& clearHigh){
         std::array<int8_t,7> f{};
         if(!detector.describe(f) || f[0]<6 || f[1]<7 || f[2]<-6 || f[2]>4 ||
-           f[4]<6 || f[5]<3 || f[6]<6) return 0;
-        const auto at=now-Detector::delayMs;
-        if(previous && at-previous<350) return 0;
-        const bool clearHigh=f[1]>=10;
-        const uint32_t first=previous && at-previous<=groupMs && (strong||clearHigh)?previous:0;
+           f[4]<6 || f[5]<3 || f[6]<6) return false;
+        clearHigh=f[1]>=10;
+        return true;
+    }
+    Found hear(uint32_t at,bool clearHigh){
+        if(previous && at<previous+350) return {};
+        Found pair;
+        if(previous && at-previous<=groupMs && (strong||clearHigh))pair={previous,at};
         previous=at; strong=clearHigh;
-        return first;
+        return pair;
     }
 };
-// Only the raw path can publish an alert. The filtered path must match
-// both the first pop and the decision, not just a high energy frame.
+// Two ticks of a drum look just like two pops. Wait one more interval
+// (two seconds at most) before trusting a pair: a beat cancels it and
+// silences pairs briefly, anything irregular confirms it at once.
+class PairGate {
+    SparsePair::Found held{};
+    uint32_t due=0,muted=0;
+public:
+    void retract(uint32_t since){if(held.second>=since)held={};}
+    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair){
+        if(held.second && at>=held.second+350){
+            if(metronomic(held.second-held.first,at-held.second)){held={};muted=at+groupMs;}
+            else {auto ready=held;held={};return ready;}
+        }
+        if(pair.second && at>=muted){
+            const uint32_t gap=pair.second-pair.first;
+            held=pair;
+            due=pair.second+std::min(gap+std::max(gap/25,uint32_t(25)),uint32_t(2000))+Detector::delayMs+frameMs;
+        }
+        return {};
+    }
+    SparsePair::Found poll(uint32_t now){
+        if(!held.second || now<due)return {};
+        auto ready=held;held={};return ready;
+    }
+};
+// Only the raw path can publish an alert. Agreement means every pop behind
+// that alert is also present after noise subtraction.
 class Corroboration {
     LightSpectrum spectrum;
+    Splitter split{};
     Detector filtered,offset;
-    SparsePair pair{};
-    Evidence recent{};
-    int16_t delayed[frames+64]{},half[frames]{};
-    bool ready=false;
-    static bool near(uint32_t a,uint32_t b){return a && b && (a>b?a-b:b-a)<=100;}
+    Half carry{};
+    int16_t delayed[frames+64]{};
+    uint32_t seen[32]{};
+    unsigned next=0;
+    void note(const Detector& d,uint32_t now,int level){
+        bool clear=false;
+        if(d.hit[level] || SparsePair::fits(d,clear))seen[next++%32]=now-Detector::delayMs;
+    }
 public:
-    void reset(){
-        spectrum.reset(); filtered.reset(); offset.reset(); pair={}; recent={};ready=false;
+    // New noise level. Pops already confirmed stay confirmed.
+    void relearn(){
+        spectrum.reset(); split={}; filtered.reset(); offset.reset(); carry={};
         std::fill_n(delayed,64,0);
     }
-    bool process(const int16_t* stereo,uint32_t t,int level,const Evidence& raw){
+    void reset(){relearn();std::fill_n(seen,32,0);}
+    void process(const int16_t* stereo,uint32_t t,int level){
         // Pad the FFT latency to three whole detector frames (12 ms).
         spectrum.process(stereo,delayed+64);
-        filtered.frame(delayed);
-        const auto at=t-12;
-        uint32_t first=0;
-        if(ready){
-            std::copy_n(delayed,frames/2,half+frames/2);
-            offset.frame(half);
-            if(level<2)first=pair.hear(at-2,offset);
-        }
-        std::copy_n(delayed+frames/2,frames/2,half);
+        const auto a=split.take(delayed),b=split.take(delayed+frames/2);
         std::copy_n(delayed+frames,64,delayed);
-        ready=true;
-        if(!first && level<2)first=pair.hear(at,filtered);
-        if(recent.alert && at>recent.alert+100)recent={};
-        recent.hear(at,filtered.hit[level]);
-        if(first && !recent.alert){recent.first=first;recent.alert=at;}
-        return near(raw.first,recent.first) && near(raw.alert,recent.alert);
+        offset.push(carry,a);filtered.push(a,b);carry=b;
+        note(offset,t-12-frameMs/2,level);note(filtered,t-12,level);
+    }
+    bool has(uint32_t when)const{
+        for(auto s:seen)if(s && (s>when?s-when:when-s)<=12)return true;
+        return false;
     }
 };
 class Stream {
+    // One sensitivity: its current evidence and its own machine-noise rate.
+    struct Track { Evidence evidence{}; Background knocks{}; };
     Corroboration support;
     bool bypass=false;
     unsigned slow=0;
+    // The same filtered energy in two framings, 2 ms apart, so a pop split
+    // across a frame boundary in one is centered in the other.
+    Splitter split{};
+    Half carry{};
+    Detector detector,staggered;
     SparsePair sparse{};
-    // Same 4 ms analysis, also shifted by 2 ms. Only the advisory uses
-    // this second pass. Both offsets share the same echo exclusion.
-    Detector staggered{};
-    int16_t stagger[frames]{};
-    bool halfReady=false;
-    void resetSparse(){support.reset();sparse={};staggered.reset();halfReady=false;}
-    Detector detector;
-    Evidence tracks[3]{};
+    PairGate gate{};
+    Background pairKnocks{};
+    Track tracks[3]{};
+    SparsePair::Found basis{};
     bool armed=false;
-    uint32_t startGate=0;
+    uint32_t startGate=0, quietUntil=0;
     Request running;
     uint64_t resume=0, lastRead=0, nextMeter=0, holdUntil=0;
     uint32_t finger=0, time=0;
     int peak=0, silence=0;
     bool clipping=false;
+    uint32_t session=0;
+    uint64_t origin=0;
+    void forget(){
+        for(auto& t:tracks)t.evidence={};
+        sparse={};gate={};basis={};value={};value.rawOnly=bypass;holdUntil=0;
+    }
+    void relearn(){detector.reset();staggered.reset();support.relearn();}
+    // A tap reaches the microphone before the touch poll reports it.
+    void retract(){
+        const uint32_t since=time>240?time-240:0;
+        for(auto& t:tracks){
+            auto& e=t.evidence;
+            if(e.alert && e.alert>=since){e.alert=e.first=0;}
+            if(!e.alert)e.cluster.retract(since);
+        }
+        if(sparse.previous>=since)sparse={};
+        gate.retract(since);
+        if(holdUntil && !value.alert){holdUntil=0;value.sparseAlert=value.agreement=false;}
+    }
+    void raise(int i,bool pair,uint64_t now,int level){
+        if(i!=level)return;
+        holdUntil=now+160;value.sparseAlert=pair;value.agreement=false;
+    }
+    // One framing of one block. at is the time of the candidate pop.
+    void listen(const Detector& d,uint32_t end,uint64_t now,const Request& req){
+        const uint32_t at=end-Detector::delayMs;
+        if(end<Detector::delayMs || at<quietUntil)return;
+        bool clear=false;
+        const bool broad=SparsePair::fits(d,clear);
+        if(broad)pairKnocks.add(at);
+        for(int i=0;i<3;i++)if(d.hit[i])tracks[i].knocks.add(at);
+        if(!armed || end<startGate)return;
+        if(d.hit[req.level]){value.lastPop=now;value.contrast=d.contrast;}
+        for(int i=0;i<3;i++){
+            auto& t=tracks[i];
+            if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected())))raise(i,false,now,req.level);
+        }
+        if(!broad)return;
+        const uint32_t prior=sparse.previous;
+        auto pair=sparse.hear(at,clear);
+        if(req.level<2 && prior!=sparse.previous)value.lastPop=now;
+        // A machine that has knocked in the past minute makes chance pairs.
+        // Leave those batches to the larger clusters.
+        if(pairKnocks.expected()>0)pair={};
+        advise(0,pair,end,now,req.level);
+        if(prior!=sparse.previous)advise(1,gate.hear(at,pair),end,now,req.level);
+    }
+    // Sensitive takes a pair immediately, Standard after PairGate. Strict
+    // always needs a cluster.
+    void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level){
+        auto& e=tracks[i].evidence;
+        if(!pair.second || e.alert)return;
+        e.first=pair.first;e.alert=end;
+        if(i==level)basis=pair;
+        raise(i,true,now,level);
+    }
+    bool corroborated(const Evidence& e)const{
+        if(value.sparseAlert)return support.has(basis.first) && support.has(basis.second);
+        const auto& c=e.cluster;
+        for(int i=c.count-e.need;i<c.count;i++)if(i<0 || !support.has(c.times[i]))return false;
+        return true;
+    }
 public:
     Reading value;
     // Bound DSP cost on slower boards; always retain unfiltered detection.
@@ -204,77 +313,80 @@ public:
         if(slow>=12){bypass=true;value.rawOnly=true;value.agreement=false;}
     }
     void interrupt() {
-        armed=false; running={}; resetSparse(); for(auto& e:tracks){e={};} value.trial={}; detector.reset(); value={};
-        peak=silence=0; clipping=false; time=0; holdUntil=0;
+        armed=false; running={}; split={}; carry={}; relearn(); support.reset(); forget();
+        peak=silence=0; clipping=false; time=quietUntil=0;
     }
+    // Speaker cue on the shared codec. The next block sees a gap: relearn
+    // the noise level, keep what was already heard.
+    void pause() { lastRead=0; }
 
     // Interleaved left mic + right DAC reference on this BSP. Reject
     // stale DMA after a pause, touch vibrations, queued speaker echoes
-    // and gaps. A click cannot be corroborated across one of these gaps.
+    // and gaps by masking them. Earlier pops stay in the cluster: people
+    // adjust heat and fan most just when first crack is beginning.
     bool input(const Request& req, uint64_t now, uint32_t touch, const int16_t* samples) {
         if(req.mode==Mode::Idle) { interrupt(); return false; }
-        if(!(req==running) || finger!=touch || now<lastRead || now-lastRead>150) {
-            if(req.session!=running.session){bypass=false;slow=0;}
+        const bool same=req.mode==running.mode && req.session==running.session &&
+                        req.revision==running.revision && req.origin==running.origin;
+        if(!same){
+            if(req.session!=session || req.origin!=origin){
+                bypass=false;slow=0;pairKnocks={};
+                for(auto& t:tracks)t.knocks={};
+                session=req.session;origin=req.origin;
+            }
             interrupt();
-            running=req; finger=touch; resume=now+350; nextMeter=resume+200;
+            running=req;finger=touch;resume=now+350;nextMeter=resume+200;
+        }else if(now<lastRead || now-lastRead>150){
+            // Missing audio. Drain stale DMA and settle, as after a restart,
+            // but a gap does not make the pops before it untrue.
+            retract();relearn();split={};carry={};
+            finger=touch;resume=now+350;
+        }else{
+            // Mask a tap, including the time just before it was polled. A tap
+            // on a fan or drum control changes both of these at once.
+            const bool step=req.drive!=running.drive,tap=finger!=touch;
+            if(tap)retract();
+            if(step)relearn();
+            if((tap||step) && time)quietUntil=time+350;
         }
+        running=req;finger=touch;
         lastRead=now;
         if(now<resume || now<req.origin) return false;
-        if(time==0) time=uint32_t(now-req.origin);
-        else time+=frameMs;
+        // Timestamp from the PCM clock within a continuous run, not from read
+        // calls: queued DMA frames can arrive in a burst.
+        const uint32_t wall=uint32_t(now-req.origin);
+        time=!time?wall:wall>time+150?wall:time+frameMs;
         if(armed!=req.eligible){
             armed=req.eligible; startGate=time+Detector::delayMs;
-            resetSparse(); for(auto& e:tracks)e={};
-            value={}; holdUntil=0;
+            forget();support.reset();
         }
-        detector.frame(samples,2);
-        bool pop=detector.hit[req.level];
+        const auto a=split.take(samples,2),b=split.take(samples+frames,2);
+        staggered.push(carry,a);detector.push(a,b);carry=b;
         peak=std::max(peak,detector.peak);
         clipping|=detector.peak>=32760;
-        if(silence>=125 && detector.peak>=8) { detector.reset(); pop=false; }
+        if(silence>=125 && detector.peak>=8)relearn();
         silence=detector.peak<8?silence+1:0;
-        if(silence>=125) {
-            resetSparse(); for(auto& e:tracks){e={};} value.trial={}; holdUntil=0;
-            if(silence==125) detector.reset();
-            value.agreement=false;value.sparseAlert=false;
-        }
-        auto& evidence=tracks[req.level];
-        if(req.mode==Mode::Roast && armed && time>=startGate && pop){value.lastPop=now;value.contrast=detector.contrast;}
-        if(req.mode==Mode::Roast && armed && time>=startGate){
-            const uint32_t prior=sparse.previous;
-            uint32_t pairFirst=0;
-            if(halfReady){
-                for(int k=0;k<frames/2;k++)stagger[frames/2+k]=samples[2*k];
-                staggered.frame(stagger);
-                pairFirst=sparse.hear(time-frameMs/2,staggered);
-            }
-            for(int k=0;k<frames/2;k++)stagger[k]=samples[frames+2*k];
-            halfReady=true;
-            if(!pairFirst)pairFirst=sparse.hear(time,detector);
-            if(req.level<2 && prior!=sparse.previous){
-                value.lastPop=now;
-            }
+        if(silence==125){relearn();forget();}
+        auto& evidence=tracks[req.level].evidence;
+        const bool roast=req.mode==Mode::Roast && silence<125;
+        if(roast){
+            pairKnocks.observe(time);
+            for(auto& t:tracks){t.knocks.observe(time);t.evidence.cluster.expireUnless(t.evidence.alert,time);}
+            listen(staggered,time-frameMs/2,now,req);
+            listen(detector,time,now,req);
+            if(armed && time>=startGate)advise(1,gate.poll(time),time,now,req.level);
+            value.needed=Background::required(tracks[req.level].knocks.expected());
+            // Report a trial only after the guard below, so that a tap cannot
+            // leave a decision in the batch that the prompt never showed.
             for(int i=0;i<3;i++){
-                auto& track=tracks[i];
-                bool raised=track.hear(time,detector.hit[i]);
-                const bool triple=raised;
-                // Keep Strict as the original three-pop fallback.
-                if(i<2 && pairFirst && !track.alert){
-                    track.first=pairFirst;
-                    track.alert=time;
-                    raised=true;
-                }
-                if(raised && i==req.level){
-                    holdUntil=now+160;
-                    value.sparseAlert=!triple;
-                    value.agreement=false;
-                }
-                value.trial.at[i]=tracks[i].alert;
+                const auto at=tracks[i].evidence.alert;
+                value.trial.at[i]=at && time>=at+160?at:0;
             }
         }
         value.rawOnly=bypass;
-        if(req.mode==Mode::Roast && armed && time>=startGate && silence<125 && !bypass){
-            if(support.process(samples,time,req.level,evidence))value.agreement=true;
+        if(roast && armed && time>=startGate && !bypass && !value.alert){
+            support.process(samples,time,req.level);
+            if(evidence.alert && !value.agreement)value.agreement=corroborated(evidence);
         }
         if(now<nextMeter && !(holdUntil && now>=holdUntil)) return false;
         nextMeter=now+200;
@@ -289,6 +401,7 @@ public:
         if(holdUntil && now>=holdUntil) {
             value.first=evidence.first;
             value.alert=evidence.alert;
+            holdUntil=0; // Published once; later meter updates repeat it.
         }
         peak=0; clipping=false;
         return true;

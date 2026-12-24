@@ -30,12 +30,35 @@ struct Bands {
     float midFloor=0, highFloor=0;
 };
 
+// Two milliseconds of filtered energy. Any two neighbors make one analysis
+// frame, so both 2 ms framings share a single pass through the filters.
+struct Half { float mid=0, high=0; int peak=0; };
+class Splitter {
+    Biquad mid{}, high{};
+    float x1=0, x2=0;
+public:
+    Half take(const int16_t* in,int stride=1){
+        Half b;
+        for(int i=0;i<frames/2;i++){
+            const int x=in[i*stride];
+            b.peak=std::max(b.peak,std::abs(x));
+            // Broad band-pass filters: 3.5 and 11 kHz, Q=1.25, fs=48000.
+            // No assumption that a bean has a single fixed crack frequency.
+            float d=x-x2; x2=x1; x1=float(x);
+            float m=mid.step(d,.15635952f,1.5132763f,.68728096f);
+            float h=high.step(d,.39372172f,.15827039f,.21255656f);
+            b.mid+=m*m; b.high+=h*h;
+        }
+        return b;
+    }
+};
+
 // The same fixed-gain mic can see very different fan levels. Compare a
 // candidate both with its local baseline and with the sound immediately
 // before and after it. A sustained increase in fan speed is not a pop.
 class Detector {
-    Biquad mid{}, high{};
-    float x1=0, x2=0, midFloor=0, highFloor=0;
+    Splitter split{};
+    float midFloor=0, highFloor=0;
     Bands ring[17]{};
     int head=0;
     uint32_t age=0, lastHit[3]{};
@@ -62,24 +85,23 @@ public:
     bool settled() const { return age*frameMs >= settleMs; }
     static constexpr uint32_t delayMs=10*frameMs;
     bool frame(const int16_t *in, int stride=1) {
+        const auto a=split.take(in,stride);
+        return push(a,split.take(in+frames/2*stride,stride));
+    }
+    bool push(const Half& first,const Half& second) {
         hit[0]=hit[1]=hit[2]=false;
         Bands b;
-        for (int i=0;i<frames;i++) {
-            const int x=in[i*stride];
-            b.peak=std::max(b.peak,std::abs(x));
-            // Broad band-pass filters: 3.5 and 11 kHz, Q=1.25, fs=48000.
-            // No assumption that a bean has a single fixed crack frequency.
-            float d=x-x2; x2=x1; x1=float(x);
-            float m=mid.step(d,.15635952f,1.5132763f,.68728096f);
-            float h=high.step(d,.39372172f,.15827039f,.21255656f);
-            b.mid+=m*m; b.high+=h*h;
-        }
-        peak=b.peak;
-        b.mid=b.mid/frames+4.f;
-        b.high=b.high/frames+4.f;
-        float alpha=age?.005f:1.f;
-        midFloor+=alpha*(b.mid-midFloor);
-        highFloor+=alpha*(b.high-highFloor);
+        peak=b.peak=std::max(first.peak,second.peak);
+        b.mid=(first.mid+second.mid)/frames+4.f;
+        b.high=(first.high+second.high)/frames+4.f;
+        // An impulse is not background. Without the cap one loud pop raises
+        // the floor for about two seconds and hides the quieter ones after it.
+        // A real step in fan noise still converges at 2% per 4 ms frame.
+        const float alpha=age<200?1.f/(age+1):.005f;
+        const float cap=5.f;
+        const bool learn=age<50;
+        midFloor+=alpha*((learn?b.mid:std::min(b.mid,cap*midFloor))-midFloor);
+        highFloor+=alpha*((learn?b.high:std::min(b.high,cap*highFloor))-highFloor);
         b.midFloor=midFloor;
         b.highFloor=highFloor;
         ring[head]=b;
@@ -109,39 +131,100 @@ public:
 };
 
 
-// Three distinct, non-metronomic impulses. Do not count both channels,
-// echoes, or the leading and trailing edges of a tap as separate beans.
+// Repeats at a steady period, including one missed beat, are machinery.
+// 25 ms covers framing and jitter; 4% covers a drum that is slightly uneven.
+inline bool metronomic(uint32_t a,uint32_t b){
+    const float x=float(std::min(a,b)),y=float(std::max(a,b));
+    const float tol=std::max(25.f,.04f*y);
+    return y-x<=tol || std::fabs(y-2*x)<=tol;
+}
+
+// Distinct, non-metronomic impulses: three on a quiet machine, more when it
+// already knocks. Do not count both channels, echoes, or the leading and
+// trailing edges of a tap as separate beans.
 struct Cluster {
-    uint32_t times[3]{};
+    static constexpr int cap=32;
+    uint32_t times[cap]{};
     int count=0;
+    void drop(int n){count-=n;for(int i=0;i<count;i++)times[i]=times[i+n];}
     void expire(uint32_t now) {
-        while(count && now-times[0]>groupMs) {
-            for(int i=1;i<count;i++) times[i-1]=times[i];
-            --count;
-        }
+        int n=0;
+        while(n<count && now-times[n]>groupMs)++n;
+        if(n)drop(n);
     }
-    bool add(uint32_t when) {
+    // Keep the pops behind an alert until the prompt has been answered.
+    void expireUnless(bool held,uint32_t now){
+        if(!held && now>=Detector::delayMs)expire(now-Detector::delayMs);
+    }
+    void retract(uint32_t since){while(count && times[count-1]>=since)--count;}
+    bool add(uint32_t when,int need=3) {
         expire(when);
-        if(count && when-times[count-1]<=80) return false;
-        if(count==3) {times[0]=times[1];times[1]=times[2];--count;}
+        if(count && when<=times[count-1]+80) return false;
+        if(count==cap)drop(1);
         times[count++]=when;
-        if(count<3 || when-times[0]<350) return false;
-        auto a=times[1]-times[0], b=when-times[1];
-        return std::max(a,b)-std::min(a,b)>25;
+        if(count<need || when-times[count-need]<350) return false;
+        return !metronomic(times[count-2]-times[count-3],when-times[count-2]);
     }
 };
 
 struct Evidence {
     uint32_t first=0, alert=0;
+    int need=3;
     Cluster cluster{};
-    bool hear(uint32_t now, bool pop) {
+    bool hear(uint32_t now, bool pop, int required=3) {
         if (alert || now<Detector::delayMs) return false;
         auto t=now-Detector::delayMs;
         cluster.expire(t);
-        if(!pop || !cluster.add(t)) return false;
-        first=cluster.times[0];
+        if(!pop || !cluster.add(t,required)) return false;
+        need=required;
+        first=cluster.times[cluster.count-need];
         alert=now;
         return true;
+    }
+};
+
+// How often this machine knocks when beans are not cracking. Counts one
+// minute of impulses, skipping the latest ten seconds so an onset cannot
+// raise its own bar. It starts during the baseline, before alerts are armed.
+class Background {
+    static constexpr uint32_t span=60,skip=groupMs/1000,size=span+skip+1;
+    uint8_t bins[size]{};
+    uint32_t sec=0,since=0,last=0;
+    bool started=false;
+    float mean=0;
+    void advance(uint32_t now){
+        const uint32_t s=now/1000;
+        if(!started){started=true;sec=since=s;}
+        if(s<=sec)return;
+        if(s-sec>=size)std::fill_n(bins,size,0);
+        else for(uint32_t k=sec+1;k<=s;k++)bins[k%size]=0;
+        sec=s;
+        mean=average();
+    }
+    float average()const{
+        if(sec<since+skip)return 0;
+        const uint32_t covered=std::min(span,sec-skip-since+1);
+        unsigned sum=0;
+        for(uint32_t k=0;k<covered;k++)sum+=bins[(sec-skip-k)%size];
+        return sum*float(skip)/std::max(covered,uint32_t(20));
+    }
+public:
+    void observe(uint32_t now){advance(now);}
+    void add(uint32_t when){
+        advance(when);
+        if(last && when<=last+80)return;
+        last=when;
+        auto& n=bins[(when/1000)%size];
+        if(n<255)++n;
+    }
+    // Impulses expected in one ten-second cluster window. The latest ten
+    // seconds are excluded, so this only changes when the second does.
+    float expected()const{return mean;}
+    // Smallest cluster that chance alone makes in roughly 0.1% of windows
+    // (normal approximation to a Poisson tail). Three on a quiet machine.
+    // A roast holds many windows: a 1% bar still gave frequent false prompts.
+    static int required(float mean){
+        return std::max(3,int(std::ceil(1.f+mean+3.1f*std::sqrt(mean))));
     }
 };
 

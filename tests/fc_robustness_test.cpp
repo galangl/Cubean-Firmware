@@ -1,0 +1,110 @@
+// Rules the first-crack path must keep. Synthetic impulses, not roast audio.
+#include "../main/crack_monitor.hpp"
+#include "../main/crack_gauge.hpp"
+#include <cassert>
+#include <initializer_list>
+#include <random>
+#include <vector>
+using namespace crack;
+struct Rig{
+    Stream s;Request req{Mode::Roast,1,1,0,true,1};
+    std::mt19937 rng{7};std::normal_distribution<float> n{0,1};
+    uint32_t t=120000,touch=0;
+    int16_t pcm[2*frames]{};
+    std::vector<uint32_t> pops;
+    float amp=9000;
+    // Clicks last about 3 ms and may straddle blocks.
+    void run(uint32_t until){
+        for(;t<until;t+=4){
+            for(int i=0;i<frames;i++){
+                float x=40*n(rng);
+                for(auto p:pops){
+                    const float k=(float(t)-4-float(p))*48+i;
+                    if(k>=0 && k<900)x+=amp*std::exp(-k/110)*(std::sin(k*.46f)+std::sin(k*1.4f));
+                }
+                pcm[2*i]=int16_t(std::clamp(x,-32767.f,32767.f));
+            }
+            s.input(req,t,touch,pcm);
+        }
+    }
+};
+int main(){
+    static_assert(Detector::delayMs==40);
+    assert(Background::required(0)==3 && Background::required(1.f/6)==3);
+    assert(Background::required(1)==6 && Background::required(14)==27);
+    assert(metronomic(700,700) && metronomic(700,1400) && metronomic(1210,1180) && !metronomic(400,610));
+    {   Background b;b.observe(60000);
+        for(uint32_t t=60500;t<120000;t+=1000)b.add(t);
+        assert(b.expected()>9.5f && b.expected()<10.5f);
+        Background fresh;fresh.observe(60000);
+        for(uint32_t t=61000;t<69000;t+=500)fresh.add(t);
+        assert(fresh.expected()==0); // an onset does not raise its own bar
+        b.observe(400000);assert(b.expected()==0);
+    }
+    for(int level=0;level<3;level++){ // three irregular pops alert at every setting
+        Rig r;r.req.level=level;r.pops={125000,125900,127300};r.run(129000);
+        assert(r.s.value.alert && r.s.value.agreement);
+        assert(r.s.value.first>=124990 && r.s.value.first<=125020);
+    }
+    {   Rig r;r.pops={125000,126000};r.run(129000);   // sparse pair, after the beat check
+        assert(r.s.value.alert>127000 && r.s.value.alert<127200 && r.s.value.sparseAlert && r.s.value.heard()==2);
+        Rig fast;fast.req.level=0;fast.pops=r.pops;fast.run(126400);
+        assert(fast.s.value.alert && fast.s.value.alert<126100);
+        Rig strict;strict.req.level=2;strict.pops=r.pops;strict.run(131000);assert(!strict.s.value.alert);
+    }
+    for(int level:{1,2}){ // a drum beat, then the same beat with one tick lost
+        Rig r;r.req.level=level;
+        for(uint32_t t=123000;t<150000;t+=900)if(t!=123000+900*7)r.pops.push_back(t);
+        r.run(150000);assert(!r.s.value.alert);
+    }
+    {   Rig r;r.pops={125000,125900};r.run(126050);   // touch between pops
+        r.run(126300);++r.touch;r.pops.push_back(127700);r.run(129000);
+        assert(r.s.value.alert && r.s.value.first<125100);
+    }
+    {   Rig r;r.pops={125000};r.run(125090);++r.touch;  // the tap itself is not a pop
+        r.pops.push_back(126000);r.run(130500);assert(!r.s.value.alert && !r.s.value.trial.at[0]);
+    }
+    {   Rig r;r.pops={125000};r.run(125090);++r.touch;++r.req.drive; // tap on a fan button
+        r.pops.push_back(128600);r.run(133000);assert(!r.s.value.alert);
+    }
+    {   Rig r;r.pops={125000,125900};r.run(126100);   // fan step keeps earlier pops
+        ++r.req.drive;r.pops.push_back(128600);r.run(130000);
+        assert(r.s.value.alert && r.s.value.first<125100);
+    }
+    {   Rig r;r.req.level=2;r.pops={125000,125900};r.run(126100); // Dismiss drops them
+        ++r.req.revision;r.pops.push_back(128600);r.run(131000);assert(!r.s.value.alert);
+    }
+    {   // One loud pop must not raise the noise floor for the ones that follow.
+        Detector d;std::mt19937 g(3);std::normal_distribution<float> n(0,1);int16_t x[frames];
+        float loud=0;int hits=0;
+        for(int k=0;k<1200;k++){
+            for(int i=0;i<frames;i++){
+                const float a=k==700?30000.f:k==800?2600.f:0;
+                loud=a*std::exp(-i/110.f)*(std::sin(i*.46f)+std::sin(i*1.4f))*.5f;
+                x[i]=int16_t(150*n(g)+loud);
+            }
+            hits+=d.frame(x);
+        }
+        assert(hits==2);
+    }
+    {   // The slower setting is still scored after the faster one has alerted.
+        cubean::Core c;c.running=true;c.session=9;c.started=1000;c.temp=196;c.fan=40;
+        Panel p;p.toggle();uint64_t now=c.started+200000;c.lastRx=now;
+        auto req=p.request(c,now);assert(req.mode==Mode::Roast && req.eligible);
+        Reading r;r.first=199000;r.alert=199500;r.trial.at[0]=199000;r.trial.at[1]=199500;
+        p.publish(req,r,0,c,now);assert(p.suggested(c,now) && p.reading.alert==199500);
+        now+=2000;c.lastRx=now;c.fan+=10;const auto key=p.revision;
+        req=p.request(c,now);assert(req.mode==Mode::Roast && p.revision==key && p.suggested(c,now));
+        c.events[cubean::FCs]=202;p.batch.mark=202000;
+        now=c.started+203000;c.lastRx=now;req=p.request(c,now);assert(req.mode==Mode::Roast && req.eligible);
+        r.alert=r.first=0;r.trial.at[2]=202900;p.publish(req,r,0,c,now);
+        assert(p.batch.at[2]==202900 && p.batch.loss(2)==0 && p.reading.alert==199500);
+        assert(p.request(c,now).mode==Mode::Idle);
+    }
+    {   Panel p;cubean::Core c;c.running=true;c.session=2;c.started=0;c.temp=180;c.ror=NAN;
+        const uint64_t now=200000;c.lastRx=now;p.toggle();p.session=2;
+        auto& r=p.reading;r.updated=r.lastPop=now;r.ready=true;r.pops=2;
+        assert(gauge(p,c,now,true).pops==2);
+        r.needed=9;assert(gauge(p,c,now,true).pops==0 && gauge(p,c,now,true).percent==0);
+    }
+}

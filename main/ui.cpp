@@ -400,7 +400,7 @@ void showCrackPopup(uint64_t now){
  auto* times=text(crackPopup,"",16,151,500,14);
  for(auto* label:{title,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
  auto first=crack::panel.reading.first/1000,alert=crack::panel.reading.alert/1000;
- lv_label_set_text_fmt(times,"%s  |  First %02u:%02u  |  Alert %02u:%02u",crack::panel.reading.sparseAlert?"2 pops":"3 pops",first/60,first%60,alert/60,alert%60);
+ lv_label_set_text_fmt(times,"%d pops  |  First %02u:%02u  |  Alert %02u:%02u",crack::panel.reading.heard(),first/60,first%60,alert/60,alert%60);
  auto* mark=button(crackPopup,"FC START",12,184,124,780);
  auto* dismiss=button(crackPopup,"Dismiss",284,184,100,781);
  button(crackPopup,"False Alarm",141,184,138,782);
