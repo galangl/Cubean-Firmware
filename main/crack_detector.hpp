@@ -170,11 +170,18 @@ public:
         const auto a=middle-first,b=last-middle;
         if(metronomic(a,b))return true;
         if(!a || !b || spans[next].to<first)return false;
-        const auto x=std::min(a,b),y=std::max(a,b),k=(y+x/2)/x;
-        // Apply the same 4% drift test as metronomic to the elapsed span,
-        // not one tick. Allow one frame of alignment error per period.
-        return k>=3 && std::fabs(float(y)-k*x)<=std::max(25.f+k*frameMs,.04f*y) &&
-               hidden(a>b?first:middle,y,k);
+        const auto x=std::min(a,b),y=std::max(a,b);
+        // Usually the shorter gap is one period. Two separate masks can
+        // leave e.g. two and three periods. Require every intervening tick
+        // in both gaps to be masked, and keep the >80 ms distinct-hit rule.
+        for(uint32_t n=1;n<=x/81;++n){
+            const uint32_t k=(y*n+x/2)/x;
+            if(k<=n || k==2*n)continue; // already checked by metronomic
+            // Apply the same 4% drift test to the elapsed span.
+            if(std::fabs(float(y)-float(k*x)/n)>std::max(25.f+k*frameMs,.04f*y))continue;
+            if(hidden(a<b?first:middle,x,n) && hidden(a>b?first:middle,y,k))return true;
+        }
+        return false;
     }
 };
 

@@ -153,6 +153,15 @@ int main(){
         r.run(125750);r.s.pause();r.t+=900;r.run(130000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
     }
+    for(bool drum:{true,false}){ // a tap hides one beat, a fan step hides two
+        Rig r;
+        if(drum)for(uint32_t t=125000;t<134000;t+=900)r.pops.push_back(t);
+        else r.pops={125000,126800,129940};
+        r.run(125700);++r.touch;r.run(127100);++r.req.drive;r.run(134000);
+        assert(bool(r.s.value.alert)==!drum && bool(r.s.value.trial.at[1])==!drum);
+        assert(bool(r.s.value.trial.at[2])==!drum);
+        if(!drum)assert(r.s.value.first<125100 && !r.s.value.sparseAlert);
+    }
     {   // The same interruption only delays a real pair.
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
