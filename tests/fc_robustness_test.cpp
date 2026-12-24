@@ -92,6 +92,14 @@ int main(){
             assert(tap?!r.s.value.alert:(r.s.value.alert && r.s.value.first<125100));
         }
     }
+    for(int level:{1,2}){ // never publish a third pop still in the touch lookback
+        Rig r;r.req.level=level;r.pops={125000,125900,126500};r.run(126712);
+        assert(!r.s.value.alert && !r.s.value.trial.at[level]);
+        ++r.touch;r.run(130000);
+        assert(!r.s.value.trial.at[2]);
+        if(level==1)assert(r.s.value.sparseAlert && r.s.value.alert==r.s.value.trial.at[1]);
+        else assert(!r.s.value.alert);
+    }
     for(uint32_t tap:{127132u,127300u}){ // a tap after both pops keeps the prompt and its trial
         Rig r;r.pops={125000,126000};r.run(tap);++r.touch;r.run(129000);
         assert(r.s.value.alert && r.s.value.trial.at[1]==r.s.value.alert && r.s.value.heard()==2);

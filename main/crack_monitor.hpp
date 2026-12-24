@@ -231,6 +231,10 @@ public:
     }
 };
 class Stream {
+    // Don't publish a prompt or score while a touch can still retract its
+    // last pop. The detector has already waited delayMs for the decay.
+    static constexpr uint32_t touchLookback=240;
+    static constexpr uint32_t guardMs=touchLookback-Detector::delayMs+frameMs;
     // One sensitivity: its current evidence and its own machine-noise rate.
     struct Track { Evidence evidence{}; Background knocks{}; };
     Corroboration support;
@@ -265,7 +269,7 @@ class Stream {
     void relearn(){detector.reset();staggered.reset();support.relearn();}
     // A tap reaches the microphone before the touch poll reports it.
     void retract(){
-        const uint32_t since=time>240?time-240:0;
+        const uint32_t since=time>touchLookback?time-touchLookback:0;
         const auto last=pairKnocks.retract(since);
         if(lastBaselineKnock>=since)lastBaselineKnock=last;
         for(auto& t:tracks){
@@ -285,7 +289,7 @@ class Stream {
     }
     void raise(int i,bool pair,uint64_t now,int level){
         if(i!=level)return;
-        holdUntil=now+160;value.sparseAlert=pair;value.agreement=false;
+        holdUntil=now+guardMs;value.sparseAlert=pair;value.agreement=false;
     }
     // One framing of one block. at is the time of the candidate pop.
     void listen(const Detector& d,uint32_t end,uint64_t now,const Request& req){
@@ -415,7 +419,7 @@ public:
             // leave a decision in the batch that the prompt never showed.
             for(int i=0;i<3;i++){
                 const auto at=tracks[i].evidence.alert;
-                value.trial.at[i]=at && time>=at+160?at:0;
+                value.trial.at[i]=at && time>=at+guardMs?at:0;
             }
         }
         value.rawOnly=bypass;
@@ -433,7 +437,7 @@ public:
         value.pops=evidence.cluster.count;
         if(req.level<2 && sparse.previous && time-sparse.previous<groupMs)
             value.pops=std::max(value.pops,1);
-        if(holdUntil && now>=holdUntil) {
+        if(holdUntil && now>=holdUntil && value.trial.at[req.level]) {
             value.first=evidence.first;
             value.alert=evidence.alert;
             holdUntil=0; // Published once; later meter updates repeat it.
