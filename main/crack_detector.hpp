@@ -221,6 +221,16 @@ public:
     // Impulses expected in one ten-second cluster window. The latest ten
     // seconds are excluded, so this only changes when the second does.
     float expected()const{return mean;}
+    // During the beat check, a wide pair's first pop can enter the
+    // background. Only a knock before that pair should veto it.
+    bool knockedBefore(uint32_t first)const{
+        if(!mean)return false;
+        for(uint32_t k=skip;k<skip+span && k<=sec;k++){
+            const auto s=sec-k;
+            if(s<first/1000 && bins[s%size])return true;
+        }
+        return false;
+    }
     // Smallest cluster that chance alone makes in roughly 0.1% of windows
     // (normal approximation to a Poisson tail). Three on a quiet machine.
     // A roast holds many windows: a 1% bar still gave frequent false prompts.

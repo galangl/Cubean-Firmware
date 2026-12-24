@@ -296,7 +296,7 @@ class Stream {
     // always needs a cluster.
     void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level){
         auto& e=tracks[i].evidence;
-        if(!pair.second || e.alert)return;
+        if(!pair.second || e.alert || pairKnocks.knockedBefore(pair.first))return;
         e.first=pair.first;e.lastPop=pair.second;e.alert=end;
         if(i==level)basis=pair;
         raise(i,true,now,level);
