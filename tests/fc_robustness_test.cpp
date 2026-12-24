@@ -162,6 +162,17 @@ int main(){
         r.run(at);if(kind==0)++r.touch;if(kind==1)++r.req.drive;if(kind==2){r.s.pause();r.t+=900;}
         r.run(140000);assert(!r.s.value.alert);
     }
+    {   // Ticks closer than the sparse spacing still establish the drum rhythm.
+        Rig base;base.run(124900);
+        for(uint32_t period:{260u,280u,300u,310u,325u,345u}){
+            for(uint32_t offset:{0u,60u,180u}){
+                Rig r=base;
+                for(uint32_t t=125000;t<129000;t+=period)r.pops.push_back(t);
+                r.run(125000+3*period+offset);++r.touch;r.run(129000);
+                assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+            }
+        }
+    }
     for(int level:{1,2})for(uint32_t tap:{126000u,128000u}){
         // Neither a single missed tick nor a tap in the short gap can
         // explain both missing beats at 125900 and 126800.
@@ -221,8 +232,8 @@ int main(){
         r.run(149000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.pops);
         // A new, irregular sound can also release a held pair before poll().
-        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(136000);
-        assert(!gate.hear(136100,{},{}).second);
+        PairGate gate;gate.hear(125900,{125000,125900},{},{});gate.defer(136000);
+        assert(!gate.hear(136100,{},{},{}).second);
     }
     {   // One loud pop must not raise the noise floor for the ones that follow.
         Detector d;std::mt19937 g(3);std::normal_distribution<float> n(0,1);int16_t x[frames];

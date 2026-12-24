@@ -185,10 +185,13 @@ public:
     void defer(uint32_t now){
         if(held.second)due=std::max(due,now+wait(held));
     }
-    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,const BeatMasks& masks){
+    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,const BeatMasks& masks,
+                           const Background& knocks){
         expire(at);
         if(held.second && at>=held.second+350){
-            if(masks.steady(held.first,held.second,at)){held={};muted=at+groupMs;}
+            if(masks.steady(held.first,held.second,at) || knocks.steadySince(held.first,at,masks)){
+                held={};muted=at+groupMs;
+            }
             else {auto ready=held;held={};return ready;}
         }
         if(pair.second && at>=muted){
@@ -330,7 +333,7 @@ class Stream {
         advise(0,pair,end,now,req.level);
         // An irregular third hit can confirm a pair even when it passes
         // only the broadband path. A later touch must retract that hit.
-        advise(1,gate.hear(at,pair,masks),end,now,req.level,at);
+        advise(1,gate.hear(at,pair,masks,pairKnocks),end,now,req.level,at);
     }
     // Sensitive takes a pair immediately, Standard after PairGate. Strict
     // always needs a cluster.

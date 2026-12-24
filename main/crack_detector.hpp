@@ -280,6 +280,12 @@ public:
     // Impulses expected in one ten-second cluster window. The latest ten
     // seconds are excluded, so this only changes when the second does.
     float expected()const{return mean;}
+    // The sparse path skips hits closer than 350 ms. Keep those hits
+    // available for checking rhythm, including across a masked interval.
+    bool steadySince(uint32_t first,uint32_t at,const BeatMasks& masks)const{
+        return recent[0]==at && recent[2]>=first &&
+               masks.steady(recent[2],recent[1],recent[0]);
+    }
     // Knocks in the past minute before the pops being judged. The latest ten
     // seconds count only up to armed: anything heard before alerts could be
     // raised is the machine, anything after may be beans.
