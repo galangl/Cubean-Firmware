@@ -171,13 +171,20 @@ int main(){
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
     }
+    for(bool drum:{true,false}){ // a slow tick can arrive during the publication guard
+        Rig r;r.pops={125000,127100};
+        if(drum)r.pops.push_back(129200);
+        r.run(130000);
+        assert(bool(r.s.value.alert)==!drum && bool(r.s.value.trial.at[1])==!drum);
+        if(!drum)assert(r.s.value.sparseAlert && r.s.value.alert<129200);
+    }
     {   // Repeated fan steps cannot keep an expired Standard pair alive.
         Rig r;r.pops={125000,125900};
         for(uint32_t t=126300;t<=144300;t+=2000){r.run(t);++r.req.drive;}
         r.run(149000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.pops);
         // A new, irregular sound can also release a held pair before poll().
-        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(136000);
+        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(126300,136000);
         assert(!gate.hear(136100,{},{}).second);
     }
     {   // One loud pop must not raise the noise floor for the ones that follow.
