@@ -233,6 +233,7 @@ class Stream {
     SparsePair sparse{};
     PairGate gate{};
     Background pairKnocks{};
+    uint32_t lastBaselineKnock=0;
     Track tracks[3]{};
     SparsePair::Found basis{};
     bool armed=false;
@@ -274,7 +275,10 @@ class Stream {
         if(end<Detector::delayMs || at<quietUntil)return;
         bool clear=false;
         const bool broad=SparsePair::fits(d,clear);
-        if(broad)pairKnocks.add(at);
+        if(broad){
+            pairKnocks.add(at);
+            if(!armed || end<startGate)lastBaselineKnock=at;
+        }
         for(int i=0;i<3;i++)if(d.hit[i])tracks[i].knocks.add(at);
         if(!armed || end<startGate)return;
         if(d.hit[req.level]){value.lastPop=now;value.contrast=d.contrast;}
@@ -288,7 +292,9 @@ class Stream {
         if(req.level<2 && prior!=sparse.previous)value.lastPop=now;
         // A machine that has knocked in the past minute makes chance pairs.
         // Leave those batches to the larger clusters.
-        if(pairKnocks.expected()>0)pair={};
+        // A pre-arm knock is already known while it is still in the
+        // ten seconds excluded from the background estimate.
+        if(pairKnocks.expected()>0 || (lastBaselineKnock && at-lastBaselineKnock<groupMs))pair={};
         advise(0,pair,end,now,req.level);
         if(prior!=sparse.previous)advise(1,gate.hear(at,pair),end,now,req.level);
     }
@@ -333,7 +339,7 @@ public:
                         req.revision==running.revision && req.origin==running.origin;
         if(!same){
             if(req.session!=session || req.origin!=origin){
-                bypass=false;slow=0;pairKnocks={};
+                bypass=false;slow=0;pairKnocks={};lastBaselineKnock=0;
                 for(auto& t:tracks)t.knocks={};
                 session=req.session;origin=req.origin;
             }
