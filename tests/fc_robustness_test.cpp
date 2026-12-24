@@ -119,6 +119,11 @@ int main(){
         assert(bool(r.s.value.alert)==!previous && bool(r.s.value.trial.at[0])==!previous);
         assert((r.s.value.needed>3)==previous);
     }
+    {   // A tap while draining DMA after Dismiss cannot erase older knocks.
+        Rig r;r.pops={125000,139500,140400};r.run(137000);++r.req.revision;
+        r.run(137100);++r.touch;r.run(143000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[0] && r.s.value.needed>3);
+    }
     {   // The pre-arm knock and first pop can share a one-second background bin.
         Rig r;r.req.eligible=false;r.pops={125100,125700,135300};r.run(125400);
         r.req.eligible=true;r.run(138000);

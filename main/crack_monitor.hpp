@@ -269,6 +269,9 @@ class Stream {
     void relearn(){detector.reset();staggered.reset();support.relearn();}
     // A tap reaches the microphone before the touch poll reports it.
     void retract(){
+        // After a restart only the previous knock history survives. No
+        // samples from this stream can be retracted until its clock starts.
+        if(!time)return;
         const uint32_t since=time>touchLookback?time-touchLookback:0;
         masks.cover(since,time);
         const auto last=pairKnocks.retract(since);
