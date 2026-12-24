@@ -1,0 +1,139 @@
+#include "../main/core.hpp"
+#include <cassert>
+#include <cmath>
+#include <deque>
+#include <iostream>
+#include <memory>
+
+using namespace cubean;
+using S = CalibrationState;
+enum class Trial { Save, Cancel, Cutoff, NoRise, Gap, Peak, Trip };
+
+static void restored(const Core& c) {
+    assert(!c.heat && !c.pid && !c.assist.temporaryGains);
+    assert(c.control.kind == 0 && c.setpoint == 173 && c.pidMax == 65 && c.slew == 8);
+    assert(c.kp == 11 && c.ki == 1.25f && c.kd == 3);
+}
+
+static void simulate(Trial trial) {
+    CalibrationPlan p;
+    p.stune = true;
+    p.kind = 1;
+    const bool fast = trial == Trial::Peak;
+    p.heat = fast ? 20 : 30;
+    p.stepSeconds = fast ? 360 : 600;
+    auto core = std::make_unique<Core>();
+    auto& c = *core;
+    auto& a = c.assist;
+    constexpr uint64_t start = 52013;
+    c.lastRx = start;
+    c.temp = 25;
+    c.setpoint = 173;
+    c.kp = 11; c.ki = 1.25f; c.kd = 3;
+    c.pidMax = p.heat - 1;
+    assert(!a.calibrate(c, p, start).empty() && c.canIdle() && !c.armed);
+    c.pidMax = 65; c.slew = 8;
+    assert(a.calibrate(c, p, start).empty());
+    assert(!a.verify(c, start, a.runId).empty());
+
+    // Closed-loop simulation using the actual capped, integer heat commands.
+    // Challenge the tuner with both a fast plant and a slowly responding drum.
+    std::deque<double> lag(fast ? 1000 : 1800, 0);
+    double bt = 25;
+    bool reviewed = false, verifying = false, cooling = false;
+    for (uint64_t i = 0; i < p.maxSeconds * 100 && a.calBusy(); ++i) {
+        const uint64_t now = start + i * 10;
+        const double applied = lag.front();
+        lag.pop_front();
+        lag.push_back(c.heat);
+        bt += (25 + (fast ? 5.0 : 7.4) * applied - bt) * .01 / (fast ? 95 : 1000);
+        if(a.calState == S::Cooling) bt += (25 - bt)*.01/120;
+        // Missing two sample buckets still passes the full fit's 4 s gap
+        // check. The shorter sTune window must independently reject it.
+        const bool gap = trial == Trial::Gap && a.calState == S::Step &&
+                         now - a.phaseStarted >= 11000 && now - a.phaseStarted < 13000;
+        if (i % 25 == 0 && !gap) {
+            c.lastRx = now;
+            c.temp = trial == Trial::NoRise ? 25 : bt;
+            if (trial == Trial::Trip && a.calState == S::Verify && c.heat > 0) c.temp = 92.1f;
+            if (trial == Trial::Cutoff && a.calState == S::Step) c.temp = p.tempLimit - 5;
+        }
+        c.tick(now);
+        assert(c.heat <= p.heat);
+        if (a.calBusy()) assert(!a.canSave());
+        if (a.calState == S::Observe || a.calState == S::Fit) {
+            restored(c);
+            assert(!a.candidateReady && c.fan == p.fan && c.drum == 2);
+        }
+        if (a.calState == S::Review) {
+            assert(trial == Trial::Save || trial == Trial::Cancel || trial == Trial::Trip);
+            restored(c);
+            assert(a.fitEvaluated && a.modelSupported && a.fit.offSpan >= p.observe - 3);
+            assert(a.candidateReady && !a.candidate.verified && a.candidate.valid());
+            assert(a.candidate.control.kind == 1 && a.candidate.kd == 0);
+            assert(a.candidate.kp > 0 && a.candidate.ki > 0);
+            assert(a.candidate.limit == p.heat && a.candidate.slew <= c.slew);
+            if (!reviewed) {
+                const auto& s = a.stune;
+                assert(a.stunePreview.held && a.stunePreview.peak <= p.verifyLimit());
+                assert(s.ready && s.seconds > s.delay && s.seconds < a.pulse.duration());
+                assert(s.delay > 0 && s.tau > 0 && s.gain > 0);
+                // sTune 2.4.0 NoOvershoot_PI with seconds, degrees C and heat percent.
+                assert(std::fabs(s.kp - .35 * s.tau / (s.gain * s.delay)) < 1e-5);
+                assert(std::fabs(s.ki - 1. / (1.2 * s.tau)) < 1e-7);
+                assert(a.candidate.kp == s.kp && a.candidate.ki == s.ki);
+                assert(s.baselineKp > 0 && s.baselineKi > 0 && s.kp != s.baselineKp);
+                assert(!a.saveCandidate(c).empty());
+                assert(!a.verify(c, now, a.runId + 1).empty());
+                reviewed = true;
+            }
+            if (now - a.phaseStarted < 5000) continue;
+            assert(a.verify(c, now, a.runId).empty());
+            assert(!a.verify(c, now, a.runId).empty());
+            assert(a.temporaryGains && c.pid && c.control.kind == 1);
+            assert(c.kp == a.candidate.kp && c.ki == a.candidate.ki && c.kd == 0);
+            assert(c.pidMax == p.heat && c.setpoint == p.verifyTarget);
+            verifying = true;
+        }
+        if (trial == Trial::Cancel && a.calState == S::Verify && c.heat > 0) {
+            assert(a.cancelCalibration(c).empty());
+        }
+        if (a.calState == S::Cooling) {
+            restored(c);
+            assert(c.cooling && c.fan == 100 && !a.candidate.verified);
+            cooling = true;
+        }
+    }
+    restored(c);
+    assert(!a.saved.hasActive && !a.saved.presetCount);
+    if (trial == Trial::Save) {
+        for (const auto& why : a.failures) std::cerr << why << '\n';
+        assert(reviewed && verifying && cooling && c.temp <= 50 && a.calState == S::Complete);
+        assert(a.canSave() && a.saveCandidate(c).empty() && !a.canSave());
+        assert(a.saved.presets[0].verified && c.control.kind == 1 && c.pidMax == p.heat);
+        assert(!c.heat && !c.pid && !a.saveCandidate(c).empty());
+        assert(a.rollback(c).empty());
+        restored(c);
+    } else {
+        assert(!a.candidateReady && !a.canSave() && !a.saveCandidate(c).empty());
+        assert(c.cooling && c.fan == 100 && c.drum == 2);
+        if (trial == Trial::Cancel) assert(reviewed && verifying && a.calState == S::Cancelled);
+        else if (trial == Trial::Trip) assert(reviewed && verifying && a.calState == S::Failed && a.verificationPeak > 92);
+        else assert(!reviewed && !verifying && a.calState == S::Failed && !a.failures.empty());
+        if (trial == Trial::Cutoff) assert(a.pulse.duration() < 1);
+        if (trial == Trial::Peak) assert(a.stune.ready && a.stunePreview.peak > p.verifyLimit() && a.standardPreview.peak < p.verifyLimit());
+        if (trial == Trial::Gap) assert(a.modelSupported && !a.stune.ready);
+    }
+}
+
+int main() {
+    CalibrationPlan p;
+    assert(!p.stune && p.valid());
+    p.stune = true;
+    for (int kind : {0, 1, 2}) {
+        p.kind = kind;
+        assert(p.valid() == (kind == 1));
+    }
+    for (auto trial : {Trial::Save, Trial::Cancel, Trial::Cutoff, Trial::NoRise, Trial::Gap, Trial::Peak, Trial::Trip}) simulate(trial);
+    std::cout << "PASS sTune PI verification, save, rollback, cancellation and invalid pulses\n";
+}

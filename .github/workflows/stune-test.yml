@@ -1,0 +1,59 @@
+name: VIEWE S31 sTune test OTA
+on:
+  push:
+    branches: [feature/s31-stune-test]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Simulate calibration, limits, verification and rollback
+        run: |
+          set -eu
+          g++ -std=c++17 -O2 -c main/vendor/pid_v1/PID_v1.cpp -o /tmp/pid.o
+          for test in stune thermal calibration_safety assist fast_preheat preheat; do
+            g++ -std=c++17 -O2 "tests/${test}_test.cpp" /tmp/pid.o -o "/tmp/$test"
+            "/tmp/$test" tests/run3_samples.txt
+          done
+      - name: Exercise calibration dashboard in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dashboard" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/dashboard/node_modules"
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/assist_web_test.cjs
+  ota:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build test image for VIEWE S31 Full
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -DIDF_TARGET=esp32s31 build
+          cd build
+          test "$(stat -c %s cubean_viewe_full.bin)" -le 6291456
+          python - <<'PY'
+          import pathlib
+          image = pathlib.Path('cubean_viewe_full.bin').read_bytes()
+          assert image[0] == 0xe9 and int.from_bytes(image[12:14], 'little') == 32
+          assert image[48:80].split(b'\0')[0] == b'0.11.10-stune1-viewe-full'
+          assert image[80:112].split(b'\0')[0] == b'cubean_viewe_full'
+          assert b'sTune PI (test)' in image
+          PY
+          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.10-stune1_OTA.bin
+          sha256sum Cubean_VIEWE_S31_0.11.10-stune1_OTA.bin > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean-VIEWE-S31-stune1-OTA
+          path: |
+            build/Cubean_VIEWE_S31_0.11.10-stune1_OTA.bin
+            build/SHA256SUMS.txt
+          if-no-files-found: error

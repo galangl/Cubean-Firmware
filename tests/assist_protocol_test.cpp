@@ -15,6 +15,33 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  // automatic-start requests and fractional or underbudget plans.
  CalibrationPlan plan,bp;assert(plan.minimum()==4110&&plan.valid());
  auto *pj=wire::plan(plan);assert(wire::plan(pj,bp));
+ assert(!bp.stune && bp.verifyLimit()==100);
+ cJSON_DeleteItemFromObject(pj,"stune");
+ bp.stune=true;assert(wire::plan(pj,bp) && !bp.stune); // old client
+ auto *opt=cJSON_Duplicate(pj,true);wire::b(opt,"stune",true);
+ assert(wire::plan(opt,bp)&&bp.stune&&bp.kind==1&&bp.verifyLimit()==92);
+ cJSON_ReplaceItemInObject(opt,"kind",cJSON_CreateNumber(2));assert(!wire::plan(opt,bp));
+ cJSON_ReplaceItemInObject(opt,"kind",cJSON_CreateNumber(1));
+ cJSON_ReplaceItemInObject(opt,"stune",cJSON_CreateNumber(1));assert(!wire::plan(opt,bp));
+ cJSON_Delete(opt);
+ auto test=std::make_unique<Core>();test->temp=25;test->lastRx=1000;
+ CalibrationPlan stune;stune.stune=true;
+ auto start=[&](bool consent){
+  auto*req=op(*test,"calibrationStart");cJSON_AddItemToObject(req,"plan",wire::plan(stune));
+  wire::b(req,"emptyDrumConfirmed",true);wire::b(req,"supervised",consent);return req;
+ };
+ assert(!apply(*test,start(false))&&!test->heat&&!test->assist.busy());
+ assert(apply(*test,start(true))&&test->assist.calPlan.stune&&!test->heat);
+ auto *detail=wire::status(*test,1000,true);
+ assert(cJSON_IsTrue(wire::get(wire::get(detail,"calibrationPlan"),"stune")));
+ assert(!wire::get(detail,"stune")&&!wire::get(detail,"candidate"));cJSON_Delete(detail);
+ test->assist.stune.ready=true;test->assist.stune.kp=.75f;
+ test->assist.stunePreview.peak=91;
+ detail=wire::status(*test,1000,true);
+ auto *numbers=wire::get(detail,"stune");
+ assert(wire::get(numbers,"kp")->valuedouble==.75&&wire::get(numbers,"predictedPeak")->valuedouble==91);
+ assert(!wire::get(detail,"candidate"));cJSON_Delete(detail);
+ assert(apply(*test,op(*test,"calibrationCancel"))&&!test->heat&&!test->pid);
  for(auto field:{"settleSeconds","observeSeconds","computeSeconds","reviewSeconds","verifySeconds","coolSeconds"}){
   auto*copy=cJSON_Duplicate(pj,true);cJSON_DeleteItemFromObject(copy,field);assert(!wire::plan(copy,bp));cJSON_Delete(copy);
  }

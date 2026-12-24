@@ -171,7 +171,8 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <label>Points: seconds, BT °C, heat %, fan % (2–64 rows)<textarea id="profilePoints" rows="8" spellcheck="false" style="width:100%;font:inherit;background:var(--bg);color:var(--ink);padding:12px" placeholder="Import a saved roast or enter your reviewed points"></textarea></label>
 <div class="actions auto-form-actions"><button id="profilePreview">Preview curve</button><button id="profileStage" class="accent">Stage reviewed profile</button><button id="profileExport">Export draft</button></div><canvas id="profileChart" height="210" style="width:100%" aria-label="Draft target curve"></canvas><p id="profileReview" class="sub"></p>
 </div><div class="card auto-card"><h2>Empty-drum calibration</h2><p class="sub">Start idle at or below 60°C. Keep the drum empty throughout. A supported response requires a second review before verification can heat. This test does not calibrate the probe or validate loaded roasting.</p>
-<div class="auto-fields" id="calFields"></div><label>Controller to test<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option></select></label>
+<div class="auto-fields" id="calFields"></div><label>Calibration method<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option><option value="stune">sTune PI (test)</option></select></label>
+<p id="calTuneHint" class="sub" hidden>Experimental · sTune uses its NoOvershoot_PI rule to tune Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
 <div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div><pre id="calResult" style="white-space:pre-wrap"></pre><div id="calVerification" hidden><h3>Review target hold</h3>
@@ -1032,8 +1033,12 @@ function autoReply(reply){
 const calSpecs=[['baselineSeconds','Stable window (s)',60,30,120],['stepSeconds','Maximum heating (s)',600,180,600],['heat','Heat (%)',30,5,40],['fan','Fixed fan (%)',30,10,100],['tempLimit','Ceiling (°C)',140,100,220],['verifyTarget','Verification target (°C)',90,80,205],['band','Band (±°C)',2,1,3],['dwellSeconds','Continuous hold (s)',30,15,90],['maxSeconds','Total ceiling (s)',4200,3690,4800]];
 const calLimits={settleSeconds:300,observeSeconds:1200,computeSeconds:90,reviewSeconds:300,verifySeconds:420,coolSeconds:1200};
 const calKinds=['Cubean PID','Standard PID_v1','LADRC experimental'];
+const calibrationLabel=p=>p.stune?'sTune PI (test) · Standard PID_v1':calKinds[p.kind];
+const verificationLimit=p=>p.verifyTarget+(p.stune?p.band:10);
 function reviewedPlan(){
- const p={...calLimits,kind:+$('#calKind').value};
+ const method=$('#calKind').value;
+ const p={...calLimits,kind:method==='stune'?1:method===''?NaN:Number(method)};
+ if(method==='stune')p.stune=true;
  for(const [key,label,,min,max] of calSpecs){
   const value=$('#cal-'+key).valueAsNumber;
   if(!Number.isInteger(value)||value<min||value>max)throw Error(label+': enter a whole number from '+min+' to '+max+'.');
@@ -1047,14 +1052,15 @@ function reviewedPlan(){
 }
 function calReview(){
  $('#calEmpty').checked=$('#calSupervised').checked=false;
+ $('#calTuneHint').hidden=$('#calKind').value!=='stune';
  try{
   const p=reviewedPlan();
-  $('#calReview').textContent=`${calKinds[p.kind]} · Total ceiling ${p.maxSeconds} s (${Math.floor(p.maxSeconds/60)} min ${p.maxSeconds%60} s)
+  $('#calReview').textContent=`${calibrationLabel(p)} · Total ceiling ${p.maxSeconds} s (${Math.floor(p.maxSeconds/60)} min ${p.maxSeconds%60} s)
 Settle up to ${p.settleSeconds} s for ${p.baselineSeconds} stable seconds. Drum on, fan ${p.fan}%.
 Heat ${p.heat}% for at most ${p.stepSeconds} s. Cut at ${p.tempLimit-5}°C; hard stop at ${p.tempLimit}°C.
 Heat OFF for ${p.observeSeconds} s at the same airflow. Fit up to ${p.computeSeconds} s.
 Review within ${p.reviewSeconds} s. No automatic restart.
-Separate verification: ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s, ${p.verifySeconds} s maximum, stop above ${p.verifyTarget+10}°C.
+Verify separately at ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Stop above ${verificationLimit(p)}°C.
 Cool to 50°C or less within ${p.coolSeconds} s. Save separately.`;
  }catch(e){$('#calReview').textContent=e.message}
 }
@@ -1074,8 +1080,8 @@ function verifyControls(a){
  $('#calVerification').hidden=!show;
  if(show){
   const p=review.calibrationPlan;
-  $('#calVerifyPlan').textContent=`Run ${a.runId} · ${calKinds[p.kind]} · ${a.phaseRemaining} s to confirm
-Hold ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Fan ${p.fan}%, heat capped at ${p.heat}%. Stop above ${p.verifyTarget+10}°C or at the ${p.tempLimit}°C ceiling.
+  $('#calVerifyPlan').textContent=`Run ${a.runId} · ${calibrationLabel(p)} · ${a.phaseRemaining} s to confirm
+Hold ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Fan ${p.fan}%, heat capped at ${p.heat}%. Stop above ${verificationLimit(p)}°C or at the ${p.tempLimit}°C ceiling.
 ${a.canVerify?'Confirmation starts heating.':'Waiting for live BT at or below '+(p.verifyTarget-p.band)+'°C.'}`;
  }
  $('#calVerify').disabled=!show||!a.canVerify||!$('#calVerifyCheck').checked||!assistConnected()||assistBlocked();
@@ -1267,6 +1273,7 @@ function assistLive(){const a=state?.assist;if(!a)return;$('#assistStatus').text
  const x=a.arc;
  if(live&&state.fresh&&state.running&&Number.isFinite(x?.bt30))$('#roastAssistLine').textContent+=' · +30 s  '+x.bt30.toFixed(1)+'°C  /  '+x.ror30.toFixed(1)+'°C/min';
  if(a.busy&&a.calibrationState!=='idle')$('#assistStatus').textContent+=' · '+Math.floor(a.calibrationSeconds||0)+' s elapsed · '+(a.phaseRemaining||0)+' s left in phase';
+ if(a.calibrationState==='verifying'&&a.model?.verificationPeak>0)$('#assistStatus').textContent+=' · Verification peak '+a.model.verificationPeak.toFixed(1)+'°C';
  const u=uncertainAssist;
  if(u?.boot&&state.bootId===u.boot&&u.operationId===a.lastOperation&&a.lastOutcome){
   clearAssistWarning();toast(u.label+' · S31 reported '+a.lastOutcome+'. Check current status.');controls();
@@ -1284,7 +1291,7 @@ function renderAssistDetails(){
  const result=[a.calibrationState+': '+a.message];
  const f=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
  if(a.runId){
-  result.push('Run '+a.runId+' · '+f(a.calibrationSeconds,1)+' s · '+a.calibrationSamples+' samples');
+  result.push('Run '+a.runId+(a.calibrationPlan?.stune?' · sTune PI (test)':'')+' · '+f(a.calibrationSeconds,1)+' s · '+a.calibrationSamples+' samples');
   result.push('Baseline '+f(d.baselineC)+'°C · peak '+f(d.peakC)+'°C · after heater off '+f(d.offPeakC)+'°C');
  }
  if(d.evaluated){
@@ -1294,6 +1301,16 @@ function renderAssistDetails(){
    `Coverage ${f(d.elapsedAfterDelay,1)} s / ${f(d.requiredSeconds,1)} s required`,
    `Sensitivity: tau ${f(d.tauChangePct)}% · gain ${f(d.gainChangePct)}% · delay ${f(d.delayChangeSeconds)} s`);
  }
+ if(a.stune&&a.calibrationPlan?.stune){
+  const t=a.stune;
+  result.push('PI settings from this run',
+   `Standard rule · Kp ${f(t.baselineKp,4)} · Ki ${f(t.baselineKi,5)}`,
+   `sTune PI (test) · Kp ${f(t.kp,4)} · Ki ${f(t.ki,5)}`,
+   `sTune estimate at ${f(t.seconds,1)} s · gain ${f(t.gain,3)} °C/% · tau ${f(t.tau,1)} s · delay ${f(t.delay,1)} s`);
+  if(t.predictedPeak>0&&t.baselinePeak>0)
+   result.push(`Predicted peak · sTune ${f(t.predictedPeak,1)}°C · Standard ${f(t.baselinePeak,1)}°C`);
+ }
+ if(m.verificationPeak>0&&a.calibrationState!=='verifying')result.push(`Measured verification peak ${f(m.verificationPeak,1)}°C`);
  for(const reason of a.failedChecks||[])result.push('Failed: '+reason);
  if(p&&a.candidateReady){
   result.push(`${p.verified?'Verified empty drum':'Provisional only'} · Kp ${f(p.kp,4)} · Ki ${f(p.ki,5)} · Kd ${f(p.kd)} · b0 ${f(p.b0,5)}`);

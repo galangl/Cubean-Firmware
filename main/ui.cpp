@@ -83,6 +83,9 @@ lv_obj_t *catPaw=nullptr,*networkLabel=nullptr,*preheatLabel=nullptr,*targetInpu
 lv_obj_t* assistSummary=nullptr,*verifySummary=nullptr,*verifyButton=nullptr,*saveTest=nullptr;
 int presetIndex=0;unsigned resultPage=0;uint32_t reviewedRun=0;
 CalibrationPlan screenCal;int calEdit=-1;
+const char* calibrationLabel(const CalibrationPlan &p){
+ return p.stune?"sTune PI (test) / PID_v1":controllerName(ControllerKind(p.kind));
+}
 const char*calNames[]={"Baseline seconds","Step seconds","Heat step percent","Fixed fan percent","Temperature ceiling C","Verification target C","Verification band C","Verification dwell seconds","Total time limit seconds"};
 float calValue(int i){float v[]={float(screenCal.baselineSeconds),float(screenCal.stepSeconds),screenCal.heat,screenCal.fan,screenCal.tempLimit,screenCal.verifyTarget,screenCal.band,float(screenCal.dwellSeconds),float(screenCal.maxSeconds)};return v[i];}
 bool setCalValue(int i,float v){auto p=screenCal;if(v<0||v>CalibrationPlan::maxTotal||v!=floor(v))return false;switch(i){case 0:p.baselineSeconds=v;break;case 1:p.stepSeconds=v;break;case 2:p.heat=v;break;case 3:p.fan=v;break;case 4:p.tempLimit=v;break;case 5:p.verifyTarget=v;break;case 6:p.band=v;break;case 7:p.dwellSeconds=v;break;case 8:p.maxSeconds=v;break;}if(!p.valid())return false;screenCal=p;return true;}
@@ -235,7 +238,12 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
   else core.notice=e;
  }
  else if(id==525){auto n=core.assist.failures.size();if(n)resultPage=(resultPage+1)%n;}
- else if(id==522){screenCal.kind=(screenCal.kind+1)%3;rebuild=true;}
+ else if(id>=526&&id<=529&&currentPage==15){
+  // sTune chooses gains for Standard PID_v1. It is only a calibration choice.
+  screenCal.stune=id==529;
+  screenCal.kind=screenCal.stune?1:id-526;
+  rebuild=true;
+ }
  else if(id>=530&&id<539){calEdit=id-530;currentPage=12;rebuild=true;}
  else if(id==440&&calEdit>=0){const char*v=lv_textarea_get_text(numberInput);char*end;float f=strtof(v,&end);if(*end||!std::isfinite(f)||!setCalValue(calEdit,f))core.notice="Check limits: total must cover the heat step plus 3510 s (max 4800 s)";else{calEdit=-1;currentPage=15;rebuild=true;}}
  else if(id==440){const char*value=lv_textarea_get_text(numberInput);char*end;float v=std::strtof(value,&end);if(end==value||*end||!std::isfinite(v))core.notice="Enter a valid number";else cmd=changeParameter(editParameter,v);}
@@ -498,10 +506,13 @@ void refresh(lv_timer_t*){
  lv_label_set_text(status,core.assist.busy()?core.assist.message.c_str():core.notice.c_str());
  if(currentPage==14&&assistSummary){
   auto &a=core.assist;
-  lv_label_set_text_fmt(assistSummary,"%s | %s\n%.86s\nTest: %s | %lu s elapsed | %lu s left in phase\nBT %.1f C | heat %u%% | fan %u%%\n%.88s\n%s",
+  char liveHold[96]{};
+  if(a.calState==CalibrationState::Verify&&a.verificationPeak>0)
+   snprintf(liveHold,sizeof liveHold,"Verification peak %.1f C | Stop above %.0f C | Keep supervising",a.verificationPeak,a.calPlan.verifyLimit());
+  lv_label_set_text_fmt(assistSummary,"%s | %s\n%.86s\n%s: %s | %lu s elapsed | %lu s left in phase\nBT %.1f C | heat %u%% | fan %u%%\n%.88s\n%s",
    a.saved.hasProfile?a.saved.profile.name:"No staged profile",profileStateName(a.profileState),
-   a.message.c_str(),calibrationStateName(a.calState),(unsigned long)(a.elapsedMs(now)/1000),(unsigned long)a.phaseLeft(now),
-   core.temp,core.heat,core.fan,a.failures.empty()?(a.calState==CalibrationState::Review?"Open Review / results to confirm verification. Heat stays off until then.":"CHARGE stays manual. Start profile is separate."):a.failures.front().c_str(),
+   a.message.c_str(),a.calPlan.stune?"sTune PI (test)":"Test",calibrationStateName(a.calState),(unsigned long)(a.elapsedMs(now)/1000),(unsigned long)a.phaseLeft(now),
+   core.temp,core.heat,core.fan,a.failures.empty()?(liveHold[0]?liveHold:a.calState==CalibrationState::Review?"Open Review / results to confirm verification. Heat stays off until then.":"CHARGE stays manual. Start profile is separate."):a.failures.front().c_str(),
    a.persistFailed?"Save failed - retry while idle":a.persistDirty?"Saving...":a.candidateSaved?"Verified candidate saved.":"");
   if(!a.calBusy()&&(core.running||a.arc.loaded)){
    const auto &x=a.arc;
@@ -528,16 +539,21 @@ void refresh(lv_timer_t*){
     a.verifiedCandidate?"Verified":"Provisional",a.candidate.kp,a.candidate.ki,a.candidate.kd,a.candidate.control.b0,
     ready?"Keep drum empty. Supervise the full hold and cooling.":a.calState==CalibrationState::Review?"Wait for live BT below the verification band.":"Save only after cooling to 50 C or less.");
   else snprintf(note,sizeof note,"%s",a.message.c_str());
+  char prediction[112]{},measured[48]{};
+  if(a.verificationPeak>0)snprintf(measured,sizeof measured," | Verification peak %.1f C",a.verificationPeak);
+  if(p.stune&&a.stune.ready&&a.stunePreview.peak>0&&a.standardPreview.peak>0)
+   snprintf(prediction,sizeof prediction,"Predicted peak  sTune %.1f C | Standard %.1f C",a.stunePreview.peak,a.standardPreview.peak);
+  else snprintf(prediction,sizeof prediction,"RMSE %.2f C | held out: heat %.2f C, off %.2f C",a.modelRmse,fit.predictOn,fit.predictOff);
   lv_label_set_text_fmt(verifySummary,"Run %lu | %s | BT %.1f C | %lu s left in phase\n"
    "Baseline %.1f C | peak %.1f C | after heat off %.1f C\n"
    "Diagnostic K %.3f | tau %.1f s | delay %.1f s | R2 %.5f\n"
-   "RMSE %.2f C | held out: heat %.2f C, off %.2f C\n"
+   "%s%s\n"
    "%s: %.0f +/- %.0f C for %u s | verification max %u s\n"
    "Fan %.0f%% | heat cap %.0f%% | trip above %.0f C or at %.0f C\n%s",
    (unsigned long)a.runId,calibrationStateName(a.calState),core.temp,(unsigned long)a.phaseLeft(now),
-   a.baselineTemp,a.peak,a.offPeak,a.modelGain,a.modelTau,a.modelDelay,a.modelR2,a.modelRmse,fit.predictOn,fit.predictOff,
-   controllerName(ControllerKind(p.kind)),p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),
-   p.fan,p.heat,p.verifyTarget+10,p.tempLimit,note);
+   a.baselineTemp,a.peak,a.offPeak,a.modelGain,a.modelTau,a.modelDelay,a.modelR2,prediction,measured,
+   calibrationLabel(p),p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),
+   p.fan,p.heat,p.verifyLimit(),p.tempLimit,note);
  }
  if(currentPage==19){
   const bool allowed=core.meterPairingAllowed(now);
@@ -925,8 +941,12 @@ void render(){
   button(body,"Cancel test + cool",16,280,246,513,true,54);saveTest=button(body,"Save test settings",276,280,246,514,false,54);button(body,"PID presets",538,280,246,502,false,54);
  }
  if(currentPage==15){
-  text(body,"EMPTY-DRUM TEST LIMITS",16,0,550,28);button(body,"Controller",594,0,190,522,false,44);
-  char kind[120];snprintf(kind,sizeof kind,"%s | Start at or below 60 C. Proposed limits: review for your roaster.",controllerName(ControllerKind(screenCal.kind)));text(body,kind,16,52,768,14);
+  const char* methods[]={"Cubean PID","Standard PID_v1","LADRC (test)","sTune PI (test)"};
+  for(int i=0;i<4;++i){
+   auto* choice=button(body,methods[i],16+i*194,0,186,526+i,false,44);
+   if(i==(screenCal.stune?3:screenCal.kind))lv_obj_set_style_border_width(choice,3,0);
+  }
+  char kind[126];snprintf(kind,sizeof kind,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());text(body,kind,16,52,768,14);
   for(int i=0;i<9;i++){char b[96];snprintf(b,sizeof b,"%s\n%.0f",calNames[i],calValue(i));button(body,b,16+(i%3)*260,86+(i/3)*64,248,530+i,false,56);}
   button(body,"Review and start test",16,286,768,520,false,48);
  }
@@ -935,15 +955,17 @@ void render(){
   auto &p=screenCal;char b[820];
   snprintf(b,sizeof b,"%s | EMPTY drum, supervise throughout. Start BT <= 60 C.\n"
    "Settle up to %u s for %u stable seconds, heat off. Drum on, fixed fan %.0f%%.\n"
-   "Pulse %.0f%% up to %u s; cut at %.0f C. Hard ceiling %.0f C.\n"
-   "Observe with HEAT OFF for %u s, then fit up to %u s.\n"
+   "Heat cap %.0f%% for test and saved preset. Pulse up to %u s.\n"
+   "Pulse ends at %.0f C. Hard ceiling %.0f C.\n"
+   "HEAT OFF for %u s. Model check up to %u s.%s\n"
    "Review within %u s. Verification requires a separate confirmation.\n"
-   "Hold %.0f +/- %.0f C for %u s; max %u s. Stop above %.0f C.\n"
+   "Hold %.0f +/- %.0f C for %u s within %u s. Stop above %.0f C.\n"
    "Cool to 50 C (up to %u s). Save separately after passing.\n"
    "Total ceiling: %u s (%u min %u s).",
-   controllerName(ControllerKind(p.kind)),unsigned(p.settle),unsigned(p.baselineSeconds),p.fan,p.heat,
-   unsigned(p.stepSeconds),p.tempLimit-5,p.tempLimit,unsigned(p.observe),unsigned(p.compute),unsigned(p.review),
-   p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),p.verifyTarget+10,unsigned(p.cool),
+   calibrationLabel(p),unsigned(p.settle),unsigned(p.baselineSeconds),p.fan,p.heat,
+   unsigned(p.stepSeconds),p.tempLimit-5,p.tempLimit,unsigned(p.observe),unsigned(p.compute),
+   p.stune?" Simulated hold must pass.":"",unsigned(p.review),
+   p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),p.verifyLimit(),unsigned(p.cool),
    unsigned(p.maxSeconds),unsigned(p.maxSeconds/60),unsigned(p.maxSeconds%60));
   text(body,b,16,49,768,16);
   button(body,"Drum empty - Start supervised test",16,276,768,521,false,58);

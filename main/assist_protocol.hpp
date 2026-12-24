@@ -27,6 +27,9 @@ inline bool preset(const cJSON*j,PidPreset&p){double kind;
  p.verified=false;return p.valid();
 }
 inline bool plan(const cJSON*j,CalibrationPlan&p){
+ const auto* option=get(j,"stune");
+ if(option&&!cJSON_IsBool(option))return false;
+ p.stune=cJSON_IsTrue(option);
  double kind;
  uint32_t value;
  auto fixed=[&](const char *name,uint32_t expected){return counter(j,name,value,expected,expected);};
@@ -45,10 +48,18 @@ inline cJSON* plan(const CalibrationPlan&p){
  n(j,"settleSeconds",p.settle);n(j,"observeSeconds",p.observe);n(j,"computeSeconds",p.compute);
  n(j,"reviewSeconds",p.review);n(j,"verifySeconds",p.verify);n(j,"coolSeconds",p.cool);
  n(j,"maxSeconds",p.maxSeconds);n(j,"heat",p.heat);n(j,"fan",p.fan);n(j,"tempLimit",p.tempLimit);
- n(j,"verifyTarget",p.verifyTarget);n(j,"band",p.band);n(j,"dwellSeconds",p.dwellSeconds);n(j,"kind",p.kind);
+ n(j,"verifyTarget",p.verifyTarget);n(j,"band",p.band);n(j,"dwellSeconds",p.dwellSeconds);n(j,"kind",p.kind);b(j,"stune",p.stune);
  return j;
 }
 inline void diagnostics(cJSON*j,const RoastAssist&a){
+ if(a.calPlan.stune&&a.stune.ready){
+  auto* t=cJSON_AddObjectToObject(j,"stune");const auto& x=a.stune;
+  n(t,"baselineKp",x.baselineKp);n(t,"baselineKi",x.baselineKi);
+  n(t,"kp",x.kp);n(t,"ki",x.ki);n(t,"delay",x.delay);
+  n(t,"tau",x.tau);n(t,"gain",x.gain);n(t,"seconds",x.seconds);
+  n(t,"predictedPeak",a.stunePreview.peak);n(t,"baselinePeak",a.standardPreview.peak);
+  b(t,"predictedHold",a.stunePreview.held);b(t,"baselineHold",a.standardPreview.held);
+ }
  auto*d=cJSON_AddObjectToObject(j,"identification");
  const auto &f=a.fit;
  b(d,"evaluated",a.fitEvaluated);b(d,"supported",a.modelSupported);

@@ -18,13 +18,15 @@ struct CalibrationPlan {
     float heat=30, fan=30, tempLimit=140, verifyTarget=90, band=2;
     uint32_t dwellSeconds=30;
     int kind=1;
+    bool stune=false; // Optional calibration for PID_v1. Never a fourth controller.
+    float verifyLimit() const {return verifyTarget+(stune?band:10.f);}
     uint32_t minimum() const { return overhead+stepSeconds; }
     bool valid() const {
         auto whole=[](float v,int low,int high){return std::isfinite(v)&&v>=low&&v<=high&&std::floor(v)==v;};
         return baselineSeconds>=30&&baselineSeconds<=120&&stepSeconds>=180&&stepSeconds<=600&&
                maxSeconds>=minimum()&&maxSeconds<=maxTotal&&whole(heat,5,40)&&whole(fan,10,100)&&
                whole(tempLimit,100,220)&&whole(verifyTarget,80,int(tempLimit)-15)&&whole(band,1,3)&&
-               dwellSeconds>=15&&dwellSeconds<=90&&kind>=0&&kind<=2;
+               dwellSeconds>=15&&dwellSeconds<=90&&kind>=0&&kind<=2&&(!stune||kind==1);
     }
 };
 enum class CalibrationState:uint8_t {Idle=0,Baseline=1,Step=2,Fit=3,Review=4,Verify=5,

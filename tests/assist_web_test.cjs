@@ -10,7 +10,7 @@ await page.routeWebSocket('**/ws',ws=>{socket=ws;ws.onMessage(raw=>{const q=JSON
  if(q.op==='profileStart'){a.profileState='running';a.busy=true;model.controlRevision++}
  if(q.op==='profilePause'){a.profileState='paused';model.controlRevision++}
  if(q.op==='profileResume'){a.profileState='running';model.controlRevision++}
- if(q.op==='calibrationStart'){a.calibrationState='settling';a.runId=8;a.busy=true;a.calibrationPlan=q.plan;model.controlRevision++}
+ if(q.op==='calibrationStart'){a.calibrationState='settling';a.runId=a.runId?a.runId+1:8;a.busy=true;a.calibrationPlan=q.plan;a.failedChecks=[];model.controlRevision++}
  if(q.op==='calibrationVerify'){a.calibrationState='verifying';a.canVerify=false;model.controlRevision++}
  if(q.op==='calibrationData'){
   const end=Math.min(4801,q.offset+180);
@@ -30,6 +30,7 @@ for(const [key,bad,valid] of [['baselineSeconds','29','60'],['stepSeconds','601'
  await field.fill(valid);assert(!await page.locator('#calSupervised').isChecked());
 }
 const summary=await page.locator('#calReview').textContent();
+assert(summary.includes('Stop above 100°C'));
 for(const word of ['4200 s','300 s','1200 s','600 s','90 s','420 s','135°C','140°C'])assert(summary.includes(word),word);
 await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
 const start=requests.find(q=>q.op==='calibrationStart');assert.deepStrictEqual(start.plan,{settleSeconds:300,observeSeconds:1200,computeSeconds:90,reviewSeconds:300,verifySeconds:420,coolSeconds:1200,kind:1,baselineSeconds:60,stepSeconds:600,heat:30,fan:30,tempLimit:140,verifyTarget:90,band:2,dwellSeconds:30,maxSeconds:4200});
@@ -54,5 +55,46 @@ assert(exp.runId===8&&exp.samples.length===4801&&exp.samples[4800][0]===4800.017
 assert(exp.columns.length===6&&requests.filter(q=>q.op==='calibrationData').length===27);
 assert(exp.details.failedChecks.length===1&&!exp.details.candidate);
 console.log('PASS: timing/plan guardrails, separate review, failed verification, disabled Save, 4801-row JSON download with 27 pages');
+const method=page.locator('#calKind');
+assert.equal(await method.inputValue(),'1');
+assert(await page.locator('#calTuneHint').isHidden());
+await page.locator('#calEmpty').check();await page.locator('#calSupervised').check();
+await method.selectOption('stune');
+assert(!await page.locator('#calEmpty').isChecked()&&!await page.locator('#calSupervised').isChecked());
+assert(await page.locator('#calTuneHint').isVisible());
+assert((await page.locator('#calReview').textContent()).includes('sTune PI (test)'));
+assert((await page.locator('#calReview').textContent()).includes('Stop above 92°C'));
+await page.locator('#cal-band').fill('1');
+assert((await page.locator('#calReview').textContent()).includes('Stop above 91°C'));
+await page.locator('#cal-band').fill('2');
+await page.locator('#calStart').click();assert.equal(startCount(),1);
+await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
+assert.equal(startCount(),2);
+assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true});
+await method.selectOption('0'); // Viewing another draft cannot change the reviewed run.
+Object.assign(a,{calibrationState:'review_verification',phaseRemaining:280,candidateReady:true,canVerify:true,
+ candidate:{...ac,verified:false,kp:1.7,ki:.003},stune:{baselineKp:.7,baselineKi:.002,kp:1.7,ki:.003,gain:6,tau:220,delay:8,seconds:103,baselinePeak:93.1,predictedPeak:90.9}});
+socket.send(JSON.stringify(model));
+await page.locator('#calVerifyCheck').waitFor({state:'visible'});
+assert((await page.locator('#calVerifyPlan').textContent()).includes('sTune PI (test)'));
+assert((await page.locator('#calVerifyPlan').textContent()).includes('Stop above 92°C'));
+const comparison=await page.locator('#calResult').textContent();
+assert(comparison.includes('Standard rule · Kp 0.7000')&&comparison.includes('sTune PI (test) · Kp 1.7000'));
+assert(comparison.includes('Predicted peak · sTune 90.9°C · Standard 93.1°C'));
+assert(await page.locator('#calVerify').isDisabled()&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
+assert.equal(requests.filter(q=>q.op==='calibrationVerify').length,1);
+await page.locator('#calVerifyCheck').check();await page.locator('#calVerify').click();
+await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('verifying'));
+a.model.verificationPeak=90.3;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('Verification peak 90.3°C'));
+Object.assign(a,{calibrationState:'cancelled',busy:false,canVerify:false,candidateReady:false});
+delete a.candidate;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('cancelled'));
+await page.waitForFunction(()=>document.querySelector('#calResult').textContent.includes('Measured verification peak 90.3°C'));
+const secondFile=page.waitForEvent('download');await page.locator('#calExport').click();
+const secondRun=JSON.parse(fs.readFileSync(await (await secondFile).path(),'utf8'));
+assert.equal(secondRun.runId,9);assert.deepStrictEqual(secondRun.details.stune,a.stune);
+assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true});
+console.log('PASS: sTune is opt-in, preserves limits, requires fresh supervision and exports both sets of gains');
 fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(__dirname,'../docs/v092/web-assist-mobile.png'),fullPage:true});assert(await page.locator('#profileChart').evaluate(e=>e.getBoundingClientRect().height===210));assert.deepStrictEqual(errors,[]);console.log('PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout');await browser.close();server.close();})().catch(e=>{console.error(e);process.exit(1)});

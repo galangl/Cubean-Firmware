@@ -1,6 +1,8 @@
 #pragma once
 #include "controllers.hpp"
 #include "thermal_response.hpp"
+#include "vendor/stune/direct_ip.hpp"
+#include "stune_preview.hpp"
 #include "arc.hpp"
 #include <array>
 #include <algorithm>
@@ -58,6 +60,8 @@ struct RoastAssist{
  size_t stepFirst=0;
  Pulse pulse;
  ResponseFit fit;
+ STuneResult stune;
+ HoldPreview standardPreview,stunePreview;
  Problems failures;
  uint64_t calClock=0,calEnded=0;
  uint32_t stableSpan=0,baselineN=0;
@@ -152,9 +156,10 @@ struct RoastAssist{
  }
  template<class C>std::string calibrate(C&c,const CalibrationPlan&p,uint64_t now){
   if(!p.valid())return "Invalid calibration limits or insufficient total time";
+  if(p.stune&&!(p.heat<=c.pidMax))return "sTune step exceeds the configured heat ceiling";
   if(!c.canIdle()||c.armed||c.maintenance||c.fault||!c.fresh(now)||c.panelLive(now)||c.temp>60)return "Start empty-drum calibration idle with healthy BT at or below 60 C";
   calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
-  failures.clear();fit={};pulse={};candidate=PidPreset{};
+  failures.clear();fit={};stune={};standardPreview={};stunePreview={};pulse={};candidate=PidPreset{};
   beforeCal=PidPreset::capture(c);previousSetpoint=c.setpoint;calPlan=p;
   calStarted=calClock=now;calEnded=0;lastCalSample=0;inBand=0;stepFirst=0;manualChanges=0;
   stableSpan=baselineN=0;baselineTemp=baselineSd=baselineDrift=baselineSlope=0;
@@ -256,15 +261,33 @@ struct RoastAssist{
   const float ti=calPlan.kind==0?std::min(.8f*modelTau,1.5f*(lambda+modelDelay)):
                                  std::min(modelTau,4*(lambda+modelDelay));
   candidate.ki=candidate.kp/ti;candidate.kd=0;
+  if(calPlan.stune){
+   stune.baselineKp=candidate.kp;stune.baselineKi=candidate.ki;
+   if(!stuneDirectIP(calSamples,fit,calPlan,baselineSd,stune,failures))return;
+   candidate.kp=stune.kp;candidate.ki=stune.ki;
+  }
   candidate.limit=calPlan.heat;candidate.slew=std::min(beforeCal.slew,5.f);
   candidate.control.wc=std::clamp(1/lambda,.001f,.03f);
   candidate.control.wo=std::min(.5f/(candidate.control.periodMs/1000),candidate.control.wc*5);
   candidate.control.preheatFan=calPlan.fan;
   candidate.testedLow=calPlan.verifyTarget-calPlan.band;candidate.testedHigh=calPlan.verifyTarget+calPlan.band;
   candidate.testedFan=calPlan.fan;candidate.verified=false;
-  std::snprintf(candidate.name,sizeof candidate.name,"Empty drum %.0f C / %.0f%% fan #%lu",calPlan.verifyTarget,calPlan.fan,(unsigned long)runId);
+  std::snprintf(candidate.name,sizeof candidate.name,"%s %.0f C / %.0f%% fan #%lu",calPlan.stune?"sTune PI (test)":"Empty drum",calPlan.verifyTarget,calPlan.fan,(unsigned long)runId);
   std::strcpy(candidate.scope,"preheat");candidate.revision=runId;
   if(!candidate.valid())problem(failures,"Unsupported Kp %.4g Ki %.4g (0..100), b0 %.5g (0.0001..10)",candidate.kp,candidate.ki,candidate.control.b0);
+ }
+ bool checkStune(float bt){
+  if(!calPlan.stune)return true;
+  auto preview=[&](float kp,float ki){
+   return previewHold(calPlan,fit.full,baselineTemp,bt,candidate.control.periodMs,candidate.slew,kp,ki);
+  };
+  standardPreview=preview(stune.baselineKp,stune.baselineKi);
+  stunePreview=preview(candidate.kp,candidate.ki);
+  if(!stune.ready||!std::isfinite(stunePreview.peak)||stunePreview.peak>calPlan.verifyLimit())
+   problem(failures,"sTune predicted peak %.2f C exceeds %.1f C",stunePreview.peak,calPlan.verifyLimit());
+  else if(!stunePreview.held)
+   problem(failures,"sTune model did not hold within %u s",unsigned(calPlan.verify));
+  return failures.empty();
  }
  float minimumVerify(float bt)const{
   // Optimistic earliest entry at the approved maximum command, plus the
@@ -281,7 +304,12 @@ struct RoastAssist{
  }
  template<class C>std::string verify(C&c,uint64_t now,uint32_t requested){
   if(requested!=runId||!canVerify(c,now))return "Verification blocked: review this run, live BT, time and limits";
-  clock(now);candidate.install(c);temporaryGains=true;c.setpoint=calPlan.verifyTarget;
+  clock(now);
+  if(!checkStune(c.temp)){
+   failCalibration(c,"sTune forecast failed at current BT; cooling");
+   return message;
+  }
+  candidate.install(c);temporaryGains=true;c.setpoint=calPlan.verifyTarget;
   c.startController(now);inBand=0;verificationPeak=c.temp;
   phase(Phase::Verify,now,"Supervised hold in progress; temporary gains only");return {};
  }
@@ -300,8 +328,8 @@ struct RoastAssist{
   if(c.panelLive(now))failures.emplace_back("Original panel live 1; require 0");
   if(ms>=p.maxSeconds*1000)problem(failures,"Total %.2f s; limit %u s",ms*.001,unsigned(p.maxSeconds));
   if(c.temp>=p.tempLimit)problem(failures,"BT %.3f C; must be below %.1f C",c.temp,p.tempLimit);
-  if(calState==Phase::Verify&&c.temp>p.verifyTarget+10)
-   problem(failures,"Verification peak %.3f C; max %.1f C",verificationPeak,p.verifyTarget+10);
+  if(calState==Phase::Verify&&c.temp>p.verifyLimit())
+   problem(failures,"Verification peak %.3f C; max %.1f C",verificationPeak,p.verifyLimit());
   if(calState!=Phase::Cooling&&(c.drum!=2||c.fan!=p.fan||c.cooling))
    problem(failures,"Airflow fan %u%% drum %u cooling %u; require %.0f%% / 2 / 0",unsigned(c.fan),unsigned(c.drum),unsigned(c.cooling),p.fan);
   if(calState!=Phase::Verify&&c.heat!=(calState==Phase::Step?p.heat:0))
@@ -357,6 +385,9 @@ struct RoastAssist{
    if(!failures.empty()){failCalibration(c,"Unsupported response; no candidate");return;}
    modelSupported=true;propose();
    if(!failures.empty()){failCalibration(c,"Unsupported controller settings");return;}
+   if(!checkStune(std::min(c.temp,p.verifyTarget-p.band))){
+    failCalibration(c,"sTune forecast failed; settings retained");return;
+   }
    candidateReady=true;phase(Phase::Review,now,"Heat off. Review candidate and explicitly start verification");++c.controlRevision;
   }else if(calState==Phase::Review){
    minVerifyTime=minimumVerify(c.temp);
