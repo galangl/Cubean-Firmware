@@ -70,6 +70,7 @@ inline void diagnostics(cJSON*j,const RoastAssist&a){
   n(d,"plannedOffSeconds",a.calPlan.observeSeconds(a.pulse.off-a.pulse.on));
  n(d,"peakC",a.peak);n(d,"offPeakC",a.offPeak);n(d,"minimumVerifySeconds",a.minVerifyTime);
  if(a.fitEvaluated){
+  if(f.onsetDelay>0)n(d,"onsetDelaySeconds",f.onsetDelay);
   n(d,"riseC",f.rise);n(d,"elapsedAfterDelay",f.coverage);n(d,"requiredSeconds",1.5*f.full.tau);
   n(d,"heatR2",f.onR2);n(d,"heatRmse",f.onRmse);n(d,"offRmse",f.offRmse);
   n(d,"rmseLimit",std::max(1.5f,.06f*f.rise));

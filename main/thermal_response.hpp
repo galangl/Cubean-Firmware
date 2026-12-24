@@ -106,13 +106,51 @@ struct ResponseFit {
     Moments all,training;
     unsigned trial=0,pass=0;
     float tau=0,delay=0;
+    float onsetCandidate=0,onsetDelay=0;
     // A reading exactly on the switch can precede or follow the write.
     // Use its recorded output to disambiguate this one timestamp.
     bool duringHeat(const CalibrationSample &r)const {
         return r.ms<pulse.off||(r.ms==pulse.off&&r.heat!=0);
     }
     bool held(const CalibrationSample &r)const {return duringHeat(r)?r.ms>=heldOn:r.ms>=heldOff;}
-    bool prepare(const Trace &trace,size_t first,const Pulse &input,float base,const CalibrationPlan &plan,Problems &why){
+    // A single exponential can fit a long decay well yet miss a short lag.
+    // Look only at the start of the training pulse. A threshold crossing by
+    // itself could just be a slow ramp that started as soon as heat came on.
+    float measuredOnset(const Trace &trace,float sd)const {
+        if(!(sd>=0&&sd<=1))return 0;
+        const double noise=std::max(.15,3.*sd);
+        constexpr unsigned needed=8;
+        unsigned quiet=0,n=0;
+        uint32_t prior=pulse.on;
+        double crossing=0,sx=0,sy=0,sxx=0,sxy=0,syy=0;
+        for(size_t i=begin;i<end;++i){
+            const auto &r=trace[i];
+            if(r.ms>=heldOn||r.ms-prior>2500)return 0;
+            prior=r.ms;
+            const double t=(r.ms-pulse.on)*.001,y=r.bt-baseline;
+            if(!n){
+                if(t>=maxDelay||y < -noise)return 0;
+                if(y<=noise){++quiet;continue;}
+                if(quiet<3)return 0;
+                crossing=t;
+            }
+            // Reject an isolated spike or a return to the noise band.
+            if(y<=noise)return 0;
+            sx+=t;sy+=y;sxx+=t*t;sxy+=t*y;syy+=y*y;
+            if(++n==needed){
+                const double xx=n*sxx-sx*sx,xy=n*sxy-sx*sy,yy=n*syy-sy*sy;
+                if(!(xx>0&&xy>0&&yy>0&&xy*xy>=.90*xx*yy))return 0;
+                const double slope=xy/xx,intercept=(sx-sy/slope)/n;
+                // Require a substantial rise whose extrapolation also shows
+                // a lag. Retain the measured crossing for the model.
+                if(slope*(t-crossing)<std::max(.5,2*noise)||
+                   intercept<2||intercept>crossing)return 0;
+                return float(crossing);
+            }
+        }
+        return 0;
+    }
+    bool prepare(const Trace &trace,size_t first,const Pulse &input,float base,const CalibrationPlan &plan,Problems &why,float baselineSd=NAN){
         *this=ResponseFit{};
         begin=index=first;end=trace.size();pulse=input;baseline=base;
         if(begin>=end||!pulse.level||pulse.off<=pulse.on){
@@ -145,6 +183,7 @@ struct ResponseFit {
         rise=trace[begin+heating-1].bt-base;
         heldOn=pulse.on+(pulse.off-pulse.on)*8/10;
         heldOff=pulse.off+(prior-pulse.off)*7/10;
+        if(plan.stune)onsetCandidate=measuredOnset(trace,baselineSd);
         return true;
     }
     static void consider(Estimate &best,const Moments &m,float t,float d){
@@ -157,13 +196,14 @@ struct ResponseFit {
     // separate fine grid around each solution. Delays include both endpoints.
     bool advance(const Trace &trace){
         if(pass>=3)return true;
+        const unsigned delays=onsetDelay>0?1:(pass==0?16:9);
         if(index==begin){
             if(pass==0){
-                tau=trial/16==48?maxTau:minTau*std::pow(maxTau/minTau,float(trial/16)/48);
-                delay=4*(trial%16);
+                tau=trial/delays==48?maxTau:minTau*std::pow(maxTau/minTau,float(trial/delays)/48);
+                delay=onsetDelay>0?onsetDelay:4*(trial%16);
             }else{
-                tau=std::clamp(seed.tau*(1.f+.015f*(int(trial/9)-8)),minTau,maxTau);
-                delay=std::clamp(seed.delay+float(int(trial%9)-4),0.f,maxDelay);
+                tau=std::clamp(seed.tau*(1.f+.015f*(int(trial/delays)-8)),minTau,maxTau);
+                delay=onsetDelay>0?onsetDelay:std::clamp(seed.delay+float(int(trial%9)-4),0.f,maxDelay);
             }
         }
         PulseResponse response(pulse,tau,delay);
@@ -177,8 +217,18 @@ struct ResponseFit {
         if(pass!=2)consider(full,all,tau,delay);
         if(pass!=1)consider(train,training,tau,delay);
         index=begin;all=training={};
-        if(++trial==(pass==0?49*16:17*9)){
+        if(++trial==(pass==0?49:17)*delays){
             ++pass;trial=0;seed=pass==1?full:train;
+            // Only recover two lower-bound delays with independent evidence.
+            // Recompute both gains and time constants from scratch. Keep the
+            // same held-out data, per-tick work limit, deadline and assessment.
+            auto zeroDelay=[](const Estimate &e){
+                return e.found()&&e.delay==0&&e.tau>minTau&&e.tau<maxTau&&e.gain>0&&e.gain<30;
+            };
+            if(pass==3&&onsetDelay==0&&onsetCandidate>0&&zeroDelay(full)&&zeroDelay(train)){
+                onsetDelay=onsetCandidate;
+                full=train=seed={};pass=0;
+            }
         }
         return pass==3;
     }

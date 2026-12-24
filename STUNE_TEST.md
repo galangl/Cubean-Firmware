@@ -1,6 +1,14 @@
-# VIEWE S31 Full 0.11.10-stune2
+# VIEWE S31 Full 0.11.10-stune3
 
 Experimental build based on 0.11.9-fc6-web1. Use only on the existing VIEWE S31 Full layout. The OTA is an application image for the Update page. Refresh the dashboard after reboot. The default selection remains Standard PID_v1. No calibration starts at boot.
+
+## What changed in sTune 3
+
+If the full and training fits both estimate zero delay, sTune checks the first part of the heat pulse for a sustained rise. It requires at least three quiet readings followed by eight readings above the larger of 0.15 °C and three baseline standard deviations. A line fitted to the rise must have a clear positive slope and extrapolate back to a delayed start. An immediate ramp, a spike or an ambiguous onset leaves the zero-delay rejection in place.
+
+When that check passes, the firmware uses the first sustained crossing as a shared delay and refits gain and time constant separately for both datasets. The usual error, coverage, held-out prediction and parameter checks still apply. The dashboard and JSON export identify this case with `identification.onsetDelaySeconds`. The sTune moving-average delay is a separate estimate. Both timings must pass the simulated hold before review and again on confirmation. The display shows the higher of the two peak predictions for each controller.
+
+The additional fit runs with heat off, within the existing analysis deadline. Standard calibration, heat limits and the separate Verify and Save steps are unchanged.
 
 ## Calibration heat step
 

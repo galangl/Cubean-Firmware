@@ -1316,6 +1316,7 @@ function renderAssistDetails(){
   result.push('Baseline '+f(d.baselineC)+'°C · peak '+f(d.peakC)+'°C · after heater off '+f(d.offPeakC)+'°C');
  }
  if(d.evaluated){
+  if(d.onsetDelaySeconds>0)result.push('Both fits returned zero delay. Refitted using the first sustained rise at '+f(d.onsetDelaySeconds,1)+' s.');
   result.push(`Diagnostic fit: K ${f(m.gain,3)} °C/% · tau ${f(m.tau,1)} s · delay ${f(m.delay,1)} s`,
    `RMSE ${f(m.rmse)}°C · R² ${f(m.r2,5)} · heating R² ${f(d.heatR2,5)}`,
    `Held-out RMSE: heating ${f(d.heldHeatRmse)}°C · off ${f(d.heldOffRmse)}°C`,
@@ -1328,6 +1329,7 @@ function renderAssistDetails(){
    `Standard rule · Kp ${f(t.baselineKp,4)} · Ki ${f(t.baselineKi,5)}`,
    `sTune PI (test) · Kp ${f(t.kp,4)} · Ki ${f(t.ki,5)}`,
    `sTune estimate at ${f(t.seconds,1)} s · gain ${f(t.gain,3)} °C/% · tau ${f(t.tau,1)} s · delay ${f(t.delay,1)} s`);
+  if(d.onsetDelaySeconds>0&&t.predictedPeak>0)result.push('Both delay estimates must pass the hold check. Peaks show the higher prediction.');
   if(t.predictedPeak>0&&t.baselinePeak>0)
    result.push(`Predicted peak · sTune ${f(t.predictedPeak,1)}°C · Standard ${f(t.baselinePeak,1)}°C`);
  }

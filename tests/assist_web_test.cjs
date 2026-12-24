@@ -95,6 +95,7 @@ assert.equal(startCount(),2);
 assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true,heat:80});
 await method.selectOption('0'); // Viewing another draft cannot change the reviewed run.
 Object.assign(a,{calibrationState:'review_verification',phaseRemaining:280,candidateReady:true,canVerify:true,
+ identification:{evaluated:true,onsetDelaySeconds:6},
  candidate:{...ac,verified:false,kp:1.7,ki:.003},stune:{baselineKp:.7,baselineKi:.002,kp:1.7,ki:.003,gain:6,tau:220,delay:8,seconds:103,baselinePeak:93.1,predictedPeak:90.9}});
 socket.send(JSON.stringify(model));
 await page.locator('#calVerifyCheck').waitFor({state:'visible'});
@@ -104,6 +105,7 @@ assert((await page.locator('#calVerifyPlan').textContent()).includes('heat cappe
 const comparison=await page.locator('#calResult').textContent();
 assert(comparison.includes('Standard rule · Kp 0.7000')&&comparison.includes('sTune PI (test) · Kp 1.7000'));
 assert(comparison.includes('Predicted peak · sTune 90.9°C · Standard 93.1°C'));
+assert(comparison.includes('first sustained rise at 6.0 s')&&comparison.includes('higher prediction'));
 assert(await page.locator('#calVerify').isDisabled()&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
 assert.equal(requests.filter(q=>q.op==='calibrationVerify').length,1);
 await page.locator('#calVerifyCheck').check();await page.locator('#calVerify').click();
@@ -117,6 +119,7 @@ await page.waitForFunction(()=>document.querySelector('#calResult').textContent.
 const secondFile=page.waitForEvent('download');await page.locator('#calExport').click();
 const secondRun=JSON.parse(fs.readFileSync(await (await secondFile).path(),'utf8'));
 assert.equal(secondRun.runId,9);assert.deepStrictEqual(secondRun.details.stune,a.stune);
+assert.equal(secondRun.details.identification.onsetDelaySeconds,6);
 assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true,heat:80});
 console.log('PASS: sTune is opt-in, preserves limits, requires fresh supervision and exports both sets of gains');
 fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}

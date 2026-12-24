@@ -279,7 +279,19 @@ struct RoastAssist{
  bool checkStune(float bt){
   if(!calPlan.stune)return true;
   auto preview=[&](float kp,float ki){
-   return previewHold(calPlan,fit.full,baselineTemp,bt,candidate.control.periodMs,candidate.slew,kp,ki);
+   auto predict=[&](const Estimate& plant){
+    return previewHold(calPlan,plant,baselineTemp,bt,candidate.control.periodMs,candidate.slew,kp,ki);
+   };
+   auto result=predict(fit.full);
+   if(fit.onsetDelay>0&&stune.delay!=fit.full.delay){
+    // sTune's moving average can register the rise later. Treat its
+    // timing as a second veto, never as a substitute for the measured fit.
+    auto alternate=fit.full;alternate.delay=stune.delay;
+    const auto other=predict(alternate);
+    result.held=result.held&&other.held;
+    result.peak=std::isfinite(other.peak)?std::max(result.peak,other.peak):other.peak;
+   }
+   return result;
   };
   standardPreview=preview(stune.baselineKp,stune.baselineKi);
   stunePreview=preview(candidate.kp,candidate.ki);
@@ -395,7 +407,7 @@ struct RoastAssist{
    }
   }else if(calState==Phase::Observe){
    if(age>=phaseLimit()*1000){
-    if(!fit.prepare(calSamples,stepFirst,pulse,baselineTemp,p,failures)){
+    if(!fit.prepare(calSamples,stepFirst,pulse,baselineTemp,p,failures,baselineSd)){
      failCalibration(c,"Insufficient fixed-airflow observations");return;
     }
     phase(Phase::Fit,now,"Heat off; testing model on withheld readings");
