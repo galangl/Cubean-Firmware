@@ -19,12 +19,20 @@ struct CalibrationPlan {
     uint32_t dwellSeconds=30;
     int kind=1;
     bool stune=false; // Optional calibration for PID_v1. Never a fourth controller.
+    unsigned maxHeat() const {return stune?80u:40u;}
+    bool highStep() const {return stune&&heat>40;}
+    // If high power ends early, spend the unused seconds observing decay.
+    // This never lengthens the reviewed step + observation budget.
+    uint32_t observeSeconds(uint32_t pulseMs) const {
+        const uint32_t budgetMs=stepSeconds*1000;
+        return observe+(highStep()&&pulseMs<budgetMs?(budgetMs-pulseMs)/1000:0);
+    }
     float verifyLimit() const {return verifyTarget+(stune?band:10.f);}
     uint32_t minimum() const { return overhead+stepSeconds; }
     bool valid() const {
         auto whole=[](float v,int low,int high){return std::isfinite(v)&&v>=low&&v<=high&&std::floor(v)==v;};
         return baselineSeconds>=30&&baselineSeconds<=120&&stepSeconds>=180&&stepSeconds<=600&&
-               maxSeconds>=minimum()&&maxSeconds<=maxTotal&&whole(heat,5,40)&&whole(fan,10,100)&&
+               maxSeconds>=minimum()&&maxSeconds<=maxTotal&&whole(heat,5,maxHeat())&&whole(fan,10,100)&&
                whole(tempLimit,100,220)&&whole(verifyTarget,80,int(tempLimit)-15)&&whole(band,1,3)&&
                dwellSeconds>=15&&dwellSeconds<=90&&kind>=0&&kind<=2&&(!stune||kind==1);
     }
@@ -130,8 +138,9 @@ struct ResponseFit {
         if(heating<150)problem(why,"Heating samples %u; minimum 150",heating);
         if(pulse.duration()<150)problem(why,"Heating %.2f s; minimum 150 s",pulse.duration());
         if(heating<.8f*pulse.duration())problem(why,"Heating samples %u; need >= %.0f (80%%)",heating,std::ceil(.8f*pulse.duration()));
-        if(offSpan<plan.observe-3)problem(why,"Heater-off %.1f s; need >= %u s",offSpan,unsigned(plan.observe-3));
-        if(decay<.8f*plan.observe)problem(why,"Heater-off samples %u; need >= %u",decay,unsigned(.8f*plan.observe));
+        const uint32_t requiredOff=plan.observeSeconds(pulse.off-pulse.on);
+        if(offSpan<requiredOff-3)problem(why,"Heater-off %.1f s; need >= %u s",offSpan,unsigned(requiredOff-3));
+        if(decay<.8f*requiredOff)problem(why,"Heater-off samples %u; need >= %u",decay,unsigned(.8f*requiredOff));
         if(!why.empty())return false;
         rise=trace[begin+heating-1].bt-base;
         heldOn=pulse.on+(pulse.off-pulse.on)*8/10;

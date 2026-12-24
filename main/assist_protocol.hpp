@@ -38,7 +38,7 @@ inline bool plan(const cJSON*j,CalibrationPlan&p){
         fixed("verifySeconds",p.verify)&&fixed("coolSeconds",p.cool)&&
         counter(j,"baselineSeconds",p.baselineSeconds,30,120)&&counter(j,"stepSeconds",p.stepSeconds,180,600)&&
         counter(j,"maxSeconds",p.maxSeconds,p.overhead+180,p.maxTotal)&&
-        field(j,"heat",p.heat,5,40,true)&&field(j,"fan",p.fan,10,100,true)&&
+        field(j,"heat",p.heat,5,p.maxHeat(),true)&&field(j,"fan",p.fan,10,100,true)&&
         field(j,"tempLimit",p.tempLimit,100,220,true)&&field(j,"verifyTarget",p.verifyTarget,80,205,true)&&
         field(j,"band",p.band,1,3,true)&&counter(j,"dwellSeconds",p.dwellSeconds,15,90)&&
         num(j,"kind",kind,0,2,true)&&(p.kind=int(kind),p.valid());
@@ -66,6 +66,8 @@ inline void diagnostics(cJSON*j,const RoastAssist&a){
  n(d,"baselineC",a.baselineTemp);n(d,"baselineSdC",a.baselineSd);n(d,"baselineDriftC",a.baselineDrift);
  n(d,"baselineTrendC",a.baselineSlope);n(d,"baselineSamples",a.baselineN);n(d,"windowSeconds",a.stableSpan*.001);
  n(d,"heaterStartMs",a.pulse.on);n(d,"heaterOffMs",a.pulse.off);n(d,"pulsePercent",a.pulse.level);
+ if(a.calPlan.highStep()&&a.pulse.off>a.pulse.on)
+  n(d,"plannedOffSeconds",a.calPlan.observeSeconds(a.pulse.off-a.pulse.on));
  n(d,"peakC",a.peak);n(d,"offPeakC",a.offPeak);n(d,"minimumVerifySeconds",a.minVerifyTime);
  if(a.fitEvaluated){
   n(d,"riseC",f.rise);n(d,"elapsedAfterDelay",f.coverage);n(d,"requiredSeconds",1.5*f.full.tau);

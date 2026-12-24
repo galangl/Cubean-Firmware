@@ -229,8 +229,11 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==517){presetIndex=std::min(int(core.assist.saved.presetCount)-1,presetIndex+1);rebuild=true;}
  else if(id==518){if(presetIndex>=0&&presetIndex<int(core.assist.saved.presetCount)){auto e=core.assist.applyPreset(core,core.assist.saved.presets[presetIndex]);core.notice=e.empty()?core.assist.message:e;++core.controlRevision;}}
  else if(id==519){auto p=PidPreset::capture(core);p.revision=core.controlRevision;std::snprintf(p.name,sizeof p.name,"Screen preset %lu",(unsigned long)p.revision);auto e=core.assist.savePreset(core,p);core.notice=e.empty()?core.assist.message:e;++core.controlRevision;}
- else if(id==520){currentPage=17;rebuild=true;}
- else if(id==521){auto e=core.assist.calibrate(core,screenCal,app_now());core.notice=e.empty()?core.assist.message:e;++core.controlRevision;if(e.empty())currentPage=14;rebuild=true;}
+ else if(id==520&&currentPage==15){
+  if(screenCal.stune&&screenCal.heat>core.pidMax)core.notice="Lower the step or configure Heat ceiling first in Advanced PID / ADRC.";
+  else {currentPage=17;rebuild=true;}
+ }
+ else if(id==521&&currentPage==17){auto e=core.assist.calibrate(core,screenCal,app_now());core.notice=e.empty()?core.assist.message:e;++core.controlRevision;if(e.empty())currentPage=14;rebuild=true;}
  else if(id==523){reviewedRun=core.assist.runId;resultPage=0;currentPage=18;rebuild=true;}
  else if(id==524){
   auto e=core.assist.verify(core,app_now(),reviewedRun);
@@ -242,10 +245,11 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
   // sTune chooses gains for Standard PID_v1. It is only a calibration choice.
   screenCal.stune=id==529;
   screenCal.kind=screenCal.stune?1:id-526;
+  if(screenCal.heat>screenCal.maxHeat())screenCal.heat=CalibrationPlan{}.heat;
   rebuild=true;
  }
  else if(id>=530&&id<539){calEdit=id-530;currentPage=12;rebuild=true;}
- else if(id==440&&calEdit>=0){const char*v=lv_textarea_get_text(numberInput);char*end;float f=strtof(v,&end);if(*end||!std::isfinite(f)||!setCalValue(calEdit,f))core.notice="Check limits: total must cover the heat step plus 3510 s (max 4800 s)";else{calEdit=-1;currentPage=15;rebuild=true;}}
+ else if(id==440&&calEdit>=0){const char*v=lv_textarea_get_text(numberInput);char*end;float f=strtof(v,&end);if(*end||!std::isfinite(f)||!setCalValue(calEdit,f))core.notice=calEdit==2?"Enter a whole heat percentage in the range shown.":"Check limits: total must cover the heat step plus 3510 s (max 4800 s)";else{calEdit=-1;currentPage=15;rebuild=true;}}
  else if(id==440){const char*value=lv_textarea_get_text(numberInput);char*end;float v=std::strtof(value,&end);if(end==value||*end||!std::isfinite(v))core.notice="Enter a valid number";else cmd=changeParameter(editParameter,v);}
  else if(id==441){currentPage=editCeiling?11:calEdit>=0?15:9;editCeiling=false;calEdit=-1;rebuild=true;}
  else if(id==11){themeId=(themeId+1)%4;rebuild=save=true;}
@@ -711,6 +715,10 @@ void refresh(lv_timer_t*){
   if(core.pid)lv_obj_add_state(controlDropdown,LV_STATE_DISABLED);else lv_obj_remove_state(controlDropdown,LV_STATE_DISABLED);
   lv_label_set_text(holdLabel,core.pid?"Hold OFF / heat off":"Enable temp hold");
   lv_label_set_text_fmt(settingsLabel,"%s | Target %.0f C | %s",controllerName(ControllerKind(core.control.kind)),core.setpoint,core.pid?"Turn hold off to edit settings":"Settings apply and save after each edit");
+ }else if(currentPage==15){
+  if(screenCal.stune&&screenCal.heat>core.pidMax)
+   lv_label_set_text_fmt(settingsLabel,"Heat ceiling %.4g%%. Lower the step or set Heat ceiling in Advanced PID / ADRC first.",core.pidMax);
+  else lv_label_set_text_fmt(settingsLabel,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());
  }else if(currentPage==11){
   lv_label_set_text(planLabel,pickFast?"Fast ramp: ON":"PID only");
   if(pickHold)lv_label_set_text_fmt(minutesLabel,"Hold %d min",pickHold);
@@ -946,8 +954,13 @@ void render(){
    auto* choice=button(body,methods[i],16+i*194,0,186,526+i,false,44);
    if(i==(screenCal.stune?3:screenCal.kind))lv_obj_set_style_border_width(choice,3,0);
   }
-  char kind[126];snprintf(kind,sizeof kind,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());text(body,kind,16,52,768,14);
-  for(int i=0;i<9;i++){char b[96];snprintf(b,sizeof b,"%s\n%.0f",calNames[i],calValue(i));button(body,b,16+(i%3)*260,86+(i/3)*64,248,530+i,false,56);}
+  settingsLabel=text(body,"",16,52,768,14);
+  for(int i=0;i<9;i++){
+   char b[96];
+   if(i==2)snprintf(b,sizeof b,"Heat step (5-%u%%)\n%.0f%%",screenCal.maxHeat(),screenCal.heat);
+   else snprintf(b,sizeof b,"%s\n%.0f",calNames[i],calValue(i));
+   button(body,b,16+(i%3)*260,86+(i/3)*64,248,530+i,false,56);
+  }
   button(body,"Review and start test",16,286,768,520,false,48);
  }
  if(currentPage==17){
@@ -956,14 +969,17 @@ void render(){
   snprintf(b,sizeof b,"%s | EMPTY drum, supervise throughout. Start BT <= 60 C.\n"
    "Settle up to %u s for %u stable seconds, heat off. Drum on, fixed fan %.0f%%.\n"
    "Heat cap %.0f%% for test and saved preset. Pulse up to %u s.\n"
-   "Pulse ends at %.0f C. Hard ceiling %.0f C.\n"
-   "HEAT OFF for %u s. Model check up to %u s.%s\n"
+   "Cut at %.0f C%s. Hard ceiling %.0f C.\n"
+   "%s"
+   "HEAT OFF for %u s%s. Model check up to %u s.%s\n"
    "Review within %u s. Verification requires a separate confirmation.\n"
    "Hold %.0f +/- %.0f C for %u s within %u s. Stop above %.0f C.\n"
    "Cool to 50 C (up to %u s). Save separately after passing.\n"
    "Total ceiling: %u s (%u min %u s).",
    calibrationLabel(p),unsigned(p.settle),unsigned(p.baselineSeconds),p.fan,p.heat,
-   unsigned(p.stepSeconds),p.tempLimit-5,p.tempLimit,unsigned(p.observe),unsigned(p.compute),
+   unsigned(p.stepSeconds),p.tempLimit-5,p.highStep()?" or earlier based on measured rise":"",
+   p.tempLimit,p.highStep()?"Unused pulse time adds to heat-off. Need 150 s and 150 samples.\n":"",
+   unsigned(p.observe),p.highStep()?" minimum":"",unsigned(p.compute),
    p.stune?" Simulated hold must pass.":"",unsigned(p.review),
    p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),p.verifyLimit(),unsigned(p.cool),
    unsigned(p.maxSeconds),unsigned(p.maxSeconds/60),unsigned(p.maxSeconds%60));
@@ -1013,8 +1029,13 @@ void render(){
    cancelHeatBtn=button(body,"Cancel preheat / heat OFF",408,292,376,402,true,46);
    button(body,"New roast",271,348,246,403,false,56);
   }else{numberInput=input;
-   button(body,"Apply & save",408,44,376,440,false,58);
-   text(body,editCeiling?"Saved ceiling for all automatic heat.\n80 allows the full fast ramp.\nA lower setting limits the ramp.\nSaving never starts heat.":calEdit>=0?"Edit the proposed test limit.\nThis does not start heating.\nReview all limits before Start.":editParameter==7?"b0: degrees C/s per heater %.\nEstimate from a measured response.\n0 leaves ADRC unconfigured.":editParameter==8||editParameter==9?"Bandwidth in radians/second.\nObserver must be at least as fast\nas control bandwidth.":editParameter==14?"Target temperature in Celsius.\nChanging the target does not\nstart heating.":"Changes apply to the selected\ncontroller and save on the device.\nTurn temperature hold off first.",408,124,376,16);
+   button(body,calEdit>=0?"Use in test plan":"Apply & save",408,44,376,440,false,58);
+   if(calEdit==2){
+    char hint[224];
+    snprintf(hint,sizeof hint,"Use a whole number from 5 to %u%%.\n%s",screenCal.maxHeat(),
+     screenCal.stune?"Stay within your Heat ceiling.\nTo change it first, open Advanced\nPID / ADRC > Limits / target.\nAbove 40%, measured rise may\nend the heat step early.":"Review the test before starting.");
+    text(body,hint,408,124,376,16);
+   }else text(body,editCeiling?"Saved ceiling for all automatic heat.\n80 allows the full fast ramp.\nA lower setting limits the ramp.\nSaving never starts heat.":calEdit>=0?"Edit the proposed test limit.\nThis does not start heating.\nReview all limits before Start.":editParameter==7?"b0: degrees C/s per heater %.\nEstimate from a measured response.\n0 leaves ADRC unconfigured.":editParameter==8||editParameter==9?"Bandwidth in radians/second.\nObserver must be at least as fast\nas control bandwidth.":editParameter==14?"Target temperature in Celsius.\nChanging the target does not\nstart heating.":"Changes apply to the selected\ncontroller and save on the device.\nTurn temperature hold off first.",408,124,376,16);
    button(body,"Cancel edit",408,280,376,441,false,54);
   }
  }

@@ -1,6 +1,16 @@
-# VIEWE S31 Full 0.11.10-stune1
+# VIEWE S31 Full 0.11.10-stune2
 
 Experimental build based on 0.11.9-fc6-web1. Use only on the existing VIEWE S31 Full layout. The OTA is an application image for the Update page. Refresh the dashboard after reboot. The default selection remains Standard PID_v1. No calibration starts at boot.
+
+## Calibration heat step
+
+sTune PI now accepts **5–80%** in whole percentage points. All other calibration methods keep their 5–40% range. The initial step is still 30%. Selecting a step commands that power during the heating pulse after the baseline passes. The step also sets the verification cap and the heat ceiling of a saved preset.
+
+- With the roaster idle and temperature hold off, check **Settings → Advanced PID / ADRC → Limits / target → Heat ceiling (%)**. In the dashboard use **Control → Heat limits**. The firmware will refuse a step above this setting. It never raises this setting automatically.
+- Choose **Assist → Calibration → sTune PI (test) → Heat step** and tap **Use in test plan**. The dashboard offers the same choice under **Roast Assist**. Switching to another method clears a step above 40% back to 30%.
+- Above 40%, the firmware can end the pulse early based on the observed rate of temperature rise. Unused whole seconds transfer to heater-off observation within the same total time budget. The actual temperature can keep rising after heat cuts out. An 80% step is experimental and has not been validated on hardware.
+
+If BT is less than 2 °C above baseline after 90 seconds at the higher power, the test stops and commands cooling. If cutoff occurs before 150 seconds or 150 heating samples, cooling starts without a candidate. Check the readings. For a short pulse, use a lower step on a subsequent supervised test. Leave the temperature protections in place. Verification at higher power also requires a margin below the trip point for measured sensor noise and model error.
 
 ## Supervised empty-drum comparison
 

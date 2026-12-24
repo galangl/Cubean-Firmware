@@ -126,7 +126,106 @@ static void simulate(Trial trial) {
     }
 }
 
+static void highPower() {
+    CalibrationPlan p;
+    assert(p.heat == 30);
+    for (bool stune : {false, true}) {
+        p.stune = stune;
+        for (int heat = 4; heat <= 81; ++heat) {
+            p.heat = heat;
+            assert(p.valid() == (heat >= 5 && heat <= (stune ? 80 : 40)));
+        }
+    }
+    p.heat = 79.5f;
+    assert(!p.valid());
+    p.heat = 80;
+    p.tempLimit = 160;
+    constexpr uint64_t start = 50000;
+    auto pulse = [&]() {
+        auto core = std::make_unique<Core>();
+        auto& c = *core;
+        c.temp = 25;
+        c.lastRx = start;
+        c.pidMax = 79;
+        assert(!c.assist.calibrate(c,p,start).empty() && c.canIdle() && !c.armed);
+        c.pidMax = 80;
+        assert(c.assist.calibrate(c,p,start).empty());
+        for (unsigned s = 0; s <= p.baselineSeconds; ++s) {
+            assert(!c.heat && !c.pid);
+            c.lastRx = start + 1000*s;
+            c.tick(c.lastRx);
+        }
+        assert(c.assist.calState == S::Step && c.assist.pulse.level == 80);
+        assert(c.heat == 80 && !c.pid && c.fan == p.fan && c.drum == 2);
+        return core;
+    };
+    auto stopped = [](const Core& c) {
+        assert(!c.heat && !c.pid && !c.armed && c.cooling && c.fan == 100 && c.drum == 2);
+        assert(!c.assist.canSave() && !c.assist.candidateReady && !c.assist.saved.hasActive);
+        assert(c.pidMax == 80 && c.control.kind == 0 && c.kp == 12);
+    };
+    auto c = pulse();
+    assert(c->assist.cancelCalibration(*c).empty() && c->assist.calState == S::Cancelled);
+    stopped(*c);
+    c = pulse();
+    c->temp = p.tempLimit;
+    c->lastRx += 250;
+    c->tick(c->lastRx);
+    assert(c->assist.calState == S::Failed);
+    stopped(*c);
+    c = pulse();
+    c->temp = p.tempLimit - 5;
+    c->lastRx += 1000;
+    c->tick(c->lastRx);
+    assert(!c->heat && c->assist.pulse.duration() <= 1);
+    assert(c->assist.calState == S::Failed && !c->assist.stune.ready);
+    stopped(*c);
+    c = pulse();
+    for (unsigned s = 1; s <= 90; ++s) {
+        assert(c->heat == 80 && c->assist.calState == S::Step);
+        c->temp = 25 + 1.9f*s/90;
+        c->lastRx += 1000;
+        c->tick(c->lastRx);
+    }
+    assert(c->assist.calState == S::Failed && c->assist.pulse.off-c->assist.pulse.on == 90000);
+    stopped(*c);
+
+    // Delayed heating from actual 80% commands. The rise guard should end
+    // this pulse before the fixed cut point, with ample data for the fit.
+    c = pulse();
+    auto& a = c->assist;
+    std::deque<double> lag(1800, 0);
+    double bt = 25;
+    const auto on = c->lastRx;
+    for (unsigned i = 1; i <= (p.stepSeconds+p.observe+p.compute)*100 && a.calBusy(); ++i) {
+        bt += (25 + 3*lag.front() - bt)*.01/600;
+        lag.pop_front();
+        lag.push_back(c->heat);
+        const auto now = on + 10*i;
+        if (i%25 == 0) { c->temp = bt; c->lastRx = now; }
+        const auto prev = a.calState;
+        c->tick(now);
+        if (prev == S::Step && a.calState == S::Observe) {
+            assert(c->temp < p.tempLimit - 5);
+            assert(std::fabs(a.phaseLimit() + a.pulse.duration() - (p.stepSeconds + p.observe)) <= 1);
+        }
+        assert(c->heat == (a.calState == S::Step ? 80 : 0) && !c->pid && !a.canSave());
+        if (a.calState == S::Review) break;
+    }
+    assert(a.pulse.duration() >= 150 && a.pulse.duration() < p.stepSeconds);
+    assert(a.fit.offSpan + a.pulse.duration() >= p.stepSeconds + p.observe - 3);
+    assert(a.modelSupported && a.stune.ready && !a.saved.hasActive);
+    if (a.calState == S::Review) {
+        assert(a.candidate.limit == 80 && !a.candidate.verified);
+        assert(a.cancelCalibration(*c).empty());
+    } else {
+        assert(a.calState == S::Failed && (!a.stunePreview.held || a.stunePreview.peak > p.verifyLimit()));
+    }
+    stopped(*c);
+}
+
 int main() {
+    highPower();
     CalibrationPlan p;
     assert(!p.stune && p.valid());
     p.stune = true;
@@ -135,5 +234,5 @@ int main() {
         assert(p.valid() == (kind == 1));
     }
     for (auto trial : {Trial::Save, Trial::Cancel, Trial::Cutoff, Trial::NoRise, Trial::Gap, Trial::Peak, Trial::Trip}) simulate(trial);
-    std::cout << "PASS sTune PI verification, save, rollback, cancellation and invalid pulses\n";
+    std::cout << "PASS sTune PI limits through 80%, verification, save, rollback and cancellation\n";
 }

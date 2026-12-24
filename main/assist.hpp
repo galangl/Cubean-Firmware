@@ -83,7 +83,7 @@ struct RoastAssist{
   switch(calState){
    case Phase::Baseline:return calPlan.settle;
    case Phase::Step:return calPlan.stepSeconds;
-   case Phase::Observe:return calPlan.observe;
+   case Phase::Observe:return calPlan.observeSeconds(pulse.off-pulse.on);
    case Phase::Fit:return calPlan.compute;
    case Phase::Review:return calPlan.review;
    case Phase::Verify:return calPlan.verify;
@@ -156,7 +156,7 @@ struct RoastAssist{
  }
  template<class C>std::string calibrate(C&c,const CalibrationPlan&p,uint64_t now){
   if(!p.valid())return "Invalid calibration limits or insufficient total time";
-  if(p.stune&&!(p.heat<=c.pidMax))return "sTune step exceeds the configured heat ceiling";
+  if(p.stune&&!(p.heat<=c.pidMax))return "sTune step exceeds Heat ceiling. Check Limits / target or lower the step";
   if(!c.canIdle()||c.armed||c.maintenance||c.fault||!c.fresh(now)||c.panelLive(now)||c.temp>60)return "Start empty-drum calibration idle with healthy BT at or below 60 C";
   calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
   failures.clear();fit={};stune={};standardPreview={};stunePreview={};pulse={};candidate=PidPreset{};
@@ -285,6 +285,10 @@ struct RoastAssist{
   stunePreview=preview(candidate.kp,candidate.ki);
   if(!stune.ready||!std::isfinite(stunePreview.peak)||stunePreview.peak>calPlan.verifyLimit())
    problem(failures,"sTune predicted peak %.2f C exceeds %.1f C",stunePreview.peak,calPlan.verifyLimit());
+  // At high power small measurement errors can consume the remaining
+  // margin. Screen the prediction using the observed noise and fit error.
+  else if(calPlan.highStep()&&stunePreview.peak+std::max(2*baselineSd,fit.onRmse)>calPlan.verifyLimit())
+   problem(failures,"sTune peak %.2f C too close to %.1f C for measured noise",stunePreview.peak,calPlan.verifyLimit());
   else if(!stunePreview.held)
    problem(failures,"sTune model did not hold within %u s",unsigned(calPlan.verify));
   return failures.empty();
@@ -313,6 +317,20 @@ struct RoastAssist{
   c.startController(now);inBand=0;verificationPeak=c.temp;
   phase(Phase::Verify,now,"Supervised hold in progress; temporary gains only");return {};
  }
+ // Only for the expanded sTune range. Estimate a continued rise over the
+ // longest lag supported by the fit. This guard can only turn heat off early.
+ bool highStepCutoff(float bt,uint32_t at)const{
+  if(!calPlan.highStep()||stepFirst>=calSamples.size())return false;
+  // Average over up to twelve seconds of real readings, with a shorter
+  // starting window so a fast response can end the pulse early.
+  size_t i=calSamples.size()-1;
+  while(i>stepFirst&&at-calSamples[i].ms<12000)--i;
+  const auto &old=calSamples[i];
+  const uint32_t span=at-old.ms;
+  if(span<3000)return false;
+  const float rate=std::max(0.f,bt-old.bt)*1000.f/span;
+  return bt+rate*ResponseFit::maxDelay>=calPlan.tempLimit-5;
+ }
  template<class C>void tickCalibration(C&c,uint64_t now){
   if(!calBusy()||now<phaseStarted)return;
   clock(now);
@@ -332,6 +350,8 @@ struct RoastAssist{
    problem(failures,"Verification peak %.3f C; max %.1f C",verificationPeak,p.verifyLimit());
   if(calState!=Phase::Cooling&&(c.drum!=2||c.fan!=p.fan||c.cooling))
    problem(failures,"Airflow fan %u%% drum %u cooling %u; require %.0f%% / 2 / 0",unsigned(c.fan),unsigned(c.drum),unsigned(c.cooling),p.fan);
+  if(p.highStep()&&calState==Phase::Step&&age>=90000&&c.temp<baselineTemp+2)
+   failures.emplace_back("sTune heat step has less than 2 C rise after 90 s. Check BT");
   if(calState!=Phase::Verify&&c.heat!=(calState==Phase::Step?p.heat:0))
    problem(failures,"Unexpected heat %u%%; require %.0f%%",unsigned(c.heat),calState==Phase::Step?p.heat:0.f);
   if(calState==Phase::Verify&&(!c.pid||c.heat>p.heat))
@@ -362,12 +382,19 @@ struct RoastAssist{
     phase(Phase::Step,now,"Measuring bounded heating pulse");
    }
   }else if(calState==Phase::Step){
-   if(age>=p.stepSeconds*1000||c.temp>=p.tempLimit-5){
+   const bool projected=highStepCutoff(c.temp,uint32_t(c.lastRx-calStarted));
+   if(age>=p.stepSeconds*1000||c.temp>=p.tempLimit-5||projected){
     c.heat=c.manual=0;pulse.off=ms;offPeak=c.temp;
-    phase(Phase::Observe,now,"Heat off; measuring decay at unchanged fan and drum");
+    if(p.highStep()&&(age<150000||calSamples.size()-stepFirst<150)){
+     problem(failures,"%.1f s, %u samples. Need 150 s and 150 samples. Try lower heat",
+             age*.001,unsigned(calSamples.size()-stepFirst));
+     failCalibration(c,"sTune pulse too short. Heat off, cooling");return;
+    }
+    phase(Phase::Observe,now,projected?"sTune heat off early for predicted rise. Measuring decay":
+          "Heat off; measuring decay at unchanged fan and drum");
    }
   }else if(calState==Phase::Observe){
-   if(age>=p.observe*1000){
+   if(age>=phaseLimit()*1000){
     if(!fit.prepare(calSamples,stepFirst,pulse,baselineTemp,p,failures)){
      failCalibration(c,"Insufficient fixed-airflow observations");return;
     }

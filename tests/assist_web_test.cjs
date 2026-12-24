@@ -68,9 +68,31 @@ await page.locator('#cal-band').fill('1');
 assert((await page.locator('#calReview').textContent()).includes('Stop above 91°C'));
 await page.locator('#cal-band').fill('2');
 await page.locator('#calStart').click();assert.equal(startCount(),1);
+const step=page.locator('#cal-heat'),review=page.locator('#calReview');
+assert.equal(await step.inputValue(),'30');
+assert.equal(await step.getAttribute('max'),'80');
+await step.fill('81');await approved();assert.equal(startCount(),1);
+assert((await review.textContent()).includes('5 to 80'));
+await step.fill('80');await approved();assert.equal(startCount(),1);
+assert((await review.textContent()).includes('Heat ceiling is 70%'));
+assert(!requests.some(q=>q.command==='controlConfig'));
+model.autoControl.limit=80;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calReview').textContent.includes('Heat 80%'));
+assert(!await page.locator('#calSupervised').isChecked());
+for(const kind of ['0','1','2']){
+ await page.locator('#calEmpty').check();await page.locator('#calSupervised').check();
+ await method.selectOption(kind);
+ assert.equal(await step.getAttribute('max'),'40');assert.equal(await step.inputValue(),'30');
+ assert(!await page.locator('#calEmpty').isChecked()&&!await page.locator('#calSupervised').isChecked());
+ await step.fill('40');assert((await review.textContent()).includes('Heat 40%'));
+ await step.fill('41');await approved();assert.equal(startCount(),1);
+ await step.fill('30');await method.selectOption('stune');await step.fill('80');
+}
+assert((await review.textContent()).includes('or earlier based on measured temperature rise'));
+assert((await review.textContent()).includes('Unused pulse time adds to heat-off'));
 await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
 assert.equal(startCount(),2);
-assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true});
+assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true,heat:80});
 await method.selectOption('0'); // Viewing another draft cannot change the reviewed run.
 Object.assign(a,{calibrationState:'review_verification',phaseRemaining:280,candidateReady:true,canVerify:true,
  candidate:{...ac,verified:false,kp:1.7,ki:.003},stune:{baselineKp:.7,baselineKi:.002,kp:1.7,ki:.003,gain:6,tau:220,delay:8,seconds:103,baselinePeak:93.1,predictedPeak:90.9}});
@@ -78,6 +100,7 @@ socket.send(JSON.stringify(model));
 await page.locator('#calVerifyCheck').waitFor({state:'visible'});
 assert((await page.locator('#calVerifyPlan').textContent()).includes('sTune PI (test)'));
 assert((await page.locator('#calVerifyPlan').textContent()).includes('Stop above 92°C'));
+assert((await page.locator('#calVerifyPlan').textContent()).includes('heat capped at 80%'));
 const comparison=await page.locator('#calResult').textContent();
 assert(comparison.includes('Standard rule · Kp 0.7000')&&comparison.includes('sTune PI (test) · Kp 1.7000'));
 assert(comparison.includes('Predicted peak · sTune 90.9°C · Standard 93.1°C'));
@@ -94,7 +117,7 @@ await page.waitForFunction(()=>document.querySelector('#calResult').textContent.
 const secondFile=page.waitForEvent('download');await page.locator('#calExport').click();
 const secondRun=JSON.parse(fs.readFileSync(await (await secondFile).path(),'utf8'));
 assert.equal(secondRun.runId,9);assert.deepStrictEqual(secondRun.details.stune,a.stune);
-assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true});
+assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true,heat:80});
 console.log('PASS: sTune is opt-in, preserves limits, requires fresh supervision and exports both sets of gains');
 fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(__dirname,'../docs/v092/web-assist-mobile.png'),fullPage:true});assert(await page.locator('#profileChart').evaluate(e=>e.getBoundingClientRect().height===210));assert.deepStrictEqual(errors,[]);console.log('PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout');await browser.close();server.close();})().catch(e=>{console.error(e);process.exit(1)});

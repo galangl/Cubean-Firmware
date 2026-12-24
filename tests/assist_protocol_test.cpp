@@ -20,6 +20,13 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  bp.stune=true;assert(wire::plan(pj,bp) && !bp.stune); // old client
  auto *opt=cJSON_Duplicate(pj,true);wire::b(opt,"stune",true);
  assert(wire::plan(opt,bp)&&bp.stune&&bp.kind==1&&bp.verifyLimit()==92);
+ for(double power : {5.,30.,40.,41.,79.,80.,80.5,81.,100.}){
+  cJSON_ReplaceItemInObject(opt,"heat",cJSON_CreateNumber(power));
+  assert(wire::plan(opt,bp)==(power<=80));
+  auto *legacy=cJSON_Duplicate(opt,true);cJSON_DeleteItemFromObject(legacy,"stune");
+  assert(wire::plan(legacy,bp)==(power<=40));cJSON_Delete(legacy);
+ }
+ cJSON_ReplaceItemInObject(opt,"heat",cJSON_CreateNumber(80));
  cJSON_ReplaceItemInObject(opt,"kind",cJSON_CreateNumber(2));assert(!wire::plan(opt,bp));
  cJSON_ReplaceItemInObject(opt,"kind",cJSON_CreateNumber(1));
  cJSON_ReplaceItemInObject(opt,"stune",cJSON_CreateNumber(1));assert(!wire::plan(opt,bp));
@@ -30,10 +37,15 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
   auto*req=op(*test,"calibrationStart");cJSON_AddItemToObject(req,"plan",wire::plan(stune));
   wire::b(req,"emptyDrumConfirmed",true);wire::b(req,"supervised",consent);return req;
  };
+ stune.heat=80;test->pidMax=79;
+ assert(!apply(*test,start(true))&&test->canIdle()&&!test->heat);
+ test->pidMax=80;
  assert(!apply(*test,start(false))&&!test->heat&&!test->assist.busy());
  assert(apply(*test,start(true))&&test->assist.calPlan.stune&&!test->heat);
  auto *detail=wire::status(*test,1000,true);
  assert(cJSON_IsTrue(wire::get(wire::get(detail,"calibrationPlan"),"stune")));
+ assert(test->assist.calPlan.heat==80&&test->pidMax==80);
+ assert(wire::get(wire::get(detail,"calibrationPlan"),"heat")->valueint==80);
  assert(!wire::get(detail,"stune")&&!wire::get(detail,"candidate"));cJSON_Delete(detail);
  test->assist.stune.ready=true;test->assist.stune.kp=.75f;
  test->assist.stunePreview.peak=91;

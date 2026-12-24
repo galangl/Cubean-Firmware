@@ -171,7 +171,8 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <label>Points: seconds, BT °C, heat %, fan % (2–64 rows)<textarea id="profilePoints" rows="8" spellcheck="false" style="width:100%;font:inherit;background:var(--bg);color:var(--ink);padding:12px" placeholder="Import a saved roast or enter your reviewed points"></textarea></label>
 <div class="actions auto-form-actions"><button id="profilePreview">Preview curve</button><button id="profileStage" class="accent">Stage reviewed profile</button><button id="profileExport">Export draft</button></div><canvas id="profileChart" height="210" style="width:100%" aria-label="Draft target curve"></canvas><p id="profileReview" class="sub"></p>
 </div><div class="card auto-card"><h2>Empty-drum calibration</h2><p class="sub">Start idle at or below 60°C. Keep the drum empty throughout. A supported response requires a second review before verification can heat. This test does not calibrate the probe or validate loaded roasting.</p>
-<div class="auto-fields" id="calFields"></div><label>Calibration method<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option><option value="stune">sTune PI (test)</option></select></label>
+<label>Calibration method<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option><option value="stune">sTune PI (test)</option></select></label>
+<div class="auto-fields" id="calFields"></div>
 <p id="calTuneHint" class="sub" hidden>Experimental · sTune uses its NoOvershoot_PI rule to tune Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
@@ -1035,16 +1036,23 @@ const calLimits={settleSeconds:300,observeSeconds:1200,computeSeconds:90,reviewS
 const calKinds=['Cubean PID','Standard PID_v1','LADRC experimental'];
 const calibrationLabel=p=>p.stune?'sTune PI (test) · Standard PID_v1':calKinds[p.kind];
 const verificationLimit=p=>p.verifyTarget+(p.stune?p.band:10);
+let reviewedHeatCeiling;
 function reviewedPlan(){
  const method=$('#calKind').value;
  const p={...calLimits,kind:method==='stune'?1:method===''?NaN:Number(method)};
  if(method==='stune')p.stune=true;
- for(const [key,label,,min,max] of calSpecs){
+ for(const [key,label,,min,standardMax] of calSpecs){
+  const max=key==='heat'&&p.stune?80:standardMax;
   const value=$('#cal-'+key).valueAsNumber;
   if(!Number.isInteger(value)||value<min||value>max)throw Error(label+': enter a whole number from '+min+' to '+max+'.');
   p[key]=value;
  }
  if(!calKinds[p.kind])throw Error('Select a controller.');
+ if(p.stune){
+  const limit=state?.autoControl?.limit;
+  if(!Number.isFinite(limit))throw Error('Wait for the controller to report its Heat ceiling.');
+  if(p.heat>limit)throw Error(`Heat ceiling is ${limit}%. Lower the step or configure Heat ceiling on the Control tab first.`);
+ }
  const required=Object.values(calLimits).reduce((a,b)=>a+b,p.stepSeconds);
  if(p.maxSeconds<required)throw Error('Total time needs at least '+required+' seconds for this plan.');
  if(p.verifyTarget>p.tempLimit-15)throw Error('Target must be at least 15°C below the ceiling.');
@@ -1052,24 +1060,36 @@ function reviewedPlan(){
 }
 function calReview(){
  $('#calEmpty').checked=$('#calSupervised').checked=false;
+ reviewedHeatCeiling=state?.autoControl?.limit;
  $('#calTuneHint').hidden=$('#calKind').value!=='stune';
  try{
   const p=reviewedPlan();
   $('#calReview').textContent=`${calibrationLabel(p)} · Total ceiling ${p.maxSeconds} s (${Math.floor(p.maxSeconds/60)} min ${p.maxSeconds%60} s)
 Settle up to ${p.settleSeconds} s for ${p.baselineSeconds} stable seconds. Drum on, fan ${p.fan}%.
-Heat ${p.heat}% for at most ${p.stepSeconds} s. Cut at ${p.tempLimit-5}°C; hard stop at ${p.tempLimit}°C.
-Heat OFF for ${p.observeSeconds} s at the same airflow. Fit up to ${p.computeSeconds} s.
+Heat ${p.heat}% for at most ${p.stepSeconds} s. Cut at ${p.tempLimit-5}°C${p.heat>40?' or earlier based on measured temperature rise':''}. Hard stop at ${p.tempLimit}°C.
+Heat OFF for ${p.heat>40?'at least ':''}${p.observeSeconds} s at the same airflow. Fit up to ${p.computeSeconds} s.${p.heat>40?'\nUnused pulse time adds to heat-off within the total limit. A pulse under 150 s or 150 samples ends the test with cooling.':''}
 Review within ${p.reviewSeconds} s. No automatic restart.
 Verify separately at ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Stop above ${verificationLimit(p)}°C.
 Cool to 50°C or less within ${p.coolSeconds} s. Save separately.`;
  }catch(e){$('#calReview').textContent=e.message}
 }
 for(const [key,label,value,min,max]of calSpecs){
- const l=document.createElement('label');l.textContent=label;
+ const l=document.createElement('label');
+ if(key==='heat'){const caption=document.createElement('span');caption.id='calHeatLabel';l.append(caption)}
+ else l.textContent=label;
  const i=document.createElement('input');Object.assign(i,{type:'number',id:'cal-'+key,value,min,max,step:'1'});
  i.oninput=calReview;l.append(i);$('#calFields').append(l);
 }
-$('#calKind').onchange=calReview;calReview();
+function updateCalMethod(){
+ const heat=$('#cal-heat'),stune=$('#calKind').value==='stune';
+ if(!stune&&heat.valueAsNumber>40)heat.value='30';
+ heat.max=stune?'80':'40';
+ $('#calHeatLabel').textContent=`Heat step (5–${heat.max}%)`;
+ $('#calVerifyCheck').checked=false;
+ $('#calVerify').disabled=true;
+ calReview();
+}
+$('#calKind').onchange=updateCalMethod;updateCalMethod();
 let verificationKey='',calExportBoot='',calExportRun=null,calRows=[];
 function verifyControls(a){
  const review=assistDetail;
@@ -1204,6 +1224,7 @@ function clearAssistWarning(){
 $('#assistChecked').onclick=()=>{if(assistConnected()){clearAssistWarning();controls()}};
 function gateAssist(live){
  const a=state?.assist;
+ if($('#calKind').value==='stune'&&reviewedHeatCeiling!==state?.autoControl?.limit)calReview();
  const connected=live&&!!a;
  const ready=connected&&!assistBlocked();
  $('#assistChecked').disabled=!connected;
