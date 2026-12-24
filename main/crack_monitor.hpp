@@ -177,9 +177,9 @@ class PairGate {
         return std::min(gap+std::max(gap/25,uint32_t(25)),maxWait)+Detector::delayMs+frameMs;
     }
 public:
-    // The next beat cannot be heard yet. Start the wait again from here.
-    void defer(uint32_t previous,uint32_t now){
-        if(held.second && previous<due)due=std::max(due,now+wait(held));
+    // Restart even if a late tap restored a pair past its old deadline.
+    void defer(uint32_t now){
+        if(held.second)due=std::max(due,now+wait(held));
     }
     SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,const BeatMasks& masks){
         expire(at);
@@ -423,7 +423,7 @@ public:
                 // Record candidate times, including the audio skipped by a cue.
                 if(previous>=Detector::delayMs)
                     masks.cover(previous-Detector::delayMs,time-Detector::delayMs);
-                gate.defer(previous,time);
+                gate.defer(time);
             }
             for(auto& t:tracks){t.knocks.observe(time);t.evidence.cluster.expireUnless(t.evidence.alert,time);}
             listen(staggered,time-frameMs/2,now,req);

@@ -77,6 +77,11 @@ int main(){
         assert(r.s.value.alert && r.s.value.sparseAlert && r.s.value.first<125100);
         assert(r.s.value.trial.at[1]==r.s.value.alert && !r.s.value.trial.at[2]);
     }
+    for(uint32_t delay:{100u,244u}){ // rolling back a tick after the original deadline
+        Rig r;for(uint32_t t=125000;t<133000;t+=900)r.pops.push_back(t);
+        r.run(126800+delay);++r.touch;r.run(133000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+    }
     {   // A weak tap passing only the broadband path cannot confirm a drum pair.
         Rig r;r.pops={125000,125900,126500,126800,127700,128600,129500};
         r.run(126400);r.amp=140;r.run(126552);++r.touch;r.amp=9000;r.run(130000);
@@ -189,7 +194,7 @@ int main(){
         r.run(149000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.pops);
         // A new, irregular sound can also release a held pair before poll().
-        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(126300,136000);
+        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(136000);
         assert(!gate.hear(136100,{},{}).second);
     }
     {   // One loud pop must not raise the noise floor for the ones that follow.
