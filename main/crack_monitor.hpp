@@ -339,7 +339,8 @@ public:
         }else if(now<lastRead || now-lastRead>150){
             // Missing audio. Drain stale DMA and settle, as after a restart,
             // but a gap does not make the pops before it untrue.
-            retract();relearn();split={};carry={};
+            if(finger!=touch)retract();
+            relearn();split={};carry={};
             finger=touch;resume=now+350;
         }else{
             // Mask a tap, including the time just before it was polled. A tap
