@@ -194,6 +194,13 @@ int main(){
         assert(bool(r.s.value.alert)==!drum && bool(r.s.value.trial.at[1])==!drum);
         if(!drum)assert(r.s.value.sparseAlert && r.s.value.alert<129200);
     }
+    {   // A background bin enters during the guard, after the three-pop decision.
+        Rig r;r.req.level=2;r.req.eligible=false;
+        r.pops={125100,125600,132000,133000,134900};
+        r.run(130000);r.req.eligible=true;r.run(135500);
+        assert(r.s.value.alert && r.s.value.alert<135000 && r.s.value.needed==6);
+        assert(r.s.value.heard()==3);
+    }
     {   // Repeated fan steps cannot keep an expired Standard pair alive.
         Rig r;r.pops={125000,125900};
         for(uint32_t t=126300;t<=144300;t+=2000){r.run(t);++r.req.drive;}

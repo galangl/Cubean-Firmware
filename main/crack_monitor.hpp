@@ -38,7 +38,8 @@ struct Reading {
     int needed=3; // Pops in ten seconds for an alert, given this machine's knocks.
     bool ready=false, clipped=false, silent=false;
     // Pops behind the alert: two for a sparse pair, otherwise the cluster.
-    int heard() const {return sparseAlert?2:std::max(pops,needed);}
+    int alertPops=3;
+    int heard() const {return sparseAlert?2:alertPops;}
 };
 
 inline bool canCheck(const cubean::Core& c) {
@@ -463,6 +464,7 @@ public:
             value.pops=std::max(value.pops,1);
         if(holdUntil && now>=holdUntil && value.trial.at[req.level]) {
             value.first=evidence.first;
+            value.alertPops=evidence.need; // The live requirement can change during the guard.
             value.alert=evidence.alert;
             holdUntil=0; // Published once; later meter updates repeat it.
         }
