@@ -139,6 +139,15 @@ inline bool metronomic(uint32_t a,uint32_t b){
     return y-x<=tol || std::fabs(y-2*x)<=tol;
 }
 
+// Any number of beats may be lost while the detector cannot hear: a masked
+// tap, a relearned noise floor, a speaker cue. Allow one frame per beat.
+inline bool steady(uint32_t a,uint32_t b,bool interrupted){
+    if(metronomic(a,b))return true;
+    if(!interrupted || !a || !b)return false;
+    const float x=float(std::min(a,b)),y=float(std::max(a,b)),k=std::round(y/x);
+    return std::fabs(y-k*x)<=std::max(25.f,.04f*x)+k*frameMs;
+}
+
 // Distinct, non-metronomic impulses: three on a quiet machine, more when it
 // already knocks. Do not count both channels, echoes, or the leading and
 // trailing edges of a tap as separate beans.
@@ -157,13 +166,14 @@ struct Cluster {
         if(!held && now>=Detector::delayMs)expire(now-Detector::delayMs);
     }
     void retract(uint32_t since){while(count && times[count-1]>=since)--count;}
-    bool add(uint32_t when,int need=3) {
+    // deaf: the last moment at which a beat could have gone unheard.
+    bool add(uint32_t when,int need=3,uint32_t deaf=0) {
         expire(when);
         if(count && when<=times[count-1]+80) return false;
         if(count==cap)drop(1);
         times[count++]=when;
         if(count<need || when-times[count-need]<350) return false;
-        return !metronomic(times[count-2]-times[count-3],when-times[count-2]);
+        return !steady(times[count-2]-times[count-3],when-times[count-2],deaf>times[count-3]);
     }
 };
 
@@ -171,11 +181,11 @@ struct Evidence {
     uint32_t first=0, lastPop=0, alert=0;
     int need=3;
     Cluster cluster{};
-    bool hear(uint32_t now, bool pop, int required=3) {
+    bool hear(uint32_t now, bool pop, int required=3, uint32_t deaf=0) {
         if (alert || now<Detector::delayMs) return false;
         auto t=now-Detector::delayMs;
         cluster.expire(t);
-        if(!pop || !cluster.add(t,required)) return false;
+        if(!pop || !cluster.add(t,required,deaf)) return false;
         need=required;
         first=cluster.times[cluster.count-need];
         lastPop=t;

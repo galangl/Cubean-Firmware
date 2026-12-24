@@ -166,17 +166,22 @@ struct SparsePair {
 class PairGate {
     SparsePair::Found held{};
     uint32_t due=0,muted=0;
+    static uint32_t wait(const SparsePair::Found& pair){
+        const uint32_t gap=pair.second-pair.first;
+        return std::min(gap+std::max(gap/25,uint32_t(25)),uint32_t(2000))+Detector::delayMs+frameMs;
+    }
 public:
     void retract(uint32_t since){if(held.second>=since)held={};}
-    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair){
+    // The next beat cannot be heard yet. Start the wait again from here.
+    void defer(uint32_t now){if(held.second)due=std::max(due,now+wait(held));}
+    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,uint32_t deaf){
         if(held.second && at>=held.second+350){
-            if(metronomic(held.second-held.first,at-held.second)){held={};muted=at+groupMs;}
+            if(steady(held.second-held.first,at-held.second,deaf>held.first)){held={};muted=at+groupMs;}
             else {auto ready=held;held={};return ready;}
         }
         if(pair.second && at>=muted){
-            const uint32_t gap=pair.second-pair.first;
             held=pair;
-            due=pair.second+std::min(gap+std::max(gap/25,uint32_t(25)),uint32_t(2000))+Detector::delayMs+frameMs;
+            due=pair.second+wait(pair);
         }
         return {};
     }
@@ -237,7 +242,7 @@ class Stream {
     Track tracks[3]{};
     SparsePair::Found basis{};
     bool armed=false;
-    uint32_t startGate=0, quietUntil=0;
+    uint32_t startGate=0, quietUntil=0, deaf=0;
     Request running;
     uint64_t resume=0, lastRead=0, nextMeter=0, holdUntil=0;
     uint32_t finger=0, time=0;
@@ -284,7 +289,7 @@ class Stream {
         if(d.hit[req.level]){value.lastPop=now;value.contrast=d.contrast;}
         for(int i=0;i<3;i++){
             auto& t=tracks[i];
-            if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected())))raise(i,false,now,req.level);
+            if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected()),deaf))raise(i,false,now,req.level);
         }
         if(!broad)return;
         const uint32_t prior=sparse.previous;
@@ -294,9 +299,9 @@ class Stream {
         // Leave those batches to the larger clusters.
         // A pre-arm knock is already known while it is still in the
         // ten seconds excluded from the background estimate.
-        if(pairKnocks.expected()>0 || (lastBaselineKnock && at-lastBaselineKnock<groupMs))pair={};
+        if((pair.second && pairKnocks.knockedBefore(pair.first)) || (lastBaselineKnock && at-lastBaselineKnock<groupMs))pair={};
         advise(0,pair,end,now,req.level);
-        if(prior!=sparse.previous)advise(1,gate.hear(at,pair),end,now,req.level);
+        if(prior!=sparse.previous)advise(1,gate.hear(at,pair,deaf),end,now,req.level);
     }
     // Sensitive takes a pair immediately, Standard after PairGate. Strict
     // always needs a cluster.
@@ -323,7 +328,7 @@ public:
     }
     void interrupt() {
         armed=false; running={}; split={}; carry={}; relearn(); support.reset(); forget();
-        peak=silence=0; clipping=false; time=quietUntil=0;
+        peak=silence=0; clipping=false; time=quietUntil=deaf=0;
     }
     // Speaker cue on the shared codec. The next block sees a gap: relearn
     // the noise level, keep what was already heard.
@@ -381,6 +386,9 @@ public:
         const bool roast=req.mode==Mode::Roast && silence<125;
         if(roast){
             pairKnocks.observe(time);
+            if(!detector.settled() || time<quietUntil+Detector::delayMs){
+                deaf=time;gate.defer(time);
+            }
             for(auto& t:tracks){t.knocks.observe(time);t.evidence.cluster.expireUnless(t.evidence.alert,time);}
             listen(staggered,time-frameMs/2,now,req);
             listen(detector,time,now,req);

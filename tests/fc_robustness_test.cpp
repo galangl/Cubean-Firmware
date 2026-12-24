@@ -68,11 +68,44 @@ int main(){
         r.pops.push_back(128600);r.run(133000);assert(!r.s.value.alert);
     }
     {   Rig r;r.pops={125000,125900};r.run(126100);   // fan step keeps earlier pops
-        ++r.req.drive;r.pops.push_back(128600);r.run(130000);
+        ++r.req.drive;r.pops.push_back(128250);r.run(130000); // not a multiple of 900
         assert(r.s.value.alert && r.s.value.first<125100);
     }
     {   Rig r;r.req.level=2;r.pops={125000,125900};r.run(126100); // Dismiss drops them
-        ++r.req.revision;r.pops.push_back(128600);r.run(131000);assert(!r.s.value.alert);
+        ++r.req.revision;r.pops.push_back(128250);r.run(131000);assert(!r.s.value.alert);
+    }
+    {   // Audio gap from a sound cue: pops just before it survive, unless a tap came with it.
+        for(bool tap:{false,true}){
+            Rig r;r.req.level=2;r.pops={125000,125900,130600};r.run(126000);r.s.pause();
+            if(tap)++r.touch;
+            r.t+=900;r.run(131000);
+            assert(tap?!r.s.value.alert:(r.s.value.alert && r.s.value.first<125100));
+        }
+    }
+    for(uint32_t tap:{127132u,127300u}){ // a tap after both pops keeps the prompt and its trial
+        Rig r;r.pops={125000,126000};r.run(tap);++r.touch;r.run(129000);
+        assert(r.s.value.alert && r.s.value.trial.at[1]==r.s.value.alert && r.s.value.heard()==2);
+    }
+    {   // A knock that joins the background during the wait still blocks the pair.
+        Rig r;r.pops={125000,132500,134500};r.run(126000);++r.req.revision;r.run(137000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1]);
+    }
+    {   // So does one heard just before alerts were armed.
+        Rig r;r.req.eligible=false;r.pops={125000,127000,128000};r.run(126000);r.req.eligible=true;r.run(130000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
+    }
+    for(uint32_t gap:{9000u,9700u}){ // a wide pair is not its own background
+        Rig r;r.pops={125900,125900+gap};r.run(139000);assert(r.s.value.alert && r.s.value.sparseAlert);
+    }
+    for(int level:{1,2})for(int kind=0;kind<3;kind++)for(uint32_t at:{126000u,126300u,126700u}){
+        // A drum tick has just begun when a tap, fan step or cue hides some beats.
+        Rig r;r.req.level=level;for(uint32_t t=125000;t<140000;t+=900)r.pops.push_back(t);
+        r.run(at);if(kind==0)++r.touch;if(kind==1)++r.req.drive;if(kind==2){r.s.pause();r.t+=900;}
+        r.run(140000);assert(!r.s.value.alert);
+    }
+    {   // The same interruption only delays a real pair.
+        Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
+        assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
     }
     {   // One loud pop must not raise the noise floor for the ones that follow.
         Detector d;std::mt19937 g(3);std::normal_distribution<float> n(0,1);int16_t x[frames];
