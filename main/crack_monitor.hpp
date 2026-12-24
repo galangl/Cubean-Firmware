@@ -172,9 +172,12 @@ class PairGate {
     void expire(uint32_t now){
         if(held.second && now-held.second>groupMs)held={};
     }
-    static uint32_t wait(const SparsePair::Found& pair){
+    static uint32_t interval(const SparsePair::Found& pair){
         const uint32_t gap=pair.second-pair.first;
-        return std::min(gap+std::max(gap/25,uint32_t(25)),maxWait)+Detector::delayMs+frameMs;
+        return gap+std::max(gap/25,uint32_t(25));
+    }
+    static uint32_t wait(const SparsePair::Found& pair){
+        return std::min(interval(pair),maxWait)+Detector::delayMs+frameMs;
     }
 public:
     // Restart even if a late tap restored a pair past its old deadline.
@@ -193,7 +196,7 @@ public:
         }
         return {};
     }
-    bool capped()const{return held.second-held.first>=maxWait;}
+    bool capped()const{return interval(held)>=maxWait;}
     SparsePair::Found poll(uint32_t now,uint32_t guard){
         expire(now);
         if(!held.second || now<due+guard)return {};

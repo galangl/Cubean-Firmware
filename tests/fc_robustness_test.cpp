@@ -181,6 +181,12 @@ int main(){
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
     }
+    for(bool drum:{true,false}){ // 1980 ms plus tolerance hits the two-second cap
+        Rig r;r.pops={125000,126980};
+        if(drum)r.pops.push_back(129020);
+        r.run(130000);
+        assert(bool(r.s.value.alert)==!drum && bool(r.s.value.trial.at[1])==!drum);
+    }
     for(bool drum:{true,false}){ // a slow tick can arrive during the publication guard
         Rig r;r.pops={125000,127100};
         if(drum)r.pops.push_back(129200);
