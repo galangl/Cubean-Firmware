@@ -1,0 +1,475 @@
+"""Native desktop UI. All network and process work stays off the Tk thread."""
+from __future__ import annotations
+from collections import deque
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+import webbrowser
+
+from .core import ROOT, DATA, Settings, ConnectError, ConnectionManager, private_host, check_key, discover, redact
+from . import __version__, winutil
+
+FONT = 'Segoe UI' if os.name == 'nt' else 'Helvetica'
+BG = '#111519'
+PANEL = '#1c2228'
+TEXT = '#f2eee6'
+MUTED = '#a6afb8'
+ACCENT = '#eaa35f'
+GREEN = '#84d3ae'
+AMBER = '#f0c578'
+RED = '#f29393'
+
+
+def arc_label(data):
+    if not data.get('ok'):
+        return 'Waiting for a fresh screen connection.'
+    x = data.get('arc_status') or {}
+    if not x.get('available'):
+        return 'ARC needs VIEWE Full 0.10.0 with forecast support.'
+    if not data.get('fresh') or data.get('fault') or data.get('updating'):
+        return 'ARC unavailable. Check BT and controller status on the S31.'
+    if x.get('profile_state') == 'paused':
+        return 'Profile paused. Check the heat setting on the S31.'
+    if x.get('predictive_profile_running'):
+        mode = 'Hybrid' if x.get('mode') == 'hybrid' else 'Predictive heat'
+        fields = [mode, 'Evaluating corrections' if x.get('evaluating_corrections') else 'Standard profile active']
+    else:
+        fields = ['ARC observer', 'Model loaded' if x.get('model_loaded') else 'No model loaded']
+    if data.get('running') and isinstance(x.get('bt_30s_c'), (int,float)):
+        label = 'Model' if x.get('forecast_source') == 'model_held_outputs' else 'Trend'
+        fields.append(f"{label} in 30 s  {x['bt_30s_c']:.1f} °C")
+        if isinstance(x.get('forecast_gap_c'), (int,float)):
+            fields.append(f"Gap  {x['forecast_gap_c']:+.1f} °C")
+    return '   ·   '.join(fields)
+
+
+class Desktop:
+    def __init__(self, root, demo=False, startup=False):
+        self.root, self.demo = root, demo
+        self.settings = Settings(host='192.168.8.194') if demo else Settings.load()
+        self.events = queue.Queue()
+        self.logs = deque(maxlen=240)
+        self.memory_key = ''
+        self.scan_cancel = threading.Event()
+        self.manager = ConnectionManager(lambda kind, data: self.events.put((kind, data)))
+        self.tray = winutil.Tray(ROOT / 'cubean.ico', lambda action: self.events.put(('tray', action)))
+        self.error_visible = False
+        self.last_status = {}
+        self.closing = False
+        self.details_window = None
+        root.title(f'Cubean Connect {__version__}')
+        root.configure(bg=BG)
+        root.geometry('920x690')
+        root.minsize(820, 660)
+        if os.name == 'nt':
+            try:
+                root.iconbitmap(str(ROOT / 'cubean.ico'))
+            except tk.TclError:
+                pass
+        self.styles()
+        root.protocol('WM_DELETE_WINDOW', self.hide)
+        self.build()
+        def resize(event):
+            if event.widget is root:
+                self.phase.configure(wraplength=max(400, event.width - 56))
+                for _title, detail in self.cards.values():
+                    detail.configure(wraplength=max(160, (event.width - 56) // 3 - 50))
+        root.bind('<Configure>', resize)
+        root.after(100, self.tick)
+        if self.settings.connect_on_start and not demo:
+            root.after(600, self.connect)
+        if startup:
+            root.after(1200, self.hide)
+
+    def styles(self):
+        s = ttk.Style(self.root)
+        s.theme_use('clam')
+        s.configure('.', background=BG, foreground=TEXT, font=(FONT, 10))
+        s.configure('TFrame', background=BG)
+        s.configure('Panel.TFrame', background=PANEL)
+        s.configure('TLabel', background=BG, foreground=TEXT)
+        s.configure('Panel.TLabel', background=PANEL)
+        s.configure('Muted.TLabel', foreground=MUTED)
+        s.configure('TButton', background='#29323b', foreground=TEXT, borderwidth=0, padding=(14, 10))
+        s.map('TButton', background=[('active', '#35414d'), ('disabled', '#232a30')], foreground=[('disabled', '#727d87')])
+        s.configure('Accent.TButton', background=ACCENT, foreground='#21170f', font=(FONT, 11, 'bold'))
+        s.map('Accent.TButton', background=[('active', '#f7b879'), ('disabled', '#5f5143')])
+        s.configure('TEntry', fieldbackground='#101519', foreground=TEXT, insertcolor=TEXT, padding=9, bordercolor='#46515b')
+        s.map('TEntry', fieldbackground=[('disabled', '#242a30')])
+        s.configure('TCheckbutton', background=BG, foreground=TEXT, padding=5)
+        s.map('TCheckbutton', background=[('active', BG)])
+        s.configure('TSeparator', background='#333e47')
+
+    def build(self):
+        body = ttk.Frame(self.root, padding=28)
+        body.pack(fill='both', expand=True)
+        top = ttk.Frame(body)
+        top.pack(fill='x')
+        ttk.Label(top, text=f'CUBEAN   /   {__version__}', font=(FONT, 11, 'bold'), foreground=ACCENT).pack(anchor='w')
+        ttk.Label(top, text='Your screen, connected.', font=(FONT, 24, 'bold')).pack(anchor='w', pady=(6, 3))
+        self.arc_line = ttk.Label(top, text='Connect your roaster screen and ChatGPT.', style='Muted.TLabel')
+        self.arc_line.pack(anchor='w')
+        cards = ttk.Frame(body)
+        cards.pack(fill='x', pady=(25, 20))
+        self.cards = {}
+        for col, (name, heading) in enumerate((('screen', 'SCREEN'), ('temperature', 'TEMPERATURE'), ('tunnel', 'CHATGPT TUNNEL'))):
+            cards.columnconfigure(col, weight=1, uniform='cards')
+            box = ttk.Frame(cards, style='Panel.TFrame', padding=18)
+            box.grid(row=0, column=col, sticky='nsew', padx=(0 if col == 0 else 7, 0 if col == 2 else 7))
+            ttk.Label(box, text=heading, style='Panel.TLabel', foreground=MUTED, font=(FONT, 9, 'bold')).pack(anchor='w')
+            title = ttk.Label(box, text='Not connected', style='Panel.TLabel', font=(FONT, 17, 'bold'))
+            title.pack(anchor='w', pady=(12, 5))
+            detail = ttk.Label(box, text='Connect to check', style='Panel.TLabel', foreground=MUTED, wraplength=220)
+            detail.pack(anchor='w')
+            self.cards[name] = title, detail
+        controls = ttk.Frame(body, style='Panel.TFrame', padding=20)
+        controls.pack(fill='x')
+        ttk.Label(controls, text='Your screen', style='Panel.TLabel', font=(FONT, 11, 'bold')).grid(row=0, column=0, sticky='w')
+        self.device_label = ttk.Label(controls, text=self.settings.controller_id or 'Find your screen or enter its IP', style='Panel.TLabel', foreground=MUTED)
+        self.device_label.grid(row=0, column=1, columnspan=2, sticky='e')
+        controls.columnconfigure(0, weight=1)
+        self.host = tk.StringVar(value=self.settings.host)
+        self.host_entry = ttk.Entry(controls, textvariable=self.host)
+        self.host_entry.grid(row=1, column=0, sticky='ew', pady=(10, 0), padx=(0, 10))
+        self.find_button = ttk.Button(controls, text='Find screen', command=self.find_screen)
+        self.find_button.grid(row=1, column=1, pady=(10, 0))
+        self.settings_button = ttk.Button(controls, text='Connection settings', command=self.configure)
+        self.settings_button.grid(row=1, column=2, pady=(10, 0), padx=(10, 0))
+        self.phase = ttk.Label(body, text='Ready when you are. Click Connect to begin.', foreground=MUTED, wraplength=820)
+        self.phase.pack(fill='x', pady=(18, 14))
+        actions = ttk.Frame(body)
+        actions.pack(fill='x')
+        self.connect_button = ttk.Button(actions, text='Connect', style='Accent.TButton', command=self.connect)
+        self.connect_button.pack(side='left')
+        ttk.Button(actions, text='Open roast dashboard', command=self.open_dashboard).pack(side='left', padx=10)
+        ttk.Button(actions, text='Open ChatGPT', command=lambda: webbrowser.open('https://chatgpt.com/')).pack(side='left')
+        ttk.Separator(body).pack(fill='x', pady=(24, 15))
+        self.roast = ttk.Label(body, text='Live readings appear here after connecting.', style='Muted.TLabel')
+        self.roast.pack(anchor='w')
+        ttk.Label(body, text='Disconnect closes this connection. Roast controls continue on the screen.', style='Muted.TLabel').pack(anchor='w', pady=(8, 0))
+        footer = ttk.Frame(body)
+        footer.pack(side='bottom', fill='x', pady=(15, 0))
+        ttk.Button(footer, text='Learning review', command=lambda: webbrowser.open('http://127.0.0.1:8880/review')).pack(side='left', padx=10)
+        ttk.Button(footer, text='Details', command=self.show_details).pack(side='left')
+        ttk.Button(footer, text='Add desktop shortcut', command=self.shortcut).pack(side='left', padx=10)
+        ttk.Button(footer, text='Exit', command=self.exit).pack(side='right')
+        if self.demo:
+            self.phase.configure(text='Preview - no screen or tunnel is contacted.')
+            self.card('screen', 'Connected', 'Cubean-4f42 | Full 0.9.0', 'good')
+            self.card('temperature', 'Waiting for BT', 'No fresh temperature reading', 'waiting')
+            self.card('tunnel', 'Connected', 'Recent OpenAI poll accepted', 'good')
+            self.roast.configure(text='Idle  |  Heat setting 0%  |  Fan setting 0%  |  Drum off  |  Cooling off')
+
+    def card(self, name, title, detail, state='waiting'):
+        label, description = self.cards[name]
+        label.configure(text=title, foreground={'good': GREEN, 'waiting': AMBER, 'error': RED}.get(state, MUTED))
+        description.configure(text=detail)
+
+    def busy(self, active):
+        for widget in (self.host_entry, self.find_button, self.settings_button):
+            widget.configure(state='disabled' if active else 'normal')
+        self.connect_button.configure(text='Disconnect' if active else 'Connect', state='normal')
+
+    def connect(self):
+        if self.demo:
+            return
+        if self.manager.active:
+            self.manager.disconnect()
+            self.phase.configure(text='Disconnecting...', foreground=MUTED)
+            self.connect_button.configure(state='disabled')
+            return
+        try:
+            host = private_host(self.host.get())
+        except ConnectError as exc:
+            self.phase.configure(text=str(exc), foreground=AMBER)
+            self.host_entry.focus_set()
+            return
+        try:
+            if host != self.settings.host:
+                # Keep the saved identity on an address edit to prevent silently switching roasters.
+                self.settings.host = host
+            self.settings.validate()
+            key = self.memory_key or winutil.load_key()
+            check_key(key)
+            self.settings.save()
+        except (ConnectError, OSError) as exc:
+            self.phase.configure(text=str(exc), foreground=AMBER)
+            self.configure()
+            return
+        self.error_visible = False
+        for name in self.cards:
+            self.card(name, 'Connecting', 'Checking connection...')
+        self.busy(True)
+        self.manager.start(replace(self.settings), key)
+
+    def open_dashboard(self):
+        try:
+            host = private_host(self.host.get())
+            webbrowser.open(f'http://{host}/')
+        except ConnectError as exc:
+            messagebox.showinfo('Screen address', str(exc), parent=self.root)
+
+    def find_screen(self):
+        if self.demo:
+            return
+        self.scan_cancel.clear()
+        self.find_button.configure(state='disabled', text='Searching...')
+        self.connect_button.configure(state='disabled')
+        self.phase.configure(text='Looking for Cubean screens on your local network...', foreground=MUTED)
+        host = self.host.get()
+        def run():
+            try:
+                self.events.put(('discovered', discover(host, self.scan_cancel)))
+            except Exception as exc:
+                self.events.put(('log', redact(str(exc))))
+                self.events.put(('discovered', []))
+        threading.Thread(target=run, daemon=True).start()
+
+    def choose_screen(self, devices):
+        self.find_button.configure(state='normal', text='Find screen')
+        self.connect_button.configure(state='normal')
+        if not devices:
+            self.phase.configure(text='No screen found. Check that the screen and PC are on the same Wi-Fi, or enter the IP from the screen’s Network page.', foreground=AMBER)
+            return
+        popup = self.popup('Choose your screen', 'Select the Cubean screen you want to connect.')
+        for device in devices:
+            def select(item=device):
+                self.settings.host, self.settings.controller_id = item['host'], item['controller_id']
+                self.host.set(item['host'])
+                self.device_label.configure(text=item['controller_id'])
+                self.settings.save()
+                self.phase.configure(text='Screen selected. Click Connect when ready.', foreground=MUTED)
+                popup.destroy()
+            ttk.Button(popup.body, text=f"{device['controller_id']}    {device['host']}    {device['version']}", command=select).pack(fill='x', pady=6)
+
+    def popup(self, title, subtitle):
+        popup = tk.Toplevel(self.root)
+        popup.title(title)
+        popup.configure(bg=BG)
+        popup.transient(self.root)
+        popup.resizable(False, False)
+        popup.body = ttk.Frame(popup, padding=24)
+        popup.body.pack(fill='both', expand=True)
+        ttk.Label(popup.body, text=title, font=(FONT, 17, 'bold')).pack(anchor='w')
+        ttk.Label(popup.body, text=subtitle, style='Muted.TLabel', wraplength=580).pack(anchor='w', pady=(6, 18))
+        return popup
+
+    def configure(self):
+        if self.manager.active:
+            return
+        popup = self.popup('Connection settings', 'Your existing tunnel and ChatGPT plugin can stay as they are.')
+        frame = popup.body
+        ttk.Label(frame, text='Tunnel ID').pack(anchor='w')
+        tunnel = tk.StringVar(value=self.settings.tunnel_id)
+        ttk.Entry(frame, textvariable=tunnel, width=66).pack(fill='x', pady=(5, 10))
+        ttk.Button(frame, text='Open OpenAI tunnel settings', command=lambda: webbrowser.open('https://platform.openai.com/settings/organization/tunnels')).pack(anchor='w', pady=(0, 14))
+        try:
+            saved = bool(winutil.load_key()) if os.name == 'nt' else False
+        except OSError:
+            saved = False
+        ttk.Label(frame, text='Secret key' + (' - saved securely; leave blank to keep it' if saved else ' - enter once')).pack(anchor='w')
+        key = tk.StringVar()
+        entry = ttk.Entry(frame, textvariable=key, show='*', width=66)
+        entry.pack(fill='x', pady=(5, 6))
+        note = tk.StringVar(value='Use the Copy button in OpenAI’s new-secret-key popup.')
+        ttk.Label(frame, textvariable=note, style='Muted.TLabel', wraplength=580).pack(anchor='w')
+        def paste(_event=None):
+            try:
+                key.set(popup.clipboard_get().strip())
+                note.set(f'{len(key.get())} characters entered')
+                entry.icursor('end')
+            except tk.TclError:
+                note.set('Copy the full secret key first, then click Paste key.')
+            return 'break'
+        entry.bind('<<Paste>>', paste)
+        row = ttk.Frame(frame)
+        row.pack(fill='x', pady=8)
+        ttk.Button(row, text='Paste key', command=paste).pack(side='left')
+        ttk.Button(row, text='Open API keys', command=lambda: webbrowser.open('https://platform.openai.com/settings/organization/api-keys')).pack(side='left', padx=10)
+        remember = tk.BooleanVar(value=True)
+        ttk.Checkbutton(frame, text='Remember key securely on this Windows account', variable=remember).pack(anchor='w', pady=(5, 4))
+        autoconnect = tk.BooleanVar(value=self.settings.connect_on_start)
+        startup = tk.BooleanVar(value=self.settings.start_with_windows)
+        ttk.Checkbutton(frame, text='Connect automatically when I open Cubean Connect', variable=autoconnect).pack(anchor='w')
+        ttk.Checkbutton(frame, text='Start Cubean Connect when I sign in to Windows', variable=startup).pack(anchor='w')
+        error = ttk.Label(frame, text='', foreground=RED, wraplength=580)
+        error.pack(anchor='w', pady=8)
+        def save():
+            try:
+                updated = replace(self.settings, host=private_host(self.host.get()), tunnel_id=tunnel.get().strip(),
+                                  start_with_windows=startup.get(), connect_on_start=autoconnect.get())
+                updated.validate()
+                secret = check_key(key.get()) if key.get().strip() else ''
+                if secret and remember.get():
+                    winutil.save_key(secret)
+                elif secret and os.name == 'nt':
+                    winutil.forget_key()
+                if updated.start_with_windows != self.settings.start_with_windows:
+                    winutil.set_startup(updated.start_with_windows, ROOT)
+                updated.save()
+                if secret:
+                    self.memory_key = secret
+                self.settings = updated
+                key.set('')
+                popup.destroy()
+                self.phase.configure(text='Settings saved. Click Connect when ready.', foreground=MUTED)
+            except (OSError, ConnectError) as exc:
+                error.configure(text=str(exc))
+        def forget():
+            try:
+                winutil.forget_key()
+                self.memory_key = ''
+                key.set('')
+                note.set('Saved key removed from Windows Credential Manager.')
+            except OSError as exc:
+                error.configure(text=str(exc))
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill='x', pady=(5, 0))
+        ttk.Button(buttons, text='Save settings', style='Accent.TButton', command=save).pack(side='left')
+        ttk.Button(buttons, text='Forget saved key', command=forget).pack(side='left', padx=10)
+        ttk.Button(buttons, text='Cancel', command=popup.destroy).pack(side='right')
+
+    def shortcut(self):
+        if self.demo:
+            return
+        try:
+            winutil.desktop_shortcut(ROOT)
+            self.phase.configure(text='Cubean Connect was added to your desktop. Keep this app folder in its current location.', foreground=GREEN)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.phase.configure(text=str(exc), foreground=RED)
+
+    def show_details(self):
+        if self.details_window is not None and self.details_window.winfo_exists():
+            self.details_window.lift()
+            return
+        popup = self.popup('Connection details', 'Recent diagnostic messages. Secret keys are removed from this view.')
+        popup.resizable(True, True)
+        self.details_window = popup
+        self.detail_text = tk.Text(popup.body, width=100, height=22, bg='#0d1115', fg=TEXT, wrap='word', font=('Consolas', 9))
+        self.detail_text.pack(fill='both', expand=True)
+        self.detail_text.insert('end', '\n'.join(self.logs))
+        self.detail_text.configure(state='disabled')
+        ttk.Button(popup.body, text='Open tunnel diagnostics', command=lambda: webbrowser.open('http://127.0.0.1:8080/ui')).pack(anchor='w', pady=(12, 0))
+
+    def tick(self):
+        try:
+            for _ in range(300):
+                kind, data = self.events.get_nowait()
+                if kind == 'log':
+                    self.logs.append(data)
+                    if self.details_window is not None and self.details_window.winfo_exists():
+                        self.detail_text.configure(state='normal')
+                        self.detail_text.delete('1.0', 'end')
+                        self.detail_text.insert('end', '\n'.join(self.logs))
+                        self.detail_text.see('end')
+                        self.detail_text.configure(state='disabled')
+                elif kind == 'phase' and not self.error_visible:
+                    self.phase.configure(text=data, foreground=MUTED)
+                elif kind == 'error':
+                    self.error_visible = True
+                    self.phase.configure(text=data, foreground=RED)
+                elif kind == 'settings':
+                    self.settings = data
+                    self.host.set(data.host)
+                    self.device_label.configure(text=data.controller_id)
+                elif kind == 'discovered':
+                    self.choose_screen(data)
+                elif kind == 'stopped':
+                    self.busy(False)
+                    self.last_status = {}
+                    self.arc_line.configure(text='Connect your roaster screen and ChatGPT.')
+                    for name in self.cards:
+                        self.card(name, 'Disconnected', 'Click Connect to check', 'idle')
+                    self.roast.configure(text='No current readings. Roast controls continue on the screen.')
+                    if not self.error_visible:
+                        self.phase.configure(text='Disconnected. Your screen controls are unchanged.', foreground=MUTED)
+                elif kind == 'status':
+                    self.last_status = data
+                    self.arc_line.configure(text=arc_label(data))
+                    if data.get('ok'):
+                        version = data.get('firmware','').removesuffix('-viewe-full')
+                        self.card('screen', 'Connected', '  ·  '.join(filter(None, [self.settings.controller_id,version])), 'good')
+                        fresh, bt = data.get('fresh'), data.get('bt_c')
+                        self.card('temperature', f'{bt:.1f} C' if fresh and isinstance(bt, (int, float)) else 'Waiting for BT',
+                                  'Fresh bean-temperature reading' if fresh else 'No fresh temperature reading', 'good' if fresh else 'waiting')
+                        outputs = data.get('outputs', {})
+                        timer = int(data.get('elapsed_seconds', 0))
+                        self.roast.configure(text=f"{'Roasting' if data.get('running') else 'Idle'}  {timer//60:02}:{timer%60:02}  |  Heat {outputs.get('heat_percent', 0):g}%  |  Fan {outputs.get('fan_percent', 0):g}%  |  Drum {'on' if outputs.get('drum_on') else 'off'}  |  Cooling {'on' if outputs.get('cooling_on') else 'off'}  (settings)")
+                        if data.get('fault'):
+                            self.phase.configure(text='The screen reports a fault. Check the screen for details.', foreground=RED)
+                    else:
+                        self.card('screen', 'Waiting for screen', data.get('message', 'Check power and Wi-Fi.'), 'waiting')
+                        self.card('temperature', 'Unavailable', 'Waiting for fresh readings', 'waiting')
+                        self.roast.configure(text='No current readings. Previously shown settings may have changed.')
+                elif kind == 'tunnel':
+                    state, title, detail = data
+                    self.card('tunnel', title, detail, state)
+                    if not self.error_visible:
+                        if self.last_status.get('fault'):
+                            self.phase.configure(text='The screen reports a fault. Check the screen for details.', foreground=RED)
+                        elif state == 'good' and not self.last_status.get('ok'):
+                            self.phase.configure(text='ChatGPT tunnel is connected. Waiting for your screen; check its power and Wi-Fi.', foreground=AMBER)
+                        elif state == 'good' and self.last_status.get('ok') and not self.last_status.get('fresh'):
+                            self.phase.configure(text='ChatGPT is connected. The screen is waiting for a fresh bean-temperature reading before normal adjustments.', foreground=AMBER)
+                        else:
+                            self.phase.configure(text='Connected. In ChatGPT, select @Cubean Roast Control to request a reading or adjustment.' if state == 'good' else detail, foreground=GREEN if state == 'good' else MUTED)
+                elif kind == 'tray':
+                    if data == 'show':
+                        self.root.deiconify()
+                        self.root.lift()
+                    elif data == 'disconnect':
+                        self.manager.disconnect()
+                    elif data == 'exit':
+                        self.exit()
+        except queue.Empty:
+            pass
+        if self.closing and not self.manager.active:
+            self.manager.job.close()
+            self.root.destroy()
+            return
+        self.root.after(100, self.tick)
+
+    def hide(self):
+        if self.tray.ready.is_set() and self.tray.hwnd:
+            self.root.withdraw()
+        else:
+            self.root.iconify()
+
+    def exit(self):
+        self.closing = True
+        self.scan_cancel.set()
+        self.manager.disconnect()
+        self.tray.close()
+        self.root.deiconify()
+        self.phase.configure(text='Closing the connection...', foreground=MUTED)
+
+
+def main():
+    if sys.version_info < (3, 11):
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror('Python update needed', 'Cubean Connect needs Python 3.11 or newer.')
+        return
+    demo = '--demo' in sys.argv
+    root = tk.Tk()
+    if os.name == 'nt' and not demo:
+        handle, existing = winutil.instance_mutex()
+        root._instance_handle = handle
+        if existing:
+            root.withdraw()
+            messagebox.showinfo('Cubean Connect', 'Cubean Connect is already open. Use its icon near the Windows clock to show the window.')
+            root.destroy()
+            return
+    Desktop(root, demo=demo, startup='--startup' in sys.argv)
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()

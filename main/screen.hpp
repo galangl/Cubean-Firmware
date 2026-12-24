@@ -24,11 +24,22 @@ inline void poll(){
      if(requested&&latest.left)confirmed=true;
    }
  }
- if(retryAt&&now>=retryAt){if(now-retryAt<120&&!confirmed)send(node,pending);retryAt=0;}
  if(now-seen>500&&now-ping>350){Msg m;m.kind=Discover;send(all,m);ping=now;}
 }
 inline bool online(){return ready&&seen&&ms()-seen<450;}
-inline void charge(){
+// Retry only the original token, and only while the same charge is safe.
+inline void serviceLoad(bool allowed,bool start){
+ if(!allowed||start)retryAt=0;
+ if(!allowed)return;
+ if(!start){
+  const auto now=ms();
+  if(retryAt&&now>=retryAt){
+   if(now-retryAt<120&&!confirmed&&online()&&!latest.left&&!latest.error
+      &&latest.token==pending.token)send(node,pending);
+   retryAt=0;
+  }
+  return;
+ }
  requested=ms();confirmed=false;retryAt=0;
  if(!online()||latest.left||latest.error)return;
  Msg m;m.kind=Load;m.token=latest.token;send(node,m);pending=m;retryAt=requested+100;

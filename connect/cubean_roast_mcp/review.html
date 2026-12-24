@@ -1,0 +1,358 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cubean learning review</title><style>
+:root{--bg:#090b0e;--panel:#20242b;--ink:#f4f4f4;--accent:#e63946}*{box-sizing:border-box}body{background:var(--bg);color:var(--ink);font:16px system-ui;margin:0}main{max-width:1200px;margin:auto;padding:28px}h1{font-size:32px}h2{font-size:23px}button,a,input,select,textarea{font:inherit}button,.link{padding:14px 18px;min-height:48px;background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:10px;cursor:pointer}a{color:var(--accent)}.bar,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.card{overflow-wrap:anywhere;min-width:0;padding:22px;margin:18px 0;background:var(--panel);border:1px solid #8885;border-radius:16px}.sub{opacity:.8;line-height:1.6}.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px system-ui}.card button{margin:4px 4px 4px 0}.status{padding:12px;border-left:4px solid var(--accent)}textarea,input,select{background:var(--bg);color:var(--ink);border:1px solid #8888;padding:12px;border-radius:8px;max-width:100%}label{display:block;margin:12px 0}textarea{width:100%;min-height:90px}dialog{color:var(--ink);background:var(--bg);max-width:900px;width:95vw;max-height:90vh;overflow:auto;border:1px solid var(--accent);border-radius:16px}canvas{width:100%;height:250px}dialog::backdrop{background:#000b}@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding:16px}}
+.history-title{justify-content:space-between}.primary{border-color:var(--accent);font-weight:650;box-shadow:inset 0 -3px var(--accent)}button:disabled{opacity:.6;cursor:wait}#importBox{max-width:670px;padding:22px}#importBox h2{margin:0}#importBox [hidden]{display:none}#fileChoice{display:block;margin-top:10px;width:100%}#previewCurve{height:205px}#previewStats,#previewMarks{margin:8px 0}#previewName{margin:12px 0}#importStatus,#importSummary,#previewName,#roastTitle{overflow-wrap:anywhere}#importStatus:not(:empty),#message:not(:empty){border-left:3px solid var(--accent);padding-left:12px}#message{margin-block:8px}#importSummary{white-space:pre-line}#roasts h3{margin:0 0 8px}#roasts .card{margin-top:0}dialog{padding:20px}button[hidden]{display:none}#saveImport{width:100%}#importBox .actions button{flex:auto}#chart,#previewCurve{display:block}
+.rs-tile{display:flex;align-items:baseline;flex-wrap:wrap;gap:12px 20px}
+.rs-tile h2{margin:0}.rs-tile strong{font-size:22px;font-variant-numeric:tabular-nums}
+.rs-opt{color:var(--optical,#d29afd)}.rs-legend{font-weight:600;font-size:14px}
+#meterMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:16px 0 0;font-variant-numeric:tabular-nums}
+#meterMetrics dt{opacity:.78;font-size:14px}#meterMetrics dd{margin:2px 0;font-size:21px;font-weight:600}
+#meterPlot,#opticalLegend{margin-top:12px}#meterNote{margin-bottom:0}
+#reading output{line-height:1.75}.rs-tile+dl:empty{display:none}
+#fileBox{width:min(660px,94vw);padding:22px;overflow-wrap:anywhere}#fileBox input{display:block;width:100%;margin:8px 0 16px}#diskList .bar{justify-content:space-between;border-top:1px solid #8885;padding:12px 0}#diskList span{min-width:0}#diskStatus{font-weight:600}.arcBand{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:16px;margin:14px 0 4px;font-variant-numeric:tabular-nums}
+.arcBand dt{font-size:14px;opacity:.78}.arcBand dd{font-size:24px;line-height:1.5;margin:0;font-weight:700}
+#arcLive h2,#replayPanel h3,#replayPanel p{margin:0 0 8px}#replayPanel{padding:16px 18px;margin:18px 0;border:1px solid #8886;border-radius:12px;overflow-wrap:anywhere}
+#arcLive p,#replayPanel p{line-height:1.55}#arcPlot{display:block;width:100%;height:205px}
+#arcPlot[hidden],#arcLive[hidden],#arcDownload[hidden]{display:none}
+#arcReplay{padding:10px 14px}#arcTitle,#arcMode{font-size:14px;font-weight:650}
+#arcDetails{white-space:pre-line;font-size:14px;margin:12px 0}#arcReadout{min-height:24px;font-variant-numeric:tabular-nums;font-size:14px}
+@media(max-width:520px){#replayPanel{padding:12px}.arcBand dd{font-size:19px}#arcTitle{width:100%}.arcBand{grid-template-columns:1fr 1fr;gap:8px}#arcDownload{width:100%}}
+</style><main><div class="bar"><strong>C U B E A N</strong><select id="theme" aria-label="Theme"><option>Vader</option><option>Jedi</option><option>Cyberpunk</option><option>Cute Cat</option></select><button id="filesOpen">Roast Files</button><button id="refresh">Refresh</button><a id="screen" target="_blank" rel="noopener">Open screen controls</a></div><h1>Learn from each roast.</h1><p id="status" class="status">Reading saved history…</p><p class="sub">Recording and analysis run while Cubean Connect is running. Review drafts here, then import a reviewed profile into the screen’s Roast Assist page or stage it through ChatGPT. Nothing on this page starts heating.</p><p id="message" role="status"></p><section id="arcLive" class="card" hidden>
+<div class="bar history-title"><h2>Adaptive Roast Control</h2><span id="arcMode"></span></div>
+<dl id="arcMetrics" class="arcBand"></dl><p class="sub" id="arcNote"></p>
+</section><section id="meterPanel" class="card" hidden>
+ <div class="rs-tile"><h2>RoastSense Pro</h2><strong class="rs-opt" id="meterValue"></strong></div>
+ <dl id="meterMetrics"></dl>
+ <p class="sub" id="meterNote"></p>
+ <canvas id="meterPlot" hidden aria-label="Recorded bean temperature and Agtron color" role="img"></canvas>
+</section><div class="grid"><section><div class="bar history-title"><h2>Roast history</h2><button id="importOpen" class="primary">Import roast</button></div>
+<dialog id="fileBox" aria-labelledby="fileTitle">
+ <div class="bar history-title"><h2 id="fileTitle">Roast Files</h2><button id="fileClose">Close</button></div>
+ <p>Store JSON on the screen’s SD card, separate from recorded roasts and learning.</p>
+ <input type="file" id="diskFile" accept=".json,application/json" aria-label="Select JSON from computer">
+ <label for="diskName">Save as</label><input id="diskName" maxlength="72" placeholder="Roast name.json" autocomplete="off">
+ <div class="bar"><button id="directSave" class="primary">Upload to screen</button><button id="prepareFile">Prepare for ChatGPT</button></div>
+ <p class="sub">Up to 512 KiB. Upload while idle, or make a temporary selection for ChatGPT for 30 minutes. Preparing a file does not send it.</p>
+ <p role="status" id="diskStatus"></p>
+ <div class="bar history-title"><h3>On the SD card</h3><button id="diskRefresh">Refresh</button></div>
+ <div id="diskList"></div>
+</dialog>
+<dialog id="importBox" aria-labelledby="importTitle">
+ <div class="bar history-title"><h2 id="importTitle">Import a roast</h2><button id="importClose">Close</button></div>
+ <p class="sub">Choose a Cubean app export or a downloaded History JSON on this PC. For a roast saved on the screen’s SD card, select From Cubean.</p>
+ <div class="actions">
+  <button id="fromScreen" class="primary">From Cubean</button>
+  <button id="fromPC">Choose JSON file</button>
+  <input id="fileInput" type="file" accept=".json,application/json" hidden>
+ </div>
+ <label id="fileList" hidden>On the screen’s SD card
+  <select id="fileChoice"></select>
+ </label>
+ <p id="importStatus" role="status" aria-live="polite"></p>
+ <section id="preview" hidden>
+  <h3 id="previewName"></h3><p id="previewStats"></p>
+  <canvas id="previewCurve" role="img" aria-label="Recorded bean temperature over time"></canvas>
+  <p class="sub" id="previewMarks"></p>
+  <p class="sub">Review the curve and add tasting notes. Imported roasts do not count toward automatic tuning.</p>
+  <button id="saveImport" class="primary">Add to Learning Review</button>
+ </section>
+</dialog><div id="roasts"></div></section><section><h2>Next-roast candidates</h2><div id="candidates"></div><h2>Machine-model evidence</h2><div id="models"></div></section></div><dialog id="detail"><button id="close">Close</button><h2 id="roastTitle"></h2><p id="importSummary" hidden></p><div class="rs-legend rs-opt" id="opticalLegend" hidden></div><canvas id="chart"></canvas>
+<div id="reading" hidden>
+ <label for="sampleIndex">Recorded values <output id="sampleLabel" for="sampleIndex"></output></label>
+ <input style="width:100%;padding:0;accent-color:var(--accent)" type="range" id="sampleIndex" min="0" value="0" step="1" aria-label="Inspect roast timeline">
+</div><section id="replayPanel">
+<div class="bar history-title"><h3>ARC forecast check</h3><button id="arcReplay">Replay 30 s forecasts</button></div>
+<p id="arcTitle" role="status"></p>
+<dl id="arcStats" class="arcBand"></dl>
+<canvas id="arcPlot" role="img" aria-label="Recorded and forecast bean temperatures" hidden></canvas>
+<p id="arcReadout"></p><p id="arcDetails" class="sub"></p>
+<button id="arcDownload" class="primary" hidden>Download ARC model</button>
+</section><pre id="roastInfo"></pre><div class="actions"><button id="export">Export complete evidence</button><button id="draft">Create saved-roast draft</button></div><label>Cup notes (separate from curve tracking)<textarea id="notes" maxlength="2000"></textarea></label><label>Cup rating (optional, 1–10)<input id="rating" type="number" min="1" max="10"></label><button id="saveTaste">Save tasting feedback</button></dialog></main><script>
+'use strict';const $=s=>document.querySelector(s),palettes=[['#090b0e','#20242b','#f4f4f4','#e63946'],['#f3efe5','#e6e0d5','#30332e','#6023a5'],['#140b12','#25101d','#f7f3f5','#3ce6cf'],['#fff5e6','#f4e5d2','#51301c','#dc773b']];let selected=null;
+function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e}function button(label,fn){const b=text('button',label);b.onclick=()=>Promise.resolve().then(fn).catch(e=>$('#message').textContent=e.message);return b}function download(x,name){const u=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}async function api(url,options){const r=await fetch(url,options),j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j}const act=q=>api('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(q)});
+function tint(){return [1,3].includes($('#theme').selectedIndex)?'#812ca5':'#d5a3ff'}
+$('#theme').onchange=()=>{document.documentElement.style.setProperty('--optical',tint());palettes[$('#theme').selectedIndex].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent'][i],v));localStorage.setItem('cubeanReviewTheme',$('#theme').selectedIndex)};$('#theme').selectedIndex=Math.max(0,Math.min(3,Number(localStorage.getItem('cubeanReviewTheme')||0)||0));$('#theme').onchange();
+const disk=$('#fileBox'), diskFile=$('#diskFile'), diskName=$('#diskName'), diskStatus=$('#diskStatus');
+function fileBusy(busy){
+ for(const el of [diskName,diskFile,$('#prepareFile'),$('#directSave')])el.disabled=busy||(!diskFile.files.length&&el!==diskFile)
+}
+async function diskList(){
+ const list=$('#diskList');
+ list.textContent='Checking the screen…';
+ try{
+  const data=await act({action:'storedFiles'});
+  list.textContent=data.files.length?'':'No files saved yet.';
+  for(const f of data.files){
+   const row=document.createElement('div');row.className='bar';
+   const b=button('Download',async()=>{
+    b.disabled=true;
+    try{
+     const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'downloadFile',name:f.name})});
+     if(!r.ok)throw Error((await r.json()).error);
+     const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+    }catch(e){diskStatus.textContent=e.message}finally{b.disabled=false}
+   });
+   row.append(text('span',f.name+' · '+f.bytes.toLocaleString()+' bytes'),b);list.append(row)
+  }
+ }catch(e){list.textContent=e.message}
+}
+$('#filesOpen').onclick=()=>{disk.showModal();diskList()};
+$('#diskRefresh').onclick=diskList;
+$('#fileClose').onclick=()=>disk.close();
+diskFile.onchange=()=>{
+ const f=diskFile.files[0];
+ diskName.value=f?f.name.replace(/[^a-z0-9._-]+/gi,'_').replace(/\.{2,}/g,'_').replace(/^[^a-z0-9]+/i,''):'';
+ diskStatus.textContent=f?f.size.toLocaleString()+' bytes selected.':'';
+ fileBusy(false)
+};
+async function prepareDisk(transfer){
+ const file=diskFile.files[0];if(!file)return;
+ fileBusy(true);
+ try{
+  if(!/\.json$/i.test(file.name)||file.size>524288||!file.size)throw Error('Choose a nonempty .json file up to 512 KiB.');
+  diskStatus.textContent='Checking JSON…';
+  const item=await api('/select-file?name='+encodeURIComponent(diskName.value),{method:'POST',headers:{'Content-Type':'application/json'},body:file});
+  if(!transfer){diskStatus.textContent='Ready for 30 minutes. Ask ChatGPT: “Upload the prepared file '+item.name+' to Cubean Roast Files.”';return}
+  diskStatus.textContent='Uploading and checking the saved copy…';
+  const result=await act({action:'saveFile',staged_id:item.staged_id});
+  diskStatus.textContent=(result.outcome==='already_saved'?'Already saved: ':'Saved and verified: ')+result.name;
+  await diskList()
+ }catch(e){diskStatus.textContent=e.message}finally{fileBusy(false)}
+}
+$('#directSave').onclick=()=>prepareDisk(true);
+$('#prepareFile').onclick=()=>prepareDisk(false);
+fileBusy(false);
+const dialog=$('#importBox'), picker=$('#fileChoice'), input=$('#fileInput');
+let previewToken=null, importing=false;
+function mmss(t){return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+function events(source){
+ return Object.entries(source.milestones).sort((a,b)=>a[1]-b[1]).map(([name,t])=>{
+  const bt=source.event_bt?.[name];
+  return name+' '+mmss(t)+(Number.isFinite(bt)?' ('+bt.toFixed(1)+'°C)':'');
+ }).join(' · ')||'No milestones recorded';
+}
+function description(batch,source,q){
+ const stats=[batch.weight?batch.weight+' g':'Weight not recorded'];
+ if(source.roasted_g)stats[0]+=' → '+source.roasted_g+' g';
+ if(Number.isFinite(source.loss_pct))stats.push(source.loss_pct.toFixed(1)+'% loss');
+ stats.push(mmss(source.duration));
+ if(Number.isFinite(source.development_s))stats.push('Development '+mmss(source.development_s)+' ('+source.development_pct.toFixed(1)+'%)');
+ stats.push(q.samples+' samples',(100*q.coverage).toFixed(1)+'% BT coverage');
+ return stats.join(' · ');
+}
+function busy(start){
+ importing=start;
+ for(const el of [picker,$('#fromScreen'),$('#fromPC'),$('#saveImport'),$('#importClose')])el.disabled=start;
+}
+function resetPreview(message){
+ previewToken=null;$('#preview').hidden=true;$('#importStatus').textContent=message;
+}
+async function importJob(fn){
+ if(importing)return;
+ busy(true);
+ try{await fn()}catch(e){$('#importStatus').textContent=e.message}finally{busy(false)}
+}
+function displayPreview(p){
+ previewToken=p.token;
+ $('#previewName').textContent=p.batch.beans||p.source.file;
+ $('#previewStats').textContent=description(p.batch,p.source,p.quality);
+ $('#previewMarks').textContent=events(p.source)+(p.source.draft_blocked?' · Review only: '+p.source.draft_blocked:'');
+ $('#importStatus').textContent=p.source.file+' · '+p.source.format+' · Preview only';
+ $('#preview').hidden=false;
+ drawCurve($('#previewCurve'),p.curve,null);
+}
+$('#importOpen').onclick=()=>{
+ $('#fileList').hidden=true;picker.replaceChildren();resetPreview('');dialog.showModal();
+};
+dialog.oncancel=e=>{if(importing)e.preventDefault()};
+$('#importClose').onclick=()=>dialog.close();
+$('#fromScreen').onclick=()=>importJob(async()=>{
+ resetPreview('Reading saved files…');$('#fileList').hidden=true;
+ const data=await act({action:'screenHistory'});
+ picker.replaceChildren(new Option('Select a saved roast…',''));
+ for(const name of data.files)picker.add(new Option(name,name));
+ $('#fileList').hidden=!data.files.length;
+ $('#importStatus').textContent=data.files.length?'Select a file to check the beans and curve.':'No saved roasts found. Try again after the screen refreshes its SD list.';
+});
+picker.onchange=()=>importJob(async()=>{
+ resetPreview('');if(!picker.value)return;
+ $('#importStatus').textContent='Loading preview…';
+ try{displayPreview(await act({action:'previewHistory',name:picker.value}))}
+ catch(e){picker.selectedIndex=0;throw e}
+});
+$('#fromPC').onclick=()=>{input.value='';input.click()};
+input.onchange=()=>importJob(async()=>{
+ const file=input.files[0];if(!file)return;
+ $('#fileList').hidden=true;resetPreview('Reading file…');
+ if(!file.size||file.size>2000000)throw Error('Choose a nonempty Cubean JSON up to 2 MB.');
+ displayPreview(await api('/preview-file?name='+encodeURIComponent(file.name),
+  {method:'POST',headers:{'Content-Type':'application/json'},body:file}));
+});
+$('#saveImport').onclick=()=>importJob(async()=>{
+ if(!previewToken)return;
+ const result=await act({action:'saveImport',token:previewToken});
+ previewToken=null;dialog.close();
+ $('#message').textContent=result.duplicate?'Already imported. Opening your saved roast.':'Roast added to Learning Review.';
+ try{await load();await show(result.id,result.duplicate?'Already imported. Your notes are unchanged.':'Added to Learning Review.')}
+ catch(e){$('#message').textContent='Saved. Refresh history to reopen the roast.'}
+});
+const meterStates={off:'Off',scanning:'Searching',select:'Select a meter',connecting:'Connecting',ready:'Ready for CHARGE',starting:'Waiting for data',stale:'No fresh reading',stopping:'Stopping',lost:'Connection lost',invalid:'Invalid reading',offline:'Screen offline'};
+function displayMeter(m){
+ const active=m.state==='live'&&Number.isFinite(m.agtron);
+ const panel=$('#meterPanel'),list=$('#meterMetrics'),plot=$('#meterPlot');
+ panel.hidden=m.state==='unavailable';
+ list.replaceChildren();plot.hidden=!m.curve?.length;
+ $('#meterValue').textContent=active?'Agtron '+m.agtron.toFixed(1):meterStates[m.state]||'No reading';
+ if(panel.hidden)return;
+ if(active){
+  for(const [name,value] of [['Crack signal',m.crack_signal],['Yellow signal',m.yellow_signal],['Distance',m.distance_mm+' mm'],['Color RoR',m.color_ror.toFixed(1)],['Meter time',m.meter_seconds.toFixed(1)+' s']]){
+   const cell=document.createElement('div');cell.append(text('dt',name),text('dd',String(value)));list.append(cell);
+  }
+ }
+ const note=m.recorded?'● Agtron · '+m.recorded+' recorded values':active?'Live meter check · the curve records from CHARGE.':
+ m.state==='ready'?'Connected through the touchscreen. CHARGE begins recording.':
+ m.state==='off'?'On your VIEWE, open Connect → RoastSense → Find meter. Windows uses the screen’s Bluetooth connection.':
+ m.state==='offline'?'Waiting for Cubean Connect to receive a fresh reading.':'Use Connect → RoastSense on the VIEWE display.';
+ $('#meterNote').textContent=note;$('#meterNote').classList.toggle('rs-opt',Boolean(m.recorded));
+ if(!plot.hidden)drawCurve(plot,m.curve,null,m.curve.map(p=>[p[0],p[2]]));
+}
+async function meterTick(){
+ if(!document.hidden){
+  try{displayMeter(await api('/meter',{signal:AbortSignal.timeout(3000)}))}
+  catch{displayMeter({state:'offline'})}
+ }
+ setTimeout(meterTick,2000);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)displayMeter({state:'offline'})});
+meterTick();
+const unitC=x=>Number.isFinite(x)?x.toFixed(1)+'°C':'—';
+function arcStats(el,items){
+ el.replaceChildren();
+ for(const [term,value] of items){
+  const box=text('div','');box.append(text('dt',term),text('dd',value));el.append(box);
+ }
+}
+async function arcTick(){
+ const el=$('#arcLive');
+ try{
+  const x=await api('/arc',{signal:AbortSignal.timeout(3000),cache:'no-store'});
+  el.hidden=x.state!=='live'||document.hidden;
+  if(!el.hidden){
+   $('#arcMode').textContent=(x.mode==='observe'?'Observer':x.mode==='hybrid'?'ARC heat + fan':'ARC heat')+' · '+mmss(x.sec);
+   const gap=Number.isFinite(x.target30)&&Number.isFinite(x.bt30)?x.bt30-x.target30:null;
+   arcStats($('#arcMetrics'),[['Current BT',unitC(x.bt)],['BT in 30 s',unitC(x.bt30)],
+     ['RoR in 30 s',Number.isFinite(x.ror30)?x.ror30.toFixed(1)+'°C/min':'—'],
+     ['Target in 30 s',unitC(x.target30)],['Forecast gap',(gap>0?'+':'')+unitC(gap)]]);
+   $('#arcNote').textContent=x.reason+(x.optimizing?' · ARC trim in points   Heat '+x.dh+'   Fan +'+x.df:'')+
+     (x.modelForecast?' · Assumes held outputs.':' · BT trend uses the last 15 seconds.');
+  }
+ }catch{el.hidden=true}
+ setTimeout(arcTick,2000)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)$('#arcLive').hidden=true});
+arcTick();
+let replayData=null;
+function arcPlot(){
+ const rows=replayData?.curve;
+ const c=$('#arcPlot');
+ c.hidden=!rows?.length;
+ if(c.hidden)return;
+ const w=c.clientWidth,h=205,s=window.devicePixelRatio||1;
+ if(w<60)return;
+ c.width=w*s;c.height=h*s;
+ const g=c.getContext('2d');g.scale(s,s);g.font='12px system-ui';
+ const ink=getComputedStyle(document.body).color;
+ const accent=[1,3].includes($('#theme').selectedIndex)?'#8b3d1c':'#65dfcd';
+ const timeMax=rows.at(-1)[0],timeMin=rows[0][0];
+ const lo=5*Math.floor(Math.min(...rows.map(r=>Math.min(r[1],r[2])))/5),hi=Math.max(lo+5,5*Math.ceil(Math.max(...rows.map(r=>Math.max(r[1],r[2])))/5));
+ const x=t=>36+(t-timeMin)/Math.max(1,timeMax-timeMin)*(w-54),y=v=>h-29-(v-lo)/(hi-lo)*(h-66);
+ g.fillStyle=ink;g.fillText('BT °C',1,15);g.fillText('Recorded',60,15);g.fillStyle=accent;g.fillText('30 s forecast',149,15);
+ for(let j=0;j<=4;j++){
+  const v=lo+j*(hi-lo)/4;
+  g.fillStyle=ink;g.fillText(Math.round(v),0,y(v)+4);
+  g.globalAlpha=.15;g.fillRect(35,y(v),w-50,1);g.globalAlpha=1;
+  if(w<380&&j%2)continue;
+  const t=Math.round(timeMin+(timeMax-timeMin)*j/4);
+  g.fillText(mmss(t),x(t)-14,h-7)
+ }
+ for(const col of [1,2]){
+  g.beginPath();g.strokeStyle=col===1?ink:accent;g.lineWidth=2;g.setLineDash(col===1?[]:[5,4]);
+  let prior=-10;
+  for(const r of rows){g[r[0]-prior>2?'moveTo':'lineTo'](x(r[0]),y(r[col]));prior=r[0]}
+  g.stroke();
+ }
+ c.onpointermove=e=>{
+   const t=timeMin+(e.offsetX-36)/(w-54)*(timeMax-timeMin);
+   const q=rows.reduce((best,r)=>Math.abs(t-r[0])<Math.abs(t-best[0])?r:best);
+   $('#arcReadout').textContent=mmss(q[0])+' · measured '+unitC(q[1])+' · forecast '+unitC(q[2])+' · error '+unitC(q[2]-q[1])
+ };
+}
+new ResizeObserver(()=>arcPlot()).observe($('#replayPanel'));
+$('#theme').addEventListener('change',arcPlot);
+function arcResult(result){
+ const m=result?.model;
+ $('#arcTitle').textContent=result?.reason||'Replay the recorded BT trend against the readings 30 seconds later.';
+ $('#arcDetails').textContent='';
+ $('#arcReadout').textContent='';
+ $('#arcStats').replaceChildren();
+ $('#arcDownload').hidden=!m;
+ if(result?.n){
+  const items=[['Forecasts',result.n],['Trend RMSE',result.trendRmse.toFixed(2)+'°C']];
+  if(m)items.push(['Model RMSE',result.rmse.toFixed(2)+'°C'],['Heat delay',m.lh+' s'],['Fan delay',m.dual?m.lf+' s':'Fixed']);
+  arcStats($('#arcStats'),items);
+  $('#arcDetails').textContent='RMSE summarizes 30 s forecast error. Lower is better. Predictions start after 2:00 and use only data available at prediction time.';
+ }
+ if(m){
+   $('#arcDetails').textContent+='\n'+m.controller+' · '+m.beans+' · '+m.weight+' g · charge '+unitC(m.charge)+
+     '\n'+m.runs+' batches · learned BT '+unitC(m.low)+' to '+unitC(m.high)+' · heat '+m.hMin+'–'+m.hMax+'% · fan '+m.fMin+'–'+m.fMax+'%'+
+     '\nDownload the model and open Roast Assist → Model and supervised start on the idle S31. Loading a model leaves all outputs unchanged.';
+   $('#arcDownload').onclick=()=>download(m,'Cubean_ARC_'+m.id.slice(0,8)+'.json');
+ }else if(result?.preliminary){
+   $('#arcDetails').textContent+='\nPreliminary heater delay '+result.preliminary.lh+' s. A matching batch must confirm this estimate.';
+ }
+}
+$('#arcReplay').onclick=async()=>{
+ const rid=selected.id;
+ $('#arcReplay').disabled=true;$('#arcTitle').textContent='Checking the forecast against later BT readings…';
+ try{
+  const x=await act({action:'arc',roast:rid});
+  if(rid!==selected?.id)return;
+  replayData=x;arcResult(x);arcPlot();
+  if(x.n)$('#arcReadout').textContent='Move over the curve to inspect a prediction.';
+ }catch(e){if(rid===selected?.id)$('#arcTitle').textContent=e.message}
+ finally{$('#arcReplay').disabled=false}
+};
+async function load(){const d=await api('/data');$('#status').textContent=d.observerError?'Recorder reconnecting: '+d.observerError+' Saved history remains available.':d.lastSeen?'Last observed '+new Date(d.lastSeen).toLocaleString()+' · '+d.controller:'Waiting for a live screen. Saved history is below.';$('#screen').href='http://'+d.host;$('#roasts').replaceChildren();for(const r of d.roasts){const card=text('article','');card.className='card';const sd=r.context.import;
+if(sd)card.append(text('h3',r.context.batch?.beans||sd.file),text('p','Imported · '+mmss(sd.duration)+(r.context.batch?.weight?' · '+r.context.batch.weight+' g':'')),text('p',sd.file),text('p',r.feedback.rating?'Cup rating: '+r.feedback.rating+'/10':'For review and tasting notes'));
+else card.append(text('h3',r.context.batch?.beans||r.created),text('p',(r.status+' · '+(r.analysis.decision||'recording')).replaceAll('_',' ')),text('p',r.analysis.reason||''));if(r.analysis.tracking)card.append(text('p','Tracking MAE '+r.analysis.tracking.mae_c.toFixed(2)+'°C · peak overshoot '+r.analysis.tracking.peak_overshoot_c.toFixed(2)+'°C'));if(r.analysis.arc?.model)card.append(text('p','ARC model ready for review · '+r.analysis.arc.model.runs+' batches'));card.append(button('Review roast',()=>show(r.id)));$('#roasts').append(card)}if(!d.roasts.length)$('#roasts').textContent='No roasts yet. Import a previous roast or keep Connect running during your next roast.';$('#candidates').replaceChildren();for(const c of d.candidates){const card=text('article','');card.className='card';card.append(text('h3',c.profile.name+' · r'+c.profile.revision),text('p',c.status+' · '+c.method),text('p',c.expected_improvement),text('p','Evidence: '+c.source_roasts.join(', ')),button('Download proposed profile',()=>download(c.profile,'Cubean_profile_r'+c.profile.revision+'.json')),button('Download parent / rollback',()=>download(c.parent_profile,'Cubean_previous_profile.json')),button('Mark reviewed',async()=>{await act({action:'review',candidate:c.id,decision:'reviewed'});load()}),button('Reject proposal',async()=>{await act({action:'review',candidate:c.id,decision:'rejected'});load()}));const comparison=text('details','');comparison.append(text('summary','Compare heat before / after'),text('pre',c.changes.map(([sec])=>{const old=c.parent_profile.points.find(p=>p[0]===sec),next=c.profile.points.find(p=>p[0]===sec);return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' · '+old[2].toFixed(1)+'% → '+next[2].toFixed(1)+'%'}).join('\n')));card.append(comparison);$('#candidates').append(card)}if(!d.candidates.length)$('#candidates').textContent='No candidate yet. Two comparable, complete profile roasts without manual intervention are required before the first bounded schedule proposal.';$('#models').replaceChildren();for(const m of d.models){const card=text('article','');card.className='card';card.append(text('h3',m.kind),text('p',`K ${Number(m.gain).toFixed(3)} · tau ${Number(m.tau).toFixed(1)}s · delay ${m.delay}s`),text('p',`${m.low?.toFixed(1)}–${m.high?.toFixed(1)}°C · fan ${m.fan_min}–${m.fan_max}%`),text('p',m.limitations));$('#models').append(card)}if(!d.models.length)$('#models').textContent='No supported model yet. Completed calibration and sufficiently informative roast logs add evidence.';}
+async function show(id,notice=""){selected=await api('/data?roast='+encodeURIComponent(id));const sd=selected.context.import;
+replayData=null;$('#arcPlot').hidden=true;$('#arcReplay').disabled=false;arcResult(selected.analysis.arc);
+$('#roastTitle').textContent=selected.context.batch?.beans||sd?.file||selected.id;
+$('#draft').hidden=!!sd?.draft_blocked;
+$('#importSummary').hidden=!sd;
+$('#importSummary').textContent=sd?[notice,[sd.format,sd.file,sd.recorded?.replace('T',' ').slice(0,16)].filter(Boolean).join(' · '),description(selected.context.batch,sd,selected.analysis.quality),events(sd),sd.draft_blocked?'Review only: '+sd.draft_blocked:'',selected.context.batch.notes].filter(Boolean).join('\n'):'';
+const a=selected.analysis,q=a.quality||{},t=a.tracking,k=selected.settings;$('#roastInfo').textContent=[(a.decision||selected.status).replaceAll('_',' ').toUpperCase(),a.reason||'',`Batch: ${selected.context.batch?.weight||'Not recorded'} g · ${selected.context.batch?.beans||'Not recorded'}`,`Coverage: ${q.coverage===undefined?'Not established':(q.coverage*100).toFixed(1)+'%'} · largest gap: ${q.largest_gap_seconds??'—'} s`,`Manual adjustments: ${q.manual_adjustments??'—'} · fault observed: ${q.fault===undefined?'unknown':q.fault?'yes':'no'}`,t?`Tracking error: ${t.mae_c.toFixed(2)}°C average · overshoot: ${t.peak_overshoot_c.toFixed(2)}°C`:'Tracking: not established',`Controller: ${['Cubean PID','Standard PID_v1','ADRC'][k.kind]||'Not recorded'} · Kp ${k.kp??'—'}, Ki ${k.ki??'—'}, Kd ${k.kd??'—'}`,a.model_note||'',a.pid_validation||'',a.comparison?`Comparison: ${a.comparison.status.replaceAll('_',' ')} · previous ${a.comparison.baseline_mae_c.toFixed(2)}°C / this revision ${a.comparison.candidate_mae_c.toFixed(2)}°C average error`:'','Export complete evidence for the raw samples, settings and source IDs.'].filter(Boolean).join('\n\n');$('#notes').value=selected.feedback.notes||'';$('#rating').value=selected.feedback.rating||'';$('#detail').showModal();$('#detail').scrollTop=0;drawCurve($('#chart'),selected.samples,selected.profile);
+ const colors=selected.roast_sense?.rows||[],sByTime=new Map(colors.map(row=>[row[0],row]));
+ $('#opticalLegend').hidden=!colors.length;
+ $('#opticalLegend').textContent='● Agtron · '+colors.length+' measured values'+(colors.length?' · last '+colors.at(-1)[1].toFixed(1)+' at '+mmss(colors.at(-1)[0]):'');
+ $('#reading').hidden=!(sd||colors.length);
+ if(sd||colors.length){
+  const slider=$('#sampleIndex');
+  slider.max=selected.samples.length-1;slider.value=colors.length?Math.max(0,selected.samples.findIndex(r=>r[0]===colors[0][0])):0;
+  slider.oninput=()=>{
+   const [s,bt,ror,heat,fan]=selected.samples[Number(slider.value)];
+   const values=[mmss(s),bt===null?'BT —':bt.toFixed(1)+'°C',ror===null?'RoR —':'RoR '+ror.toFixed(1)+'°C/min','Heat '+heat+'%','Fan '+fan+'%'];
+   const m=sByTime.get(s);
+   if(m)values.push('Agtron '+m[1].toFixed(1),'Crack '+m[2],'Yellow '+m[3],m[4]+' mm','Color RoR '+m[5].toFixed(1),'Meter '+m[6].toFixed(1)+' s');
+   else if(colors.length)values.push('No meter sample');
+   $('#sampleLabel').textContent=' · '+values.join(' · ');
+   slider.setAttribute('aria-valuetext',values.join(', '));
+   const c=$('#chart');drawCurve(c,selected.samples,selected.profile,colors);
+   const ctx=c.getContext('2d'),x=35+s/Math.max(selected.samples.at(-1)[0],1)*(c.width-50);
+   ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--ink');ctx.globalAlpha=.5;
+   ctx.beginPath();ctx.moveTo(x,28);ctx.lineTo(x,220);ctx.stroke();ctx.globalAlpha=1;
+  };slider.oninput();
+ }
+}
+function drawCurve(c,samples,profile,ag=[]){c.width=c.clientWidth;c.height=250;const x=c.getContext('2d');x.clearRect(0,0,c.width,250);x.font='12px system-ui';x.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--ink');x.strokeStyle=x.fillStyle;for(let t=0;t<=250;t+=50){const y=220-t/250*185;x.globalAlpha=.2;x.beginPath();x.moveTo(35,y);x.lineTo(c.width-15,y);x.stroke();x.globalAlpha=1;x.fillText(String(t),3,y+4)}x.fillText(profile?'BT °C · red: recorded · grey: target':'Recorded bean temperature (°C)',4,16);const last=Math.max(1,samples.at(-1)?.[0]||0);for(let i=0;i<=4;i++){const t=Math.round(last*i/4);x.textAlign=i===4?'right':i===0?'left':'center';x.fillText(Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),35+i/4*(c.width-50),242)}x.textAlign='left';function line(rows,color,record=true){x.lineWidth=record?2:1.4;x.strokeStyle=color;x.beginPath();let drawn=false,prev=-1;for(const r of rows){if(r[1]===null){drawn=false;continue}if(record&&r[0]-prev>1)drawn=false;prev=r[0];const px=35+r[0]/last*(c.width-50),py=220-r[1]/250*185;drawn?x.lineTo(px,py):x.moveTo(px,py);drawn=true}x.stroke()}line(samples,'#e63946');if(profile)line(profile.points,'#888888',false);if(ag.length)line(ag,tint());}
+$('#close').onclick=()=>$('#detail').close();$('#refresh').onclick=()=>load().catch(e=>$('#message').textContent=e.message);$('#export').onclick=()=>download(selected,'Cubean_roast_'+selected.id+'.json');$('#draft').onclick=async()=>{try{const r=await act({action:'draft',roast:selected.id});download(r.profile,'Cubean_saved_roast_draft.json')}catch(e){$('#message').textContent=e.message;alert(e.message)}};$('#saveTaste').onclick=async()=>{try{await act({action:'feedback',roast:selected.id,notes:$('#notes').value,rating:$('#rating').value?Number($('#rating').value):null});$('#message').textContent='Taste feedback saved separately from tracking scores.';$('#detail').close();load()}catch(e){$('#message').textContent=e.message}};load().catch(e=>$('#status').textContent=e.message);
+</script></html>

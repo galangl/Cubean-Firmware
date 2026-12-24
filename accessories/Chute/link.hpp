@@ -8,8 +8,13 @@
 namespace chute {
 constexpr uint8_t node[]={2,0x67,0x53,177,109,188}, all[]={255,255,255,255,255,255};
 // The CI image is inactive until personalized offline.
-#ifdef ARDUINO
+#if defined(ARDUINO) && __has_include("private_key.inc")
 #include "private_key.inc"
+#define CUBEAN_CHUTE_PROVISIONED 1
+#elif defined(ARDUINO)
+// Public build: no AP, radio or servo initialization.
+#define CUBEAN_CHUTE_PROVISIONED 0
+static uint8_t key[16] = {};
 #else
 static volatile const uint8_t slot[32]="CUBEAN-LMK-SLOT:UNPAIRED-000000";
 static uint8_t key[16];

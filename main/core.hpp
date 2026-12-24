@@ -276,7 +276,18 @@ struct Core {
  bool faultRestartReady(uint64_t now)const{return fault&&faultHealthySince&&now-faultHealthySince>=3000&&lastRx>=faultHealthySince+2000&&fresh(now)&&temp<=faultRestartBelow&&!panelLive(now)&&!maintenance;}
  void raiseFault(const char*message,float restartBelow=235){if(owner==Source::Ble){owner=Source::Local;++controlEpoch;}faultRestartBelow=fault?std::min(faultRestartBelow,restartBelow):restartBelow;fault=true;faultHealthySince=0;stop(true);notice=message;}
  bool recoverFault(Source src,uint64_t now){if(!fault)return true;if((src!=Source::Local&&src!=Source::Web)||!faultRestartReady(now))return false;fault=false;faultHealthySince=0;faultRestartBelow=235;notice="Temperature recovered - control resumed by user";return true;}
- void stop(bool cool=false){bleHeating=false;if(assist.calBusy()&&!assist.internalStop)cool=true;assist.onStop(*this);clearPreheat();++controlRevision;heat=manual=0;pid=false;integral=0;cooling=cool;fan=cool?100:0;drum=cool?2:0;armed=false;autoUsed=false;}
+ // Only the UI task owns the ESP-NOW state. Never replay a delayed request.
+ bool chutePending=false;
+ bool chuteAllowed(uint64_t now)const{
+  return running && !fault && !maintenance && !cooling && drum && fresh(now)
+      && now>=started && now-started<=250;
+ }
+ bool takeChuteRequest(uint64_t now){
+  bool send=chutePending && chuteAllowed(now);
+  chutePending=false;
+  return send;
+ }
+ void stop(bool cool=false){chutePending=false;bleHeating=false;if(assist.calBusy()&&!assist.internalStop)cool=true;assist.onStop(*this);clearPreheat();++controlRevision;heat=manual=0;pid=false;integral=0;cooling=cool;fan=cool?100:0;drum=cool?2:0;armed=false;autoUsed=false;}
  void select(Source s,uint64_t now){
   assist.clock(now);if(s==Source::Web)s=Source::Local;
   if(maintenance){notice="Firmware update in progress";return;}
@@ -516,7 +527,12 @@ struct Core {
    if(src!=Source::Local&&src!=Source::Web&&src!=owner)return "# ERR control ownership\r\n";
    for(int i=0;i<EventCount;i++){
     std::string e=eventNames[i];for(char &c:e)if(c>='a'&&c<='z')c-=32;
-    if(arg==e){if(!mark(Event(i),now))return "# ERR "+notice+"\r\n";return i==Drop?applied(true):std::string{};}
+    if(arg==e){
+     if(!mark(Event(i),now))return "# ERR "+notice+"\r\n";
+     // Local touchscreen and web (including Cubean Connect) share this path.
+     if(i==Charge)chutePending=(src==Source::Local||src==Source::Web)&&chuteAllowed(now);
+     return i==Drop?applied(true):std::string{};
+    }
    }
    return "# ERR milestone\r\n";
   }

@@ -1,0 +1,30 @@
+# Cubean Roast Files · VIEWE S31 Full 0.10.0 / Windows Connect 0.4.0
+
+**Roast Files** is the /roast_files folder on the screen's SD card. **History** lists completed recordings in the card root. **Learning Review** uses the computer's database. Saving a file does not add it to either collection, train anything, change controls, stage a profile or start a roast. No new tunnel or extra always-open dashboard is needed.
+
+## Set up once
+
+1. For VIEWE PLCM-UES31S043H800V480C-U already running the Full OTA layout (0.8.0 or 0.9.0–0.9.4, 0.9.6 or 0.9.7), finish cooling, turn all outputs off and select Standalone. Use one dashboard tab and **Update** to install Cubean_VIEWE_S31_Full_v0.10.0_ota.bin. Leave power on. Reload the page after restart and verify 0.10.0-viewe-full. The full image is for USB only. For older Touch/MCP builds, see the firmware START_HERE.md.
+2. With the screen off, fit a compatible SD card if needed. Power on and confirm **Roast Files** reports the card. Use the home address shown under Connect from the same LAN, or http://192.168.4.1 while connected to the screen hotspot.
+3. For MCP, exit the old Windows tray app. Extract the whole v0.4.0 ZIP to a new folder, run CubeanConnect.exe and connect to the same screen. Start the existing tunnel and refresh the Cubean app's tools in ChatGPT. Verify list_roast_files appears. Use a chat with that app enabled. On previous builds the new tools do not exist.
+
+## Pick one way to save
+
+- **Wi-Fi dashboard → Roast Files**: choose the .json file, review the preview and destination name and press **Upload to SD card**. Select **Download** to recover the exact JSON later.
+- **Cubean Connect → Learning review → Roast Files** opens a separate file manager. Select a file and choose **Upload to screen**. It reads the SD copy back before reporting success.
+- **ChatGPT**: in that manager choose **Prepare for ChatGPT** instead of Upload. The companion keeps up to eight selections in RAM, accessible for 30 minutes or until the process closes. Then ask: “Upload the prepared roast_ref_Antigua_La_Folie_200g.json to Roast Files. Verify it.” No Windows paths, download URLs or passwords are needed. The app cannot browse your PC. For direct MCP clients, upload_roast_file accepts either staged_id by itself or filename and the exact complete json_text. Use a prepared selection for large files or whenever a chat cannot pass an attachment verbatim.
+
+The screen accepts UTF-8 JSON objects or arrays up to 512 KiB, 100 files, with bounded complexity (depth 12, 80,000 values, 64 characters per numeric token, no NULs). Use an ASCII filename up to 72 characters including .json, starting with a letter or digit; other characters allowed are - _ and dot. No repeated dots or device names. The file chooser suggests a clean name. Duplicate names are compared without regard to case. Identical bytes with the same name do not add a second copy. Use another name for changed contents. Move unwanted files off the card with power off. Avoid removing the card during use.
+
+Only idle uploads are allowed (Standalone, all outputs and automatic operation off, unarmed, no fault or original panel). The existing local Wi-Fi access rules apply; use a trusted network. If a transfer loses its response, refresh the list and check the saved copy; there is no automatic write retry. Incomplete staging files end in .part and are never shown as a saved JSON.
+
+## Use a background curve
+
+- **Manual:** select **Overlay** in the Wi-Fi tab or **Connect → Roast Files → Load overlay** on the VIEWE. Open Roast. The graph displays the reference on the chosen interface. Use Clear overlay on the screen, or Clear reference on the dashboard's History tab. This does not run a schedule.
+- **Compare on request:** “Compare this roast to roast_ref_Antigua_La_Folie_200g.json now. Don't change anything.” The compare_roast_to_file tool uses the actual live second since CHARGE and looks for that exact sample. Results include current minus reference BT, RoR, heater and fan. It skips stale, unmatched or faulted readings. This is a snapshot, not a continuous feedback loop. list_roast_files and read_roast_file allow separately reading stored data; use next_offset to page through the file.
+- **Automatic following:** in the Wi-Fi tab choose **Create draft**, or use prepare_profile_from_roast_file for a read-only draft. Only complete compatible Cubean v2 files with valid recorded BT, heat and fan qualify. Review the profile, source conditions, batch, heat and fan steps, PID limits, tracking start and temperature ceiling. The first 90 seconds of the default draft use scheduled outputs; limited heat correction begins at 90 s. The real controller applies its own output, slew and safety limits. File temperatures are not a calibration. Do not raise controller limits just to reproduce a recording.
+- **Stage reviewed profile** is an explicit step while idle. Match the batch. CHARGE keeps current heat in manual mode. Only **Start profile** after CHARGE enables following on the screen. Stay present and mark DROP yourself. A manual or requested MCP heat/fan adjustment pauses following; Resume rejoins at the current time. ChatGPT is not the real-time controller. A separate adjustment needs fresh status and a request from the operator.
+
+Example: Antigua La Folie 200 g is 498 samples from 00:00 to 08:17. A draft retains milestones, the temperature minimum and both sides of 23 recorded output changes. The remaining points reduce interpolation error. Its 64-point representation is within 0.875 °C of the file's recorded BT; that is not a guarantee about roast performance. Review the rapid heat changes at 00:05–00:07 before using any schedule. A file with too many changes to preserve is not offered as an automatic draft.
+
+**File format:** Cubean v2 uses cubean_schema: 2, mode: "C", cubean_rows: [[seconds, BT °C, RoR °C/min, heat %, fan %, drum, cooling boolean, event], ...]. Optional weight is [green, roasted, "g"]. Historical notes, event data, Artisan fields and optical readings remain in the original bytes. Other JSON is stored and downloaded without interpretation.

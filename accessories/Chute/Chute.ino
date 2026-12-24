@@ -25,7 +25,7 @@ button:disabled{opacity:.45}p{font-size:15px}button{height:48px} .save{backgroun
 <p id="note">Equalize both ports before zeroing.</p></section>
 <main><h2>Top chute</h2>
 <p id="state"></p><button onclick="fetch('/close',{method:'POST'})">Close now</button>
-<p>Touchscreen CHARGE opens for 10 seconds. Check the chute visually.</p>
+<p>Touchscreen or remote CHARGE opens for 5 seconds. Check the chute visually.</p>
 <form action="/channel" method="post">Match S31 Wi-Fi channel (1–11)
 <input name="ch" type="number" min="1" max="11" required><button>Save channel</button></form>
 </main><script>
@@ -131,6 +131,7 @@ void servoTask(void*){
  }
 }
 void setup() {
+#if CUBEAN_CHUTE_PROVISIONED
   analogReadResolution(12);
   analogSetPinAttenuation(adcPin,ADC_11db);
   server.on("/pressure",HTTP_GET,[](){pressureReply(false);});
@@ -156,10 +157,17 @@ void setup() {
     server.send(200,"text/plain","Saved. Restart manually when idle.");
   });
   server.begin();
+#else
+  pinMode(signalPin, INPUT);
+#endif
 }
 void loop(){
+#if CUBEAN_CHUTE_PROVISIONED
  samplePressure();
  float pa=2*(adcMv-zeroMv);
  reportPa=lastBlock&&millis()-lastBlock<1000&&adcMv>80&&adcMv<2500&&fabsf(pa)<=2000?lroundf(pa):9999;
  server.handleClient();delay(2);
+#else
+ delay(1000);
+#endif
 }

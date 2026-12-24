@@ -295,7 +295,6 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  if(!cmd.empty()){
   bool reviewed=id==404||id==401||id==406;
   auto result=app_command(cmd,Source::Local,reviewed?reviewEpoch:commandEpoch,reviewed?reviewRevision:commandRevision);
-  if(id==200 && result.empty())chute::charge();
   if(result.empty()&&(id==401||id==440)){currentPage=id==401?1:9;rebuild=true;}
   if(result.empty()&&id==440&&editCeiling){
    editCeiling=false;currentPage=11;
@@ -1045,6 +1044,11 @@ void render(){
 }
 void uiService(lv_timer_t*){
  chute::poll();
+ if(xSemaphoreTake(coreMutex,0)==pdTRUE){
+  const auto now=app_now();
+  chute::serviceLoad(core.chuteAllowed(now),core.takeChuteRequest(now));
+  xSemaphoreGive(coreMutex);
+ }
 #ifdef ESP_PLATFORM
  boot_ui_ready();
 #endif

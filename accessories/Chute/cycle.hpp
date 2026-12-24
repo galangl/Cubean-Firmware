@@ -2,7 +2,7 @@
 #include <stdint.h>
 struct ChuteCycle {
  static constexpr int openUs=500, closeUs=1000;
- static constexpr uint32_t duration=10000;
+ static constexpr uint32_t duration=5000;
  int output=0;
  bool active=false, fault=false;
  uint32_t started=0,lastClose=0;
