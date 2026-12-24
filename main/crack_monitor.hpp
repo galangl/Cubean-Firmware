@@ -266,7 +266,10 @@ class Stream {
     // A tap reaches the microphone before the touch poll reports it.
     void retract(){
         const uint32_t since=time>240?time-240:0;
+        const auto last=pairKnocks.retract(since);
+        if(lastBaselineKnock>=since)lastBaselineKnock=last;
         for(auto& t:tracks){
+            t.knocks.retract(since);
             auto& e=t.evidence;
             // A delayed pair can be decided long after both pops were heard.
             if(e.alert && e.lastPop>=since){e.alert=e.first=e.lastPop=0;}

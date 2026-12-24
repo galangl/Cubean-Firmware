@@ -200,7 +200,10 @@ struct Evidence {
 class Background {
     static constexpr uint32_t span=60,skip=groupMs/1000,size=span+skip+1;
     uint8_t bins[size]{};
-    uint32_t sec=0,since=0,last=0;
+    uint32_t sec=0,since=0;
+    // At most three distinct hits (>80 ms apart) in a 240 ms touch
+    // lookback, plus the previous hit for the duplicate filter.
+    uint32_t recent[4]{};
     bool started=false;
     float mean=0;
     void advance(uint32_t now){
@@ -223,10 +226,20 @@ public:
     void observe(uint32_t now){advance(now);}
     void add(uint32_t when){
         advance(when);
-        if(last && when<=last+80)return;
-        last=when;
+        if(recent[0] && when<=recent[0]+80)return;
+        for(int i=3;i>0;--i)recent[i]=recent[i-1];
+        recent[0]=when;
         auto& n=bins[(when/1000)%size];
         if(n<255)++n;
+    }
+    uint32_t retract(uint32_t from){
+        // These bins are still excluded from the running mean.
+        while(recent[0] && recent[0]>=from){
+            --bins[(recent[0]/1000)%size];
+            for(int i=0;i<3;++i)recent[i]=recent[i+1];
+            recent[3]=0;
+        }
+        return recent[0];
     }
     // Impulses expected in one ten-second cluster window. The latest ten
     // seconds are excluded, so this only changes when the second does.

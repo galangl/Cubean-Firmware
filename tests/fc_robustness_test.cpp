@@ -104,6 +104,13 @@ int main(){
         Rig r;r.req.eligible=false;r.pops={125000,127000,128000};r.run(126000);r.req.eligible=true;r.run(130000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
     }
+    for(bool previous:{false,true}){ // a retracted tap must not become a machine knock
+        Rig r;r.req.eligible=false;r.pops={125000,140000,141000};
+        if(previous)r.pops.push_back(124500);
+        r.run(125090);++r.touch;r.run(130000);r.req.eligible=true;r.run(144000);
+        assert(bool(r.s.value.alert)==!previous && bool(r.s.value.trial.at[0])==!previous);
+        assert((r.s.value.needed>3)==previous);
+    }
     {   // The pre-arm knock and first pop can share a one-second background bin.
         Rig r;r.req.eligible=false;r.pops={125100,125700,135300};r.run(125400);
         r.req.eligible=true;r.run(138000);
