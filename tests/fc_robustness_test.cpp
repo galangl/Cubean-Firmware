@@ -133,6 +133,13 @@ int main(){
         r.run(at);if(kind==0)++r.touch;if(kind==1)++r.req.drive;if(kind==2){r.s.pause();r.t+=900;}
         r.run(140000);assert(!r.s.value.alert);
     }
+    for(int level:{1,2})for(uint32_t tap:{126000u,128000u}){
+        // Neither a single missed tick nor a tap in the short gap can
+        // explain both missing beats at 125900 and 126800.
+        Rig r;r.req.level=level;r.pops={125000,127700,128600};r.run(tap);++r.touch;r.run(130000);
+        assert(r.s.value.alert && !r.s.value.sparseAlert && r.s.value.first<125100);
+        assert(r.s.value.trial.at[1] && r.s.value.trial.at[2]);
+    }
     {   // The same interruption only delays a real pair.
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
@@ -143,8 +150,8 @@ int main(){
         r.run(149000);
         assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.pops);
         // A new, irregular sound can also release a held pair before poll().
-        PairGate gate;gate.hear(125900,{125000,125900},0);gate.defer(136000);
-        assert(!gate.hear(136100,{},0).second);
+        PairGate gate;gate.hear(125900,{125000,125900},{});gate.defer(136000);
+        assert(!gate.hear(136100,{},{}).second);
     }
     {   // One loud pop must not raise the noise floor for the ones that follow.
         Detector d;std::mt19937 g(3);std::normal_distribution<float> n(0,1);int16_t x[frames];

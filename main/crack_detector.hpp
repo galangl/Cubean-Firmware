@@ -11,6 +11,7 @@ namespace crack {
 constexpr int frames = 192;
 constexpr uint32_t frameMs = 4;
 constexpr uint32_t groupMs = 10000;
+constexpr uint32_t touchLookback = 240, quietMs = 350;
 constexpr uint32_t settleMs = 1800;
 constexpr float listenC = 170.f;
 constexpr uint32_t minRoastSec = 120;
@@ -139,14 +140,41 @@ inline bool metronomic(uint32_t a,uint32_t b){
     return y-x<=tol || std::fabs(y-2*x)<=tol;
 }
 
-// Any number of beats may be lost while the detector cannot hear: a masked
-// tap, a relearned noise floor, a speaker cue. Allow one frame per beat.
-inline bool steady(uint32_t a,uint32_t b,bool interrupted){
-    if(metronomic(a,b))return true;
-    if(!interrupted || !a || !b)return false;
-    const float x=float(std::min(a,b)),y=float(std::max(a,b)),k=std::round(y/x);
-    return std::fabs(y-k*x)<=std::max(25.f,.04f*x)+k*frameMs;
-}
+// Only infer several missed beats where detection was actually masked.
+// The shortest interruption is a tap (240 ms before, 350 ms after).
+class BeatMasks {
+    struct Span {uint32_t from=0,to=0;};
+    std::array<Span,groupMs/(touchLookback+quietMs)+2> spans{};
+    unsigned next=0;
+    bool masked(uint32_t at)const{
+        for(auto s:spans)
+            if(s.to && at+frameMs>=s.from && at<=s.to+frameMs)return true;
+        return false;
+    }
+    bool hidden(uint32_t start,uint32_t gap,uint32_t beats)const{
+        for(uint32_t i=1;i<beats;++i)
+            if(!masked(start+(gap*i+beats/2)/beats))return false;
+        return true;
+    }
+public:
+    void cover(uint32_t from,uint32_t to){
+        auto& last=spans[next];
+        if(last.to && from<=last.to+frameMs){
+            last.from=std::min(last.from,from);last.to=std::max(last.to,to);
+        }else{
+            next=(next+1)%spans.size();
+            spans[next]={from,to};
+        }
+    }
+    bool steady(uint32_t first,uint32_t middle,uint32_t last)const{
+        const auto a=middle-first,b=last-middle;
+        if(metronomic(a,b))return true;
+        if(!a || !b || spans[next].to<first)return false;
+        const auto x=std::min(a,b),y=std::max(a,b),k=(y+x/2)/x;
+        return k>=3 && std::fabs(float(y)-k*x)<=std::max(25.f,.04f*x)+k*frameMs &&
+               hidden(a>b?first:middle,y,k);
+    }
+};
 
 // Distinct, non-metronomic impulses: three on a quiet machine, more when it
 // already knocks. Do not count both channels, echoes, or the leading and
@@ -166,14 +194,13 @@ struct Cluster {
         if(!held && now>=Detector::delayMs)expire(now-Detector::delayMs);
     }
     void retract(uint32_t since){while(count && times[count-1]>=since)--count;}
-    // deaf: the last moment at which a beat could have gone unheard.
-    bool add(uint32_t when,int need=3,uint32_t deaf=0) {
+    bool add(uint32_t when,int need=3,const BeatMasks& masks={}) {
         expire(when);
         if(count && when<=times[count-1]+80) return false;
         if(count==cap)drop(1);
         times[count++]=when;
         if(count<need || when-times[count-need]<350) return false;
-        return !steady(times[count-2]-times[count-3],when-times[count-2],deaf>times[count-3]);
+        return !masks.steady(times[count-3],times[count-2],when);
     }
 };
 
@@ -181,11 +208,11 @@ struct Evidence {
     uint32_t first=0, lastPop=0, alert=0;
     int need=3;
     Cluster cluster{};
-    bool hear(uint32_t now, bool pop, int required=3, uint32_t deaf=0) {
+    bool hear(uint32_t now, bool pop, int required=3, const BeatMasks& masks={}) {
         if (alert || now<Detector::delayMs) return false;
         auto t=now-Detector::delayMs;
         cluster.expire(t);
-        if(!pop || !cluster.add(t,required,deaf)) return false;
+        if(!pop || !cluster.add(t,required,masks)) return false;
         need=required;
         first=cluster.times[cluster.count-need];
         lastPop=t;

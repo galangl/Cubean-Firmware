@@ -178,10 +178,10 @@ class PairGate {
 public:
     // The next beat cannot be heard yet. Start the wait again from here.
     void defer(uint32_t now){if(held.second)due=std::max(due,now+wait(held));}
-    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,uint32_t deaf){
+    SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,const BeatMasks& masks){
         expire(at);
         if(held.second && at>=held.second+350){
-            if(steady(held.second-held.first,at-held.second,deaf>held.first)){held={};muted=at+groupMs;}
+            if(masks.steady(held.first,held.second,at)){held={};muted=at+groupMs;}
             else {auto ready=held;held={};return ready;}
         }
         if(pair.second && at>=muted){
@@ -233,7 +233,6 @@ public:
 class Stream {
     // Don't publish a prompt or score while a touch can still retract its
     // last pop. The detector has already waited delayMs for the decay.
-    static constexpr uint32_t touchLookback=240;
     static constexpr uint32_t guardMs=touchLookback-Detector::delayMs+frameMs;
     // One sensitivity: its current evidence and its own machine-noise rate.
     struct Track { Evidence evidence{}; Background knocks{}; };
@@ -254,7 +253,8 @@ class Stream {
     Track tracks[3]{};
     SparsePair::Found basis{};
     bool armed=false;
-    uint32_t startGate=0, quietUntil=0, deaf=0;
+    uint32_t startGate=0, quietUntil=0;
+    BeatMasks masks{};
     Request running;
     uint64_t resume=0, lastRead=0, nextMeter=0, holdUntil=0;
     uint32_t finger=0, time=0;
@@ -270,6 +270,7 @@ class Stream {
     // A tap reaches the microphone before the touch poll reports it.
     void retract(){
         const uint32_t since=time>touchLookback?time-touchLookback:0;
+        masks.cover(since,time);
         const auto last=pairKnocks.retract(since);
         if(lastBaselineKnock>=since)lastBaselineKnock=last;
         for(auto& t:tracks){
@@ -306,7 +307,7 @@ class Stream {
         if(d.hit[req.level]){value.lastPop=now;value.contrast=d.contrast;}
         for(int i=0;i<3;i++){
             auto& t=tracks[i];
-            if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected()),deaf))raise(i,false,now,req.level);
+            if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected()),masks))raise(i,false,now,req.level);
         }
         if(!broad)return;
         const auto prior=sparse;
@@ -322,7 +323,7 @@ class Stream {
         if(pair.second && (pairKnocks.knockedBefore(pair.first) ||
                            (lastBaselineKnock && pair.first-lastBaselineKnock<groupMs)))pair={};
         advise(0,pair,end,now,req.level);
-        advise(1,gate.hear(at,pair,deaf),end,now,req.level);
+        advise(1,gate.hear(at,pair,masks),end,now,req.level);
     }
     // Sensitive takes a pair immediately, Standard after PairGate. Strict
     // always needs a cluster.
@@ -349,7 +350,7 @@ public:
     }
     void interrupt() {
         armed=false; running={}; split={}; carry={}; relearn(); support.reset(); forget();
-        peak=silence=0; clipping=false; time=quietUntil=deaf=0;
+        peak=silence=0; clipping=false; time=quietUntil=0;masks={};
     }
     // Speaker cue on the shared codec. The next block sees a gap: relearn
     // the noise level, keep what was already heard.
@@ -383,7 +384,7 @@ public:
             const bool step=req.drive!=running.drive,tap=finger!=touch;
             if(tap)retract();
             if(step)relearn();
-            if((tap||step) && time)quietUntil=time+350;
+            if((tap||step) && time)quietUntil=time+quietMs;
         }
         running=req;finger=touch;
         lastRead=now;
@@ -391,6 +392,7 @@ public:
         // Timestamp from the PCM clock within a continuous run, not from read
         // calls: queued DMA frames can arrive in a burst.
         const uint32_t wall=uint32_t(now-req.origin);
+        const uint32_t previous=time;
         time=!time?wall:wall>time+150?wall:time+frameMs;
         if(armed!=req.eligible){
             armed=req.eligible; startGate=time+Detector::delayMs;
@@ -408,7 +410,10 @@ public:
         if(roast){
             pairKnocks.observe(time);
             if(!detector.settled() || time<quietUntil+Detector::delayMs){
-                deaf=time;gate.defer(time);
+                // Record candidate times, including the audio skipped by a cue.
+                if(previous>=Detector::delayMs)
+                    masks.cover(previous-Detector::delayMs,time-Detector::delayMs);
+                gate.defer(time);
             }
             for(auto& t:tracks){t.knocks.observe(time);t.evidence.cluster.expireUnless(t.evidence.alert,time);}
             listen(staggered,time-frameMs/2,now,req);
