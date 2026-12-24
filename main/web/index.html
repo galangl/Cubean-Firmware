@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cubean • Roast control</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cubean • Roast control · Web 1</title>
 <style>
 :root{--bg:#fff5e6;--panel:#f4e5d2;--ink:#51301c;--accent:#dc773b;--other:#258b7c;--line:#51301c28;--radius:18px;color-scheme:light}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:26px 32px}header{display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font-size:25px;font-weight:850;letter-spacing:5px}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:750;text-transform:uppercase;opacity:.7}h1{font-size:30px;margin:4px 0 20px;letter-spacing:-1px}h2{font-size:20px;margin:0 0 12px}p{margin:8px 0 18px}.sub{opacity:.72;font-size:14px}nav{display:flex;gap:8px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:24px}button,input{font:inherit}button{cursor:pointer;min-height:52px;padding:10px 20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font-weight:700;touch-action:manipulation}button:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button:disabled{opacity:.4;cursor:not-allowed}nav button{min-width:110px;background:transparent;border-color:transparent}nav button[aria-selected=true],.accent{background:var(--accent);color:var(--bg)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}.metrics{display:flex;gap:38px;flex-wrap:wrap;margin:0 0 20px}.metric strong{display:block;font-size:38px;font-weight:650;letter-spacing:-1px}.metric span{font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.75}.chartbox{height:390px;position:relative}canvas{display:block;width:100%;height:100%}.legend{display:flex;gap:22px;font-size:13px}.legend b{color:var(--accent)}.legend i{color:var(--other);font-style:normal}.control{margin-bottom:20px}.control .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.control strong{font-size:28px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair button{font-size:27px;min-height:64px;background:var(--bg);border-color:var(--accent)}.toggles button{font-size:16px;min-height:70px}.danger{background:#a81d35;color:white;border-color:#a81d35;width:100%;min-height:62px;margin-top:18px}.marks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-top:22px}.marks button{min-height:78px;font-size:14px;position:relative}.marks small{display:block;font-size:12px;font-weight:400}.marks button.done{border-color:var(--accent)}.paw{display:none;position:absolute;top:-34px;left:10px;font-size:35px;pointer-events:none;animation:paw 1.4s ease-in-out infinite}.cat .paw{display:block}@keyframes paw{50%{transform:translateY(6px) rotate(-8deg)}}.catpic{display:none;width:68px;height:68px;object-fit:contain;vertical-align:middle}.cat .catpic{display:inline-block}.topline{display:flex;justify-content:space-between;gap:18px;align-items:center}.badge{border:1px solid var(--line);padding:8px 14px;border-radius:99px;font-size:13px}.notice{margin-top:18px;padding:12px 16px;border-left:3px solid var(--accent);font-size:14px}.wide{max-width:850px}.fields{display:grid;gap:18px}label{display:block;font-size:14px;font-weight:650}input{display:block;width:100%;padding:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;margin-top:6px;min-height:52px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.historyrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.historyrow span{overflow-wrap:anywhere}.historyrow button{font-size:13px;padding:8px 12px;min-height:44px}.historyrow .actions{margin:0}code{overflow-wrap:anywhere}progress{width:100%;height:18px;accent-color:var(--accent)}[hidden]{display:none!important}.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);max-width:90%;background:#a81d35;color:white;border-radius:12px;padding:12px 22px;z-index:10}.statusline{min-height:24px}.footer{display:flex;justify-content:space-between;gap:12px;margin:20px 0;color:var(--ink);opacity:.65;font-size:12px}.disconnected{color:#b12e42}.auth{max-width:500px;margin:45px auto}.empty{padding:40px 0;text-align:center;opacity:.7}
 @media(max-width:1000px){main{padding:18px}.layout{grid-template-columns:1fr 250px;gap:14px}.card{padding:16px}.chartbox{height:330px}.metrics{gap:24px}.metric strong{font-size:30px}.marks{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){main{padding:14px}header{align-items:flex-start}.brand{font-size:20px}nav{gap:0}nav button{min-width:0;flex:1;padding:10px}.layout{grid-template-columns:1fr}.chartbox{height:300px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:16px}.controls .control{margin:0}.controls .danger{grid-column:1/-1;margin:0}.controls .toggles{grid-column:1/-1}.metrics{gap:22px}.metric strong{font-size:28px}.topline{align-items:flex-start;flex-direction:column}.historyrow{align-items:flex-start;flex-direction:column}h1{font-size:26px}.footer{flex-direction:column}}@media(prefers-reduced-motion:reduce){.paw{animation:none}}
@@ -291,7 +291,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <script src="/layout.js"></script>
 <script>
 'use strict';
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const $=s=>/^#[a-zA-Z][\w-]*$/.test(s)?document.getElementById(s.slice(1)):document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const palettes=[['#090b0e','#20242b','#f4f4f4','#e63946','#39d5c4'],['#f3efe5','#e6e0d5','#30332e','#6023a5','#007f78'],['#140b12','#25101d','#f7f3f5','#3ce6cf','#ffdf00'],['#fff5e6','#f4e5d2','#51301c','#dc773b','#258b7c']];
 const themeNames=['Vader','Jedi Linen','Cyberpunk','Cat Cafe'],tags=['CHARGE','DRY','FCs','FCe','SCs','DROP'],names=['Charge','Dry end','FC start','FC end','SC start','DROP'];
 let layoutEditor=null,sliders=null;
@@ -365,7 +365,7 @@ const roastRecordings=(()=>{
   finally{if(id===clipRequest){fetching=false;update(live())}}
  };
  const list=$('#recordingsList'),status=$('#recordingsResult'),refreshButton=$('#recordingsRefresh');
- let loading=false,wanted=false,knownBoot='',lastKey='',generation=0;
+ let linkState="",loading=false,wanted=false,knownBoot='',lastKey='',generation=0;
  const size=bytes=>bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':Math.ceil(bytes/1024)+' KB';
  const live=()=>ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500;
  function update(connected){
@@ -376,17 +376,21 @@ const roastRecordings=(()=>{
   const reason=!connected?'Connect to Cubean to download recordings.':!r?'Reload the dashboard after installing firmware 0.11.3 or newer.':
     busyUpdate?'Wait for the firmware update to finish.':!r.available?r.blocked||'Wait for the recording to finish.':
     r.transferring?'A recording transfer is in progress. Your browser shows download progress.':'';
-  $('#recordingsGate').textContent=reason;
+  putText('#recordingsGate',reason);
   const labels={off:'Recording is off.',armed:'Ready to record the next roast.',recording:'Recording this roast…',saving:'Saving to SD…',saved:'Saved to SD.',error:'Recording ended with an error.'};
-  $('#recordingsState').textContent=!connected?'Waiting for live recording status…':r?(labels[r.phase]||'')+(r.name?' '+r.name:'')+(r.error?' '+r.error:''):'Recording downloads need the updated firmware.';
+  putText('#recordingsState',!connected?'Waiting for live recording status…':r?(labels[r.phase]||'')+(r.name?' '+r.name:'')+(r.error?' '+r.error:''):'Recording downloads need the updated firmware.');
   refreshButton.disabled=!!reason||loading;
   load.disabled=!!reason||loading||fetching||!selected;
+  const flags=[generation,list.childElementCount,!!reason,loading,fetching].join(':');
+  if(flags!==linkState){
+  linkState=flags;
   list.querySelectorAll('button[data-listen]').forEach(b=>b.disabled=!!reason||loading||fetching);
   list.querySelectorAll('a[data-file]').forEach(a=>{
    a.setAttribute('aria-disabled',String(!!reason));a.tabIndex=reason?-1:0;
    if(reason)a.removeAttribute('href');else a.href='/api/recordings?name='+encodeURIComponent(a.dataset.file);
    a.style.opacity=reason?'.5':'';
   });
+  }
   if(wanted&&!reason&&!loading&&!$('#storage').hidden)refresh();
  }
  async function refresh(){
@@ -422,7 +426,7 @@ const roastRecordings=(()=>{
   finally{loading=false;update(live())}
  }
  refreshButton.onclick=()=>{wanted=true;update(live())};
- return {update,open(){wanted=true;update(live())}};
+ return {update,open(){if(!loading)wanted=true;update(live())}};
 })();
 // Separate from completed recording history. No automatic overlay or command.
 const roastFiles=(()=>{
@@ -671,6 +675,7 @@ function updateCrack(live,available){
  // Keep this ID across transient disconnects and missed polls.
  if(fcSeen!==fc.key){fcSeen=fc.key;fcRing()}
 }
+function putText(id,v){const e=$(id);if(e.textContent!==v)e.textContent=v}
 function controls(){
  const live=ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500;
  if(!live&&state&&!waitingForBoot&&!busyUpdate&&!linkWasLost){
@@ -678,21 +683,21 @@ function controls(){
  }
  expireAssist();
  gateAssist(live&&!busyUpdate);
- drawMeterStatus(live);
+ if(!$('#roast').hidden)drawMeterStatus(live);
  drawArc(live);
  roastFiles.gate(live);
  roastRecordings.update(live);
  layoutEditor?.update(live&&state?.layoutIdle===true&&!busyUpdate);
  const editing=!!layoutEditor?.editing,own=live&&state?.sharedControl&&state?.canControl&&!busyUpdate;
  updateAutoControls(live,editing);
- $$('[data-adjust],[data-toggle],[data-mark]').forEach(b=>b.disabled=!own||editing);
+ $$('[data-adjust],[data-toggle],[data-mark]').forEach(b=>{const off=!own||editing;if(b.disabled!==off)b.disabled=off});
  updateCrack(live&&!busyUpdate,own&&!editing);
  sliders?.update(own&&!editing);
  $('#stop').disabled=!live||!state?.sharedControl||busyUpdate;
- $('#connection').textContent=live?'Connected':'Disconnected';$('#connection').classList.toggle('disconnected',!live);
+ const label=live?'Connected':'Disconnected';if($('#connection').textContent!==label)$('#connection').textContent=label;$('#connection').classList.toggle('disconnected',!live);
  $('#upload').disabled=!live||!state?.otaAllowed||!$('#firmware').files.length||busyUpdate||editing;
  $('#controlHint').textContent=!live?'Disconnected. The roast continues on the controller; use its touchscreen.':!state?.sharedControl?'Reload the dashboard after updating Cubean.':!state.canControl?state.controlBlock||'Check the device status.':(state.mode===0?'Web and touchscreen work together. Closing this page does not stop the roast.':state.mode===1?'HiBean, screen and web share heat and fan.'+(state.hiBeanHeating?' HiBean is supervising heat.':''):`Adjusting an output switches from ${state.owner} to Screen + Web without resetting the roast.`)+(state.pid?' PID is active; adjusting heat switches to manual.':'');
- if(!busyUpdate)$('#updateResult').textContent=updateMessage||(state?.otaAllowed?'Ready for an application firmware upload.':'Select local Standalone and stop the roast and all outputs to enable updates.');
+ if(!busyUpdate)putText('#updateResult',updateMessage||(state?.otaAllowed?'Ready for an application firmware upload.':'Select local Standalone and stop the roast and all outputs to enable updates.'));
 }
 
 function createSliders(){
@@ -856,15 +861,27 @@ async function saveDecoderCSV(){
 }
 $('#decoderCSV').onclick=saveDecoderCSV;
 // End BT log
-function render(){decoderStatus(state);let s=state,d=s.data,t=Math.max(0,Math.min(3,s.theme));if(t!==paintedTheme){paintedTheme=t;palettes[t].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent','--other'][i],v));document.documentElement.style.setProperty('--line',palettes[t][2]+'28');document.documentElement.style.setProperty('--radius',t===2?'3px':'18px');document.body.classList.toggle('cat',t===3);}$('#themeName').textContent=themeNames[t];let temp=x=>s.fahrenheit?x*1.8+32:x;const shown=d.BT,rate=d.RoR;
+function render(){decoderStatus(state);let s=state,d=s.data,t=Math.max(0,Math.min(3,s.theme));if(t!==paintedTheme){paintedTheme=t;palettes[t].forEach((v,i)=>document.documentElement.style.setProperty(['--bg','--panel','--ink','--accent','--other'][i],v));document.documentElement.style.setProperty('--line',palettes[t][2]+'28');document.documentElement.style.setProperty('--radius',t===2?'3px':'18px');document.body.classList.toggle('cat',t===3);}putText('#themeName',themeNames[t]);let temp=x=>s.fahrenheit?x*1.8+32:x;const shown=d.BT,rate=d.RoR;
  $('#bt').textContent=s.fresh?temp(shown).toFixed(1)+'°'+(s.fahrenheit?'F':'C'):'—';
  $('#ror').textContent=s.fresh&&Number.isFinite(rate)?(rate*(s.fahrenheit?1.8:1)).toFixed(1)+'°/min':'—';
 
- $('#clock').textContent=time(s.elapsed);$('#heat').textContent=d.Heat+'%';$('#fan').textContent=d.Fan+'%';$('#drum').innerHTML='Drum<br>'+(d.Drum?'ON':'OFF');$('#cool').innerHTML='Cool<br>'+(d.Cool?'ON':'OFF');$('#controlMode').textContent=s.mode===0?'Screen + Web':s.owner;$('#notice').textContent=s.notice;$('#graphHint').textContent=s.running?'Recording on device · '+samples.length+' samples':samples.length?'Roast retained · choose Charge to begin a new recording':'Press Charge to start recording.';$$('[data-mark]').forEach((b,i)=>{b.classList.toggle('done',s.events[i]>=0);b.querySelector('small').textContent=s.events[i]>=0?time(s.events[i]):'—'});controls();assistLive();requestDraw();}
-let drawPending=false;function requestDraw(){if(drawPending)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;draw()})}
-function draw(){if(document.hidden||$('#roast').hidden)return;const c=$('#graph'),rect=c.getBoundingClientRect();if(!rect.width)return;const ratio=devicePixelRatio||1;const pw=Math.round(rect.width*ratio),ph=Math.round(rect.height*ratio);if(c.width!==pw)c.width=pw;if(c.height!==ph)c.height=ph;const ctx=c.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,rect.width,rect.height);const w=rect.width,h=rect.height,L=47,R=48,T=28,B=32,W=w-L-R,H=h-T-B,style=getComputedStyle(document.documentElement);const color=k=>style.getPropertyValue(k).trim();let maxSec=Math.max(600,Math.ceil(Math.max(samples.at(-1)?.[0]||0,reference.at(-1)?.[0]||0)/300)*300);const x=s=>L+s/maxSec*W,y=t=>T+H-t/300*H,yr=r=>T+H-(r+30)/90*H;ctx.font='11px system-ui';ctx.fillStyle=color('--ink');ctx.strokeStyle=color('--line');ctx.lineWidth=1;for(let i=0;i<=6;i++){let yy=y(i*50);ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(w-R,yy);ctx.stroke();ctx.textAlign='right';ctx.fillText(Math.round(state?.fahrenheit?i*90+32:i*50),L-9,yy+4);ctx.textAlign='left';ctx.fillText(Math.round((-30+i*15)*(state?.fahrenheit?1.8:1)),w-R+9,yy+4)}for(let i=0;i<=5;i++){let xx=x(maxSec*i/5);ctx.beginPath();ctx.moveTo(xx,T);ctx.lineTo(xx,h-B);ctx.stroke();ctx.textAlign='center';ctx.fillText(time(maxSec*i/5),xx,h-9)}ctx.textAlign='left';ctx.fillText(state?.fahrenheit?'BT °F':'BT °C',0,12);if(meterPoints){ctx.fillStyle=meterColor();ctx.textAlign='center';ctx.fillText(state?.fahrenheit?'Agtron':'Agtron · left scale',w/2,12);if(state?.fahrenheit){ctx.textAlign='left';for(let a=0;a<=200;a+=50)ctx.fillText(String(a),L+4,y(a)-3)}ctx.fillStyle=color('--ink')}ctx.textAlign='right';ctx.fillText(state?.fahrenheit?'RoR °F/min':'RoR °C/min',w,12);
+ putText('#clock',time(s.elapsed));putText('#heat',d.Heat+'%');putText('#fan',d.Fan+'%');for(const id of ['Drum','Cool']){const el=$('#'+id.toLowerCase()),v=id+'<br>'+(d[id]?'ON':'OFF');if(el.innerHTML!==v)el.innerHTML=v}putText('#controlMode',s.mode===0?'Screen + Web':s.owner);$('#notice').textContent=s.notice;putText('#graphHint',s.running?'Recording on device · '+samples.length+' samples':samples.length?'Roast retained · choose Charge to begin a new recording':'Press Charge to start recording.');$$('[data-mark]').forEach((b,i)=>{b.classList.toggle('done',s.events[i]>=0);b.querySelector('small').textContent=s.events[i]>=0?time(s.events[i]):'—'});controls();assistLive();requestDraw();}
+let drawPending=false;function requestDraw(){if(drawPending||document.hidden||$('#roast').hidden)return;drawPending=true;requestAnimationFrame(()=>{drawPending=false;draw()})}
+function draw(){if(document.hidden||$('#roast').hidden)return;const c=$('#graph'),rect=c.getBoundingClientRect();if(!rect.width)return;const ratio=Math.min(devicePixelRatio||1,2);const pw=Math.round(rect.width*ratio),ph=Math.round(rect.height*ratio);if(c.width!==pw)c.width=pw;if(c.height!==ph)c.height=ph;const ctx=c.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,rect.width,rect.height);const w=rect.width,h=rect.height,L=47,R=48,T=28,B=32,W=w-L-R,H=h-T-B,style=getComputedStyle(document.documentElement);const color=k=>style.getPropertyValue(k).trim();let maxSec=Math.max(600,Math.ceil(Math.max(samples.at(-1)?.[0]||0,reference.at(-1)?.[0]||0)/300)*300);const x=s=>L+s/maxSec*W,y=t=>T+H-t/300*H,yr=r=>T+H-(r+30)/90*H;ctx.font='11px system-ui';ctx.fillStyle=color('--ink');ctx.strokeStyle=color('--line');ctx.lineWidth=1;for(let i=0;i<=6;i++){let yy=y(i*50);ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(w-R,yy);ctx.stroke();ctx.textAlign='right';ctx.fillText(Math.round(state?.fahrenheit?i*90+32:i*50),L-9,yy+4);ctx.textAlign='left';ctx.fillText(Math.round((-30+i*15)*(state?.fahrenheit?1.8:1)),w-R+9,yy+4)}for(let i=0;i<=5;i++){let xx=x(maxSec*i/5);ctx.beginPath();ctx.moveTo(xx,T);ctx.lineTo(xx,h-B);ctx.stroke();ctx.textAlign='center';ctx.fillText(time(maxSec*i/5),xx,h-9)}ctx.textAlign='left';ctx.fillText(state?.fahrenheit?'BT °F':'BT °C',0,12);if(meterPoints){ctx.fillStyle=meterColor();ctx.textAlign='center';ctx.fillText(state?.fahrenheit?'Agtron':'Agtron · left scale',w/2,12);if(state?.fahrenheit){ctx.textAlign='left';for(let a=0;a<=200;a+=50)ctx.fillText(String(a),L+4,y(a)-3)}ctx.fillStyle=color('--ink')}ctx.textAlign='right';ctx.fillText(state?.fahrenheit?'RoR °F/min':'RoR °C/min',w,12);
  ctx.save();ctx.beginPath();ctx.rect(L,T,W,H);ctx.clip();function line(rows,col,index,scale,dash=[]){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.setLineDash(dash);ctx.beginPath();let started=false;rows.forEach(p=>{if(!Number.isFinite(p[index])){started=false;return}let xx=x(p[0]),yy=scale(p[index]);if(started)ctx.lineTo(xx,yy);else ctx.moveTo(xx,yy);started=true});ctx.stroke();ctx.setLineDash([])}line(reference,color('--ink'),1,y,[5,5]);if(meterPoints)line(meterCurve,meterColor(),1,y);const col=1;line(samples,color('--accent'),col,y);if(state?.showRor!==false)line(samples,color('--other'),col+1,yr);ctx.restore();(state?.events||[]).forEach((s,i)=>{if(s<0)return;let xx=x(s);ctx.strokeStyle=color('--accent');ctx.globalAlpha=.5;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(xx,T);ctx.lineTo(xx,h-B);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;ctx.fillStyle=color('--ink');ctx.textAlign='center';ctx.fillText(['CH','DE','FCs','FCe','SCs','DROP'][i],Math.max(L+10,Math.min(w-R-10,xx)),T+14+(i%2)*15)});}
-function tab(name){if(name!=='roast')layoutEditor?.cancel('Unsaved layout edits cancelled when leaving Roast.');$$('[role=tabpanel]').forEach(e=>e.hidden=e.id!==name);$$('[data-tab]').forEach(e=>e.setAttribute('aria-selected',String(e.dataset.tab===name)));if(name==='storage'){roastFiles.refresh();roastRecordings.open();}if(name==='history')loadHistory();if(name==='network'||name==='update')loadNetwork();if(name==='roast')requestDraw();if(name==='control')loadControlForm();if(name==='assist')assistRequest('get')}
+let pageSeq=0;
+function tab(name){
+const seq=++pageSeq;
+if(name!=='roast')layoutEditor?.cancel('Unsaved layout edits cancelled when leaving Roast.');$$('[role=tabpanel]').forEach(e=>{if(e.hidden!==(e.id!==name))e.hidden=e.id!==name});$$('[data-tab]').forEach(e=>{const v=String(e.dataset.tab===name);if(e.getAttribute('aria-selected')!==v)e.setAttribute('aria-selected',v)});if(name==='roast'){drawMeterStatus(ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500);requestDraw();return}
+if(name==='control'){loadControlForm();return}
+if(name==='assist'){assistRequest('get');return}
+if(name==='storage')roastRecordings.open();
+requestAnimationFrame(()=>setTimeout(()=>{
+ if(seq!==pageSeq||busyUpdate)return;
+ if(name==='storage')roastFiles.refresh();
+ if(name==='history')loadHistory();
+ if((name==='network'||name==='update')&&(netBoot!==state?.bootId||Date.now()-netAt>2500)&&!netBusy)loadNetwork();
+},0))}
 function hiBeanConfig(identifier){
  const suffix='-b5a3-f393-e0a9-e50e24dcca9e';
  const range=cmd=>({enabled:true,mode:'range',commandTemplate:cmd+';{value}',safeValue:0,range:{min:0,max:100,step:1}});
@@ -886,7 +903,7 @@ $('#hiBeanProfile').onclick=()=>{
  link.href=URL.createObjectURL(new Blob([JSON.stringify(hiBeanConfig(id),null,2)],{type:'application/json'}));
  link.download='Cubean_HiBean_TC4.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
 };
-async function loadNetwork(){try{const j=await(await api('/api/network')).json();if(!$('#hiBeanId').value)$('#hiBeanId').value=j.hiBeanAddress||'';$('#networkInfo').textContent=`${j.status}. Home IP: ${j.ip||'not connected'}. Hotspot: ${j.ap||'off'}.`;$('#artisanAddress').value=`ws://${j.ip||location.hostname}/artisan`;$('#version').textContent='Installed version '+j.version;$('#restartInfo').textContent=j.resetReason?`This boot: ${j.resetReason}. Uptime: ${Math.floor((j.uptimeSeconds||0)/60)} minutes.`:'Restart details need firmware 0.5.2 or later.';$('#footer').textContent='Cubean '+j.version+' • Local network dashboard'}catch(e){toast(e.message)}}
+let netAt=0,netBusy=0,netBoot;async function loadNetwork(){netBusy++;const boot=state?.bootId;try{const j=await(await api('/api/network',{signal:AbortSignal.timeout(7000)})).json();netAt=Date.now();netBoot=boot;if(!$('#hiBeanId').value)$('#hiBeanId').value=j.hiBeanAddress||'';$('#networkInfo').textContent=`${j.status}. Home IP: ${j.ip||'not connected'}. Hotspot: ${j.ap||'off'}.`;$('#artisanAddress').value=`ws://${j.ip||location.hostname}/artisan`;$('#version').textContent='Installed version '+j.version;$('#restartInfo').textContent=j.resetReason?`This boot: ${j.resetReason}. Uptime: ${Math.floor((j.uptimeSeconds||0)/60)} minutes.`:'Restart details need firmware 0.5.2 or later.';$('#footer').textContent='Cubean '+j.version+' • Local network dashboard'}catch(e){toast(e.message)}finally{netBusy--}}
 async function loadHistory(){try{const j=await(await api('/api/history')).json(),list=$('#files');list.replaceChildren();list.className=j.files.length?'':'empty';if(!j.files.length)list.textContent=j.sd?'No completed roasts yet.':'Insert an SD card to save roast history.';for(const name of [...j.files].reverse()){const row=document.createElement('div');row.className='historyrow';const text=document.createElement('span');text.textContent=name;row.append(text);const a=document.createElement('div');a.className='actions';for(const mode of ['Overlay','Download','Use profile']){const b=document.createElement('button');b.textContent=mode;b.onclick=async()=>{try{const r=await api('/api/download?name='+encodeURIComponent(name));if(mode==='Download'){const url=URL.createObjectURL(await r.blob()),link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}else if(mode==='Use profile'){fillProfile(profileFromRoast(await r.json()));tab('assist')}else{const data=await r.json();reference=data.cubean_rows||data.timex.map((t,i)=>[t,data.temp2[i]<0?null:data.temp2[i]]);$('#refLabel').hidden=false;$('#clearReference').hidden=false;tab('roast')}}catch(e){toast(e.message)}};a.append(b)}row.append(a);list.append(row)}}catch(e){toast(e.message)}}
 $$('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));$('#stop').onclick=()=>{sliders?.cancel();send('stop')};$$('[data-adjust]').forEach(b=>b.onclick=()=>{const [kind,sign]=b.dataset.adjust.split(':');send(kind==='heat'?'setHeat':'setFan',{value:Math.max(0,Math.min(100,state.data[kind==='heat'?'Heat':'Fan']+Number(sign)*state.step))})});$$('[data-toggle]').forEach(b=>b.onclick=()=>send('set'+b.dataset.toggle,{value:state.data[b.dataset.toggle]?0:100}));tags.forEach((tag,i)=>{const b=document.createElement('button');b.dataset.mark=tag;b.textContent=names[i];const small=document.createElement('small');small.textContent='—';b.append(small);if(i===0){const paw=document.createElement('span');paw.className='paw';paw.textContent='🐾';b.append(paw)}b.onclick=()=>{if(tag==='FCs'&&b.classList.contains('fc-pending'))return replyToCrack(true);if(tag==='DROP')sliders?.cancel();send('mark',{event:tag})};$('#marks').append(b)});
 $('#refreshHistory').onclick=loadHistory;$('#clearReference').onclick=()=>{reference=[];$('#refLabel').hidden=true;$('#clearReference').hidden=true;requestDraw()};$('#wifiForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/network',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:$('#ssid').value,password:$('#wifiPassword').value})});$('#wifiPassword').value='';$('#wifiResult').textContent='Settings queued. Check the touchscreen for the home IP address.';setTimeout(loadNetwork,3000)}catch(e){$('#wifiResult').textContent=e.message}};
@@ -965,7 +982,7 @@ function loadControlForm(){
 function updateAutoControls(live,editing){
  const ac=state?.autoControl,available=live&&!!ac&&!busyUpdate&&!editing;
  $('#preheat').disabled=!available;$('#openPreheat').disabled=!available;
- $('#heatAction').textContent=needsNewBatch()?'NEW ROAST':'PREHEAT';
+ putText('#heatAction',needsNewBatch()?'NEW ROAST':'PREHEAT');
  $('#preheatStatus').textContent=needsNewBatch()?'Reset batch':ac?.preheating?
   (ac.ready?'Ready · ':ac.ramping?'Ramp · ':'Holding · ')+ac.target+'°C'+(ac.holdRemaining?' · '+time(ac.holdRemaining):''):'Set temperature';
  $('#newBatch').disabled=$('#endBatch').disabled=!available||!!resetPending;
