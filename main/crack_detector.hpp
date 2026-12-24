@@ -296,8 +296,15 @@ public:
             const auto s=sec-k;
             if(s<own && (k>=skip || s<armed/1000))n+=bins[s%size];
         }
-        // The pop's own second needs exact times.
-        for(auto t:recent)if(t/1000==own && t<first && (t<armed || own+skip<=sec))++n;
+        // Split both boundary seconds by timestamp. Older arming bins
+        // have already been counted in full above.
+        for(auto t:recent){
+            if(!t || t>=first)continue;
+            const auto s=t/1000;
+            if(s==own){
+                if(t<armed || s+skip<=sec)++n;
+            }else if(s==armed/1000 && s+skip>sec && t<armed)++n;
+        }
         return n;
     }
     // Smallest cluster that chance alone makes in roughly 0.1% of windows

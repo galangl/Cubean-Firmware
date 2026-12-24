@@ -307,7 +307,10 @@ class Stream {
     // A machine that keeps knocking makes chance pairs; leave those batches to
     // the larger clusters. One sound is not a pattern: on a recorded roast the
     // only one in eight minutes was an early pop, 14 s before the next.
-    bool knocking(uint32_t first)const{return pairKnocks.knocksBefore(first,startGate)>=2;}
+    bool knocking(uint32_t first)const{
+        // Compare pop times, before the detector's decision delay.
+        return pairKnocks.knocksBefore(first,startGate-Detector::delayMs)>=2;
+    }
     // One framing of one block. at is the time of the candidate pop.
     void listen(const Detector& d,uint32_t end,uint64_t now,const Request& req){
         const uint32_t at=end-Detector::delayMs;

@@ -147,6 +147,17 @@ int main(){
         r.req.eligible=true;r.run(138000);
         assert(!r.s.value.alert && !r.s.value.trial.at[0] && !r.s.value.trial.at[1]);
     }
+    for(bool two:{false,true}){ // arming splits a second before the pair's own bin
+        Rig r;r.req.eligible=false;r.pops={125100,126000,127000};
+        if(two)r.pops.push_back(125300);
+        r.run(125500);r.req.eligible=true;r.run(129000);
+        assert(bool(r.s.value.trial.at[0])==!two && bool(r.s.value.trial.at[1])==!two);
+    }
+    {   // A single knock must not be counted twice at either boundary.
+        Background b;b.add(125100);b.observe(127000);
+        assert(b.knocksBefore(125700,125500)==1);
+        b.observe(136000);assert(b.knocksBefore(126000,125500)==1);
+    }
     for(int level:{0,1}){
         // Spacing from a recorded roast: an early pop, then a pair 14 s later.
         // One stray sound must not count as a knocking machine.
