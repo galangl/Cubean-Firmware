@@ -275,12 +275,12 @@ class Stream {
     }
     void relearn(){detector.reset();staggered.reset();support.relearn();}
     // A tap reaches the microphone before the touch poll reports it.
-    void retract(){
+    void retract(uint32_t tapTime){
         // After a restart only the previous knock history survives. No
         // samples from this stream can be retracted until its clock starts.
         if(!time)return;
-        const uint32_t since=time>touchLookback?time-touchLookback:0;
-        masks.cover(since,time);
+        const uint32_t since=tapTime>touchLookback?tapTime-touchLookback:0;
+        masks.cover(since,tapTime);
         pairKnocks.retract(since);
         for(auto& t:tracks){
             t.knocks.retract(since);
@@ -383,16 +383,20 @@ public:
         }else if(now<lastRead || now-lastRead>150){
             // Missing audio. Drain stale DMA and settle, as after a restart,
             // but a gap does not make the pops before it untrue.
-            if(finger!=touch)retract();
+            if(finger!=touch)retract(time);
             relearn();split={};carry={};
             finger=touch;resume=now+350;
         }else{
             // Mask a tap, including the time just before it was polled. A tap
             // on a fan or drum control changes both of these at once.
             const bool step=req.drive!=running.drive,tap=finger!=touch;
-            if(tap)retract();
+            // After reads resume, the PCM clock stays frozen until the
+            // drain ends. A new touch belongs to the current roast time.
+            const auto tapTime=lastRead<resume && now>=req.origin
+                ?std::max(time,uint32_t(now-req.origin)):time;
+            if(tap)retract(tapTime);
             if(step)relearn();
-            if((tap||step) && time)quietUntil=time+quietMs;
+            if((tap||step) && time)quietUntil=tapTime+quietMs;
         }
         running=req;finger=touch;
         lastRead=now;

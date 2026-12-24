@@ -105,6 +105,11 @@ int main(){
             assert(tap?!r.s.value.alert:(r.s.value.alert && r.s.value.first<125100));
         }
     }
+    for(uint32_t tap:{126904u,127100u,127252u}){ // new touch during or just after the drain
+        Rig r;r.req.level=2;r.pops={125000,125900,130600};r.run(126000);
+        r.s.pause();r.t+=900;r.run(tap);++r.touch;r.run(131000);
+        assert(r.s.value.alert && r.s.value.first<125100 && r.s.value.heard()==3);
+    }
     for(int level:{1,2}){ // never publish a third pop still in the touch lookback
         Rig r;r.req.level=level;r.pops={125000,125900,126500};r.run(126712);
         assert(!r.s.value.alert && !r.s.value.trial.at[level]);
