@@ -168,7 +168,7 @@ struct Cluster {
 };
 
 struct Evidence {
-    uint32_t first=0, alert=0;
+    uint32_t first=0, lastPop=0, alert=0;
     int need=3;
     Cluster cluster{};
     bool hear(uint32_t now, bool pop, int required=3) {
@@ -178,6 +178,7 @@ struct Evidence {
         if(!pop || !cluster.add(t,required)) return false;
         need=required;
         first=cluster.times[cluster.count-need];
+        lastPop=t;
         alert=now;
         return true;
     }

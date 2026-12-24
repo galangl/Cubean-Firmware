@@ -254,12 +254,15 @@ class Stream {
         const uint32_t since=time>240?time-240:0;
         for(auto& t:tracks){
             auto& e=t.evidence;
-            if(e.alert && e.alert>=since){e.alert=e.first=0;}
+            // A delayed pair can be decided long after both pops were heard.
+            if(e.alert && e.lastPop>=since){e.alert=e.first=e.lastPop=0;}
             if(!e.alert)e.cluster.retract(since);
         }
         if(sparse.previous>=since)sparse={};
         gate.retract(since);
-        if(holdUntil && !value.alert){holdUntil=0;value.sparseAlert=value.agreement=false;}
+        if(holdUntil && !tracks[running.level].evidence.alert){
+            holdUntil=0;value.sparseAlert=value.agreement=false;
+        }
     }
     void raise(int i,bool pair,uint64_t now,int level){
         if(i!=level)return;
@@ -294,7 +297,7 @@ class Stream {
     void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level){
         auto& e=tracks[i].evidence;
         if(!pair.second || e.alert)return;
-        e.first=pair.first;e.alert=end;
+        e.first=pair.first;e.lastPop=pair.second;e.alert=end;
         if(i==level)basis=pair;
         raise(i,true,now,level);
     }
