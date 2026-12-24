@@ -176,7 +176,6 @@ class PairGate {
         return std::min(gap+std::max(gap/25,uint32_t(25)),uint32_t(2000))+Detector::delayMs+frameMs;
     }
 public:
-    void retract(uint32_t since){if(held.second>=since)held={};}
     // The next beat cannot be heard yet. Start the wait again from here.
     void defer(uint32_t now){if(held.second)due=std::max(due,now+wait(held));}
     SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,uint32_t deaf){
@@ -242,8 +241,10 @@ class Stream {
     Splitter split{};
     Half carry{};
     Detector detector,staggered;
-    SparsePair sparse{};
-    PairGate gate{};
+    // Sparse candidates are at least 350 ms apart. Only the latest one
+    // can be a tap in the 240 ms lookback, including a spurious third tick.
+    SparsePair sparse{},priorSparse{};
+    PairGate gate{},priorGate{};
     Background pairKnocks{};
     uint32_t lastBaselineKnock=0;
     Track tracks[3]{};
@@ -271,8 +272,10 @@ class Stream {
             if(e.alert && e.lastPop>=since){e.alert=e.first=e.lastPop=0;}
             if(!e.alert)e.cluster.retract(since);
         }
-        if(sparse.previous>=since)sparse={};
-        gate.retract(since);
+        if(sparse.previous && sparse.previous>=since){
+            sparse=priorSparse;
+            gate=priorGate;
+        }
         if(holdUntil && !tracks[running.level].evidence.alert){
             holdUntil=0;value.sparseAlert=value.agreement=false;
         }
@@ -299,9 +302,12 @@ class Stream {
             if(t.evidence.hear(end,d.hit[i],Background::required(t.knocks.expected()),deaf))raise(i,false,now,req.level);
         }
         if(!broad)return;
-        const uint32_t prior=sparse.previous;
+        const auto prior=sparse;
         auto pair=sparse.hear(at,clear);
-        if(req.level<2 && prior!=sparse.previous)value.lastPop=now;
+        if(prior.previous==sparse.previous)return;
+        priorSparse=prior;
+        priorGate=gate;
+        if(req.level<2)value.lastPop=now;
         // A machine that has knocked in the past minute makes chance pairs.
         // Leave those batches to the larger clusters.
         // Check at the first pop. By the second, a pre-arm knock can have
@@ -309,7 +315,7 @@ class Stream {
         if(pair.second && (pairKnocks.knockedBefore(pair.first) ||
                            (lastBaselineKnock && pair.first-lastBaselineKnock<groupMs)))pair={};
         advise(0,pair,end,now,req.level);
-        if(prior!=sparse.previous)advise(1,gate.hear(at,pair,deaf),end,now,req.level);
+        advise(1,gate.hear(at,pair,deaf),end,now,req.level);
     }
     // Sensitive takes a pair immediately, Standard after PairGate. Strict
     // always needs a cluster.
