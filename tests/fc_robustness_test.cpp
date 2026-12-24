@@ -112,6 +112,15 @@ int main(){
         Rig r;r.pops={125000,125900};r.run(126300);++r.req.drive;r.run(131000);
         assert(r.s.value.alert && r.s.value.alert<129500 && r.s.value.sparseAlert);
     }
+    {   // Repeated fan steps cannot keep an expired Standard pair alive.
+        Rig r;r.pops={125000,125900};
+        for(uint32_t t=126300;t<=144300;t+=2000){r.run(t);++r.req.drive;}
+        r.run(149000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.pops);
+        // A new, irregular sound can also release a held pair before poll().
+        PairGate gate;gate.hear(125900,{125000,125900},0);gate.defer(136000);
+        assert(!gate.hear(136100,{},0).second);
+    }
     {   // One loud pop must not raise the noise floor for the ones that follow.
         Detector d;std::mt19937 g(3);std::normal_distribution<float> n(0,1);int16_t x[frames];
         float loud=0;int hits=0;

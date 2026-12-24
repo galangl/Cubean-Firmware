@@ -166,6 +166,11 @@ struct SparsePair {
 class PairGate {
     SparsePair::Found held{};
     uint32_t due=0,muted=0;
+    // A wide pair may finish its normal beat check after the first pop
+    // ages out. Interruptions must not extend the life of the second pop.
+    void expire(uint32_t now){
+        if(held.second && now-held.second>groupMs)held={};
+    }
     static uint32_t wait(const SparsePair::Found& pair){
         const uint32_t gap=pair.second-pair.first;
         return std::min(gap+std::max(gap/25,uint32_t(25)),uint32_t(2000))+Detector::delayMs+frameMs;
@@ -175,6 +180,7 @@ public:
     // The next beat cannot be heard yet. Start the wait again from here.
     void defer(uint32_t now){if(held.second)due=std::max(due,now+wait(held));}
     SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,uint32_t deaf){
+        expire(at);
         if(held.second && at>=held.second+350){
             if(steady(held.second-held.first,at-held.second,deaf>held.first)){held={};muted=at+groupMs;}
             else {auto ready=held;held={};return ready;}
@@ -186,6 +192,7 @@ public:
         return {};
     }
     SparsePair::Found poll(uint32_t now){
+        expire(now);
         if(!held.second || now<due)return {};
         auto ready=held;held={};return ready;
     }
