@@ -77,6 +77,11 @@ int main(){
         assert(r.s.value.alert && r.s.value.sparseAlert && r.s.value.first<125100);
         assert(r.s.value.trial.at[1]==r.s.value.alert && !r.s.value.trial.at[2]);
     }
+    {   // A weak tap passing only the broadband path cannot confirm a drum pair.
+        Rig r;r.pops={125000,125900,126500,126800,127700,128600,129500};
+        r.run(126400);r.amp=140;r.run(126552);++r.touch;r.amp=9000;r.run(130000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+    }
     {   Rig r;r.pops={125000,125900};r.run(126100);   // fan step keeps earlier pops
         ++r.req.drive;r.pops.push_back(128250);r.run(130000); // not a multiple of 900
         assert(r.s.value.alert && r.s.value.first<125100);

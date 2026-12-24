@@ -330,14 +330,17 @@ class Stream {
         if(pair.second && (pairKnocks.knockedBefore(pair.first) ||
                            (lastBaselineKnock && pair.first-lastBaselineKnock<groupMs)))pair={};
         advise(0,pair,end,now,req.level);
-        advise(1,gate.hear(at,pair,masks),end,now,req.level);
+        // An irregular third hit can confirm a pair even when it passes
+        // only the broadband path. A later touch must retract that hit.
+        advise(1,gate.hear(at,pair,masks),end,now,req.level,at);
     }
     // Sensitive takes a pair immediately, Standard after PairGate. Strict
     // always needs a cluster.
-    void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level){
+    void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level,
+                uint32_t confirmingHit=0){
         auto& e=tracks[i].evidence;
         if(!pair.second || e.alert || pairKnocks.knockedBefore(pair.first))return;
-        e.first=pair.first;e.lastPop=pair.second;e.alert=end;
+        e.first=pair.first;e.lastPop=confirmingHit?confirmingHit:pair.second;e.alert=end;
         if(i==level)basis=pair;
         raise(i,true,now,level);
     }
