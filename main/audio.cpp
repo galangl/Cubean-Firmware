@@ -59,7 +59,7 @@ void worker(void*){
  status("Codec open; audio not yet verified");
  Cue cue;int16_t stereo[512];
  static Mic mic;
- bool reading=false;
+ bool reading=false;uint32_t taps=0;
  while(true){
   if(xQueueReceive(cues,&cue,reading?0:pdMS_TO_TICKS(100))!=pdTRUE) {
    if(xSemaphoreTake(coreMutex,pdMS_TO_TICKS(3))!=pdTRUE)continue;
@@ -74,10 +74,11 @@ void worker(void*){
    int rc=mic.open(fs,codec);
    if(!rc)rc=i2s_channel_read(mic.rx,stereo,crack::frames*4,&bytes,60);
    if(!rc && bytes!=crack::frames*4)rc=-3;
-   auto taps=crack::touches.load(std::memory_order_relaxed);
+   const auto firstTouch=crack::touches.take();
+   if(firstTouch)++taps;
    const auto now=app_now();
    const int64_t beforeDSP=esp_timer_get_time();
-   bool publish=rc || mic.stream.input(req,now,taps,stereo);
+   bool publish=rc || mic.stream.input(req,now,taps,stereo,{firstTouch});
    if(!rc)mic.stream.accountCost(uint32_t(esp_timer_get_time()-beforeDSP));
    if(publish || record) {
     xSemaphoreTake(coreMutex,portMAX_DELAY);
@@ -93,7 +94,7 @@ void worker(void*){
   xSemaphoreGive(coreMutex);
   if(skip)continue;
   // Stop analyzing for the entire cue and drain the speaker tail on resume.
-  mic.stream.interrupt();
+  mic.stream.pause();
   const int16_t*pcm=cue.kind==1?rawrPcm:meowPcm;
   const size_t sourceCount=cue.kind==1?sizeof(rawrPcm)/2:sizeof(meowPcm)/2;
   const size_t count=cue.kind==2?48000:sourceCount*2;

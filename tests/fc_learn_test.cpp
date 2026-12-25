@@ -25,5 +25,8 @@ int main(){
   if(!req.eligible)assert(!s.value.alert && !s.value.pops);
  }
  assert(s.value.alert>=19000 && s.value.trial.at[1]==s.value.alert);
- s.input(req,22000,1,pcm);assert(!s.value.alert);
+ // A touch masks its own sound. It does not withdraw a published alert.
+ s.input(req,22000,1,pcm);assert(s.value.alert);
+ // Dismiss (a new revision) does.
+ ++req.revision;s.input(req,22004,1,pcm);assert(!s.value.alert);
 }

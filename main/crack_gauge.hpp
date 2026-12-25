@@ -67,7 +67,9 @@ inline Gauge gauge(const Panel& mic,const cubean::Core& c,uint64_t now,bool audi
     // Hold a hit briefly, then let its contribution expire with the cluster.
     const float age=float(now-r.lastPop);
     float weight=std::clamp((groupMs-age)/8000.f,0.f,1.f);
-    g.pops=std::clamp(r.pops,0,2);
+    // On a machine that already knocks, count toward the larger cluster.
+    g.pops=std::clamp(r.pops*3/std::max(3,r.needed),0,2);
+    if(!g.pops){g.stage="Machine knocks";return g;}
     const int peak=(g.pops>=2?65:45)+heat/2+std::clamp(r.contrast,0,5);
     g.percent=heat+int(std::lround((peak-heat)*weight));
     if(g.percent>=45)g.stage=g.pops>=2?"Multiple pops":"Possible pop";

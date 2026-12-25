@@ -112,7 +112,7 @@ void board_init() {
                        lvgl_port_get_flush_cb());
     touch->config.process_coordinates = [](esp_lcd_touch_handle_t, uint16_t *x, uint16_t *y,
                                            uint16_t *, uint8_t *count, uint8_t) {
-        if (*count) crack::touches.fetch_add(1, std::memory_order_relaxed);
+        if (*count) crack::touches.post(uint32_t(app_now()));
         orientation.mapPoints(x, y, *count);
     };
     if (cubean::loadOrientation() && !board_flip(true))

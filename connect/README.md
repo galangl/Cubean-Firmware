@@ -1,16 +1,16 @@
-# Cubean Connect 0.4.3 source update
+# Cubean Connect 0.4.4 source update
 
-For Windows users with the matching 0.4.2 distribution, exit Connect while idle. Copy that distribution to a new folder and overlay this directory, retaining the original bin directory, icon and launcher. The old checksum files describe only the original distribution. Run CubeanConnect.exe from the new folder and check the title for 0.4.3. No settings or credentials are included. The following notes refer to the packaged release.
+For Windows users with the matching 0.4.2 distribution, exit Connect while idle. Copy that distribution to a new folder and overlay this directory, retaining the original bin directory, icon and launcher. The old checksum files describe only the original distribution. Run CubeanConnect.exe from the new folder and check the title for 0.4.4. No settings or credentials are included. The following notes refer to the packaged release.
 
-# Cubean Connect for Windows v0.4.3
+# Cubean Connect for Windows v0.4.4
 
 A desktop launcher for the Cubean VIEWE S31 Full controller and its private ChatGPT tunnel. It uses the working Cubean MCP bridge, adds a connection window, and runs both background programs without terminal windows.
 
-## Firmware compatibility in 0.4.3
+## Firmware compatibility in 0.4.4
 
-Connect recognizes VIEWE Full 0.11.10-stune1 through stune4, 0.11.9-fc6 and fc6-web1, 0.11.11-fc7 and 0.11.12-fc8. Earlier supported builds remain recognized. This update changes version recognition only. Run sTune on the controller. Update Connect with the roaster idle.
+Connect recognizes VIEWE Full 0.11.10-stune1 through stune4, 0.11.9-fc6 and fc6-web1, 0.11.11-fc7 0.11.12-fc8 and 0.11.13-stune4-fc9. Earlier supported builds remain recognized. This update changes version recognition only. Run sTune on the controller. Update Connect with the roaster idle.
 
-To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.3** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
+To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.4** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
 
 ## Adaptive Roast Control
 

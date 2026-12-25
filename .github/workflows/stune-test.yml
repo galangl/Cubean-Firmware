@@ -1,7 +1,7 @@
 name: VIEWE S31 sTune test OTA
 on:
   push:
-    branches: [feature/s31-stune-test]
+    branches: [feature/s31-stune-test, feature/s31-stune-fc9]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
           set -eu
           g++ -std=c++17 -O2 -c main/vendor/pid_v1/PID_v1.cpp -o /tmp/pid.o
           g++ -std=c++17 -O2 accessories/test.cpp -o /tmp/chute_cycle && /tmp/chute_cycle
-          for test in chute_charge stune stune_onset thermal calibration_safety assist fast_preheat preheat; do
+          for test in fc_robustness chute_charge stune stune_onset thermal calibration_safety assist fast_preheat preheat; do
             g++ -std=c++17 -O2 "tests/${test}_test.cpp" /tmp/pid.o -o "/tmp/$test"
             "/tmp/$test" tests/run3_samples.txt
           done
@@ -45,19 +45,19 @@ jobs:
           import pathlib
           image = pathlib.Path('cubean_viewe_full.bin').read_bytes()
           assert image[0] == 0xe9 and int.from_bytes(image[12:14], 'little') == 32
-          assert image[48:80].split(b'\0')[0] == b'0.11.10-stune4-viewe-full'
+          assert image[48:80].split(b'\0')[0] == b'0.11.13-stune4-fc9-viewe-full'
           assert image.count(b'CUBEAN-LMK-SLOT:UNPAIRED-000000\x00') == 1
           assert image[80:112].split(b'\0')[0] == b'cubean_viewe_full'
           assert b'sTune PI (test)' in image
           assert b'sTune pulse too short' in image and b'calHeatLabel' in image
           assert b'onsetDelaySeconds' in image and b'first sustained rise' in image
           PY
-          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.10-stune4_Unpaired_OTA.bin
-          sha256sum Cubean_VIEWE_S31_0.11.10-stune4_Unpaired_OTA.bin > SHA256SUMS.txt
+          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.13-stune4-fc9_Unpaired_OTA.bin
+          sha256sum Cubean_VIEWE_S31_0.11.13-stune4-fc9_Unpaired_OTA.bin > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Cubean-VIEWE-S31-stune4-Unpaired-OTA
+          name: Cubean-VIEWE-S31-stune4-fc9-Unpaired-OTA
           path: |
-            build/Cubean_VIEWE_S31_0.11.10-stune4_Unpaired_OTA.bin
+            build/Cubean_VIEWE_S31_0.11.13-stune4-fc9_Unpaired_OTA.bin
             build/SHA256SUMS.txt
           if-no-files-found: error
