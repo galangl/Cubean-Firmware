@@ -18,7 +18,7 @@ jobs:
           g++ -std=c++17 -O2 -c main/vendor/pid_v1/PID_v1.cpp -o /tmp/pid.o
           g++ -std=c++17 -O2 accessories/test.cpp -o /tmp/chute_cycle && /tmp/chute_cycle
           for test in fc_robustness chute_charge stune stune_onset thermal calibration_safety assist fast_preheat preheat; do
-            g++ -std=c++17 -O2 "tests/${test}_test.cpp" /tmp/pid.o -o "/tmp/$test"
+            g++ -std=c++17 -O2 -I main "tests/${test}_test.cpp" /tmp/pid.o -o "/tmp/$test"
             "/tmp/$test" tests/run3_samples.txt
           done
       - name: Exercise calibration dashboard in Chrome
