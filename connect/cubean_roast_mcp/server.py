@@ -79,12 +79,12 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
 
     @mcp.tool(annotations=READ)
     async def get_thermal_dynamics() -> CallToolResult:
-        """Read passive BT, heat, fan, drum history, coast, slopes and available calibration/sTune diagnostics. No adjustments."""
+        """Read passive BT, heat, fan, drum history, coast, slopes and available calibration/sTune plan and validation diagnostics. No adjustments."""
         return await invoke(bridge.thermal_dynamics())
 
     @mcp.tool(annotations=READ)
     async def get_roast_status() -> CallToolResult:
-        """Read first_crack advisories and telemetry, thermal_dynamics, live BT, RoR, ARC mode, forecast, current trims, RoastSense, timer, commands, PID, faults and marks. Returns a one-use state_key for an explicit adjustment. No changes."""
+        """Read calibration_check for the reported plan, pulse and held-out error when available. Also read first_crack advisories, thermal_dynamics, live BT, RoR, ARC mode, forecast, current trims, RoastSense, timer, commands, PID, faults and marks. Returns a one-use state_key for an explicit adjustment. No changes."""
         return await invoke(bridge.status())
 
     @mcp.tool(annotations=READ)

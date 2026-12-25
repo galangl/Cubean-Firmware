@@ -1,7 +1,7 @@
 """Bounded, revision-checked controls over Cubean's existing /ws protocol."""
 from __future__ import annotations
 import asyncio
-from .thermal import Thermal, calibration
+from .thermal import Thermal, calibration, calibration_check
 from . import first_crack
 from collections import OrderedDict, deque
 from dataclasses import dataclass
@@ -299,6 +299,7 @@ class Bridge:
                 "roast_sense": roastsense.live(state),
                 "first_crack": first_crack.live(state),
                 "assist": assist, "batch": state.get("batch"),
+                "calibration_check": calibration_check(assist, state.get("notice")),
                 "controller_id": self.identity, "boot_id": state.get("bootId"),
                 "events_seconds": dict(zip(EVENTS, state["events"])),
                 "notice_device_data": str(state.get("notice", ""))[:512],

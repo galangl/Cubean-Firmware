@@ -68,6 +68,44 @@ def first_crack_label(data):
     return '  ·  '.join(parts), AMBER if prompt or status in ('quiet', 'clipping', 'unavailable') else MUTED
 
 
+def roast_state(data):
+    if data.get('running'):
+        return 'Roasting', int(data.get('elapsed_seconds', 0))
+    if (data.get('automatic_control') or {}).get('preheating'):
+        return 'Preheating', 0
+    check = data.get('calibration_check') or {}
+    if check and check.get('phase') not in ('failed', 'complete', 'cancelled'):
+        return 'Calibrating', int(check.get('elapsed_s', 0))
+    return ('Cooling' if data.get('outputs', {}).get('cooling_on') else 'Idle'), 0
+
+
+def calibration_label(data):
+    if (not data.get('ok') or not data.get('fresh') or data.get('fault') or
+            data.get('updating') or data.get('running') or (data.get('automatic_control') or {}).get('active')):
+        return '', MUTED
+    check = data.get('calibration_check') or {}
+    state = check.get('phase')
+    if not state:
+        return '', MUTED
+    name = 'sTune PI' if check.get('stune') else 'Calibration'
+    if state == 'failed':
+        if check.get('baseline_trend_exceeded'):
+            trend = check['baseline_c_per_min']
+            return f'{name} baseline {trend:+.2f} °C/min  ·  Export test data and let BT stabilize before retry', AMBER
+        if check.get('held_off_exceeded'):
+            error, limit = check['held_off_rmse_c'], check['rmse_limit_c']
+            return f'{name} failed  ·  Heater-off RMSE {error:.4f} °C  ·  Limit {limit:.4f} °C  ·  Export test data', AMBER
+        return f'{name} failed  ·  Check S31 and export test data', AMBER
+    if state in ('complete', 'cancelled'):
+        return f'Last {name} test  ·  {state}', MUTED
+    fields = [name, state.replace('_', ' ').capitalize()]
+    if 'planned_heat_pct' in check:
+        fields.append(f"Planned step {check['planned_heat_pct']:g}%")
+    if 'commanded_pulse_pct' in check:
+        fields.append(f"Pulse setting {check['commanded_pulse_pct']:g}%")
+    return '  ·  '.join(fields), MUTED
+
+
 def arc_label(data):
     if not data.get('ok'):
         return 'Waiting for a fresh screen connection.'
@@ -437,7 +475,7 @@ class Desktop:
                 elif kind == 'status':
                     self.last_status = data
                     self.arc_line.configure(text=arc_label(data))
-                    label, color = first_crack_label(data)
+                    label, color = first_crack_label(data) if data.get("running") else calibration_label(data)
                     self.crack_line.configure(text=label, foreground=color)
                     if data.get('ok'):
                         version = data.get('firmware','').removesuffix('-viewe-full')
@@ -446,8 +484,8 @@ class Desktop:
                         self.card('temperature', f'{bt:.1f} C' if fresh and isinstance(bt, (int, float)) else 'Waiting for BT',
                                   'Fresh bean-temperature reading' if fresh else 'No fresh temperature reading', 'good' if fresh else 'waiting')
                         outputs = data.get('outputs', {})
-                        timer = int(data.get('elapsed_seconds', 0))
-                        self.roast.configure(text=f"{'Roasting' if data.get('running') else 'Idle'}  {timer//60:02}:{timer%60:02}  |  Heat {outputs.get('heat_percent', 0):g}%  |  Fan {outputs.get('fan_percent', 0):g}%  |  Drum {'on' if outputs.get('drum_on') else 'off'}  |  Cooling {'on' if outputs.get('cooling_on') else 'off'}  (settings)")
+                        state, timer = roast_state(data)
+                        self.roast.configure(text=f"{state}  {timer//60:02}:{timer%60:02}  |  Heat {outputs.get('heat_percent', 0):g}%  |  Fan {outputs.get('fan_percent', 0):g}%  |  Drum {'on' if outputs.get('drum_on') else 'off'}  |  Cooling {'on' if outputs.get('cooling_on') else 'off'}  (settings)")
                         if data.get('fault'):
                             self.phase.configure(text='The screen reports a fault. Check the screen for details.', foreground=RED)
                     else:

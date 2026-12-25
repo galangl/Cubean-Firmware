@@ -19,6 +19,10 @@ struct CalibrationPlan {
     uint32_t dwellSeconds=30;
     int kind=1;
     bool stune=false; // Optional calibration for PID_v1. Never a fourth controller.
+    // The pulse model assumes an equilibrium return temperature. A trend
+    // of 0.15 C/min sustained over a 30-minute run would already add 4.5 C.
+    // This is a pre-test screen, not a correction to any measured BT.
+    static constexpr float stuneBaselineLimit=0.15f;
     unsigned maxHeat() const {return stune?80u:40u;}
     bool highStep() const {return stune&&heat>40;}
     // If high power ends early, spend the unused seconds observing decay.
@@ -102,6 +106,8 @@ struct ResponseFit {
     uint32_t heldOn=0,heldOff=0;
     float baseline=0,coverage=0,offSpan=0,rise=0,peak=0,rmse=0,r2=0,onR2=0,onRmse=0,
           offRmse=0,predictOn=0,predictOff=0,tauChange=0,gainChange=0,delayChange=0;
+    float offBias=NAN; // withheld samples only, prediction minus actual BT
+    float errorLimit()const{return std::max(1.5f,.06f*rise);}
     Estimate full,train,seed;
     Moments all,training;
     unsigned trial=0,pass=0;
@@ -247,19 +253,25 @@ struct ResponseFit {
         if(coverage<1.5f*full.tau)problem(why,"Elapsed coverage %.2f s; need >= %.2f s (1.5 tau)",coverage,1.5*full.tau);
         if(offSpan-full.delay<.5f*full.tau)problem(why,"Off after delay %.2f s; need >= %.2f s",offSpan-full.delay,.5*full.tau);
         Moments complete,hot,cold,unseenOn,unseenOff;
+        double signedOffError=0;
         PulseResponse fitted(pulse,full.tau,full.delay),predicted(pulse,train.tau,train.delay);
         for(size_t i=begin;i<end;i++){
             const auto &r=trace[i];const bool on=duringHeat(r);
             const float y=r.bt-baseline,x=fitted.at(pulse,r.ms);
             complete.add(x,y);(on?hot:cold).add(x,y);
-            if(held(r))(on?unseenOn:unseenOff).add(predicted.at(pulse,r.ms),y);
+            if(held(r)){
+                const float z=predicted.at(pulse,r.ms);
+                (on?unseenOn:unseenOff).add(z,y);
+                if(!on)signedOffError+=double(train.gain)*z-y;
+            }
         }
         r2=complete.r2(full.gain);rmse=complete.rmse(full.gain);
         onR2=hot.r2(full.gain);onRmse=hot.rmse(full.gain);offRmse=cold.rmse(full.gain);
         predictOn=unseenOn.rmse(train.gain);predictOff=unseenOff.rmse(train.gain);
+        if(unseenOff.count)offBias=float(signedOffError/unseenOff.count);
         if(r2<.97f)problem(why,"Combined R2 %.6f; need >= 0.97",r2);
         if(onR2<.97f)problem(why,"Heating R2 %.6f; need >= 0.97",onR2);
-        const double limit=std::max(1.5f,.06f*rise);
+        const double limit=errorLimit();
         auto check=[&](const char *id,float value,double max,const char *unit){
             if(!std::isfinite(value)||value>max)problem(why,"%s %.4f %s; maximum %.4f %s",id,value,unit,max,unit);
         };

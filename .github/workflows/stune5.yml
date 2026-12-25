@@ -1,0 +1,94 @@
+name: VIEWE S31 sTune5 calibration tests and OTA
+on:
+  push:
+    branches: [feature/s31-stune5-fc10]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Simulate calibration, limits, verification and rollback
+        run: |
+          set -eu
+          python3 tools/test_inspect_stune.py
+          g++ -std=c++17 -O2 -c main/vendor/pid_v1/PID_v1.cpp -o /tmp/pid.o
+          g++ -std=c++17 -O2 accessories/test.cpp -o /tmp/chute_cycle && /tmp/chute_cycle
+          for test in predictive_preheat fc_learn fc_robustness chute_charge stune stune_baseline stune_onset thermal calibration_safety assist fast_preheat preheat; do
+            g++ -std=c++17 -O2 -I main "tests/${test}_test.cpp" /tmp/pid.o -o "/tmp/$test"
+            "/tmp/$test" tests/run3_samples.txt
+          done
+      - name: Exercise calibration dashboard in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dashboard" --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/dashboard/node_modules"
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          node tests/fc_dashboard_test.cjs
+          node tests/meter_web_test.cjs
+          node tests/assist_web_test.cjs
+  connect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check sTune5, FC10 and browser compatibility on loopback
+        working-directory: connect
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-tk
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install -q -r requirements-test.txt playwright
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          python -m pytest -q tests/test_first_crack.py tests/test_firmware_compatibility.py tests/test_bridge.py tests/test_arc.py tests/test_history_import.py tests/test_roastsense.py tests/test_thermal.py tests/test_mcp.py::test_stune5_status_result_read_only
+  # Independent, unpaired test artifact only. Review all checks before private provisioning.
+  ota:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build test image for VIEWE S31 Full
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -DIDF_TARGET=esp32s31 build
+          cj=managed_components/espressif__cjson/cJSON
+          gcc -c "$cj/cJSON.c" -o /tmp/cj.o
+          g++ -std=c++17 -O2 -I main -I "$cj" tests/fc_context_test.cpp main/vendor/pid_v1/PID_v1.cpp /tmp/cj.o -o /tmp/fc_context
+          /tmp/fc_context
+          g++ -std=c++17 -O2 -I main -I "$cj" tests/assist_protocol_test.cpp main/vendor/pid_v1/PID_v1.cpp /tmp/cj.o -o /tmp/protocol
+          /tmp/protocol
+          cd build
+          test "$(stat -c %s cubean_viewe_full.bin)" -le 6291456
+          python - <<'PY'
+          import pathlib
+          image = pathlib.Path('cubean_viewe_full.bin').read_bytes()
+          assert image[0] == 0xe9 and int.from_bytes(image[12:14], 'little') == 32
+          assert image[48:80].split(b'\0')[0] == b'0.11.16-stune5-viewe-full'
+          assert image.count(b'CUBEAN-LMK-SLOT:UNPAIRED-000000\x00') == 1
+          assert image[80:112].split(b'\0')[0] == b'cubean_viewe_full'
+          assert b";PREDICT" in image and b"Predictive" in image
+          assert b'pressurePa' in image and b'rorChangeCMin' in image and b'opticalCrack' in image
+          assert b'sTune PI (test)' in image
+          assert all(k in image for k in (b'signedBaselineCMin', b'baselineLimitCMin', b'heldOffBiasC', b'sTune stopped before heating'))
+          assert b'sTune pulse too short' in image and b'calHeatLabel' in image
+          assert b'onsetDelaySeconds' in image and b'first sustained rise' in image
+          PY
+          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.16-stune5_Unpaired_OTA.bin
+          sha256sum Cubean_VIEWE_S31_0.11.16-stune5_Unpaired_OTA.bin > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean-VIEWE-S31-stune5-Unpaired-OTA
+          path: |
+            build/Cubean_VIEWE_S31_0.11.16-stune5_Unpaired_OTA.bin
+            build/SHA256SUMS.txt
+          if-no-files-found: error

@@ -176,7 +176,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 </div><div class="card auto-card"><h2>Empty-drum calibration</h2><p class="sub">Start idle at or below 60°C. Keep the drum empty throughout. A supported response requires a second review before verification can heat. This test does not calibrate the probe or validate loaded roasting.</p>
 <label>Calibration method<select id="calKind"><option value="1">Standard PID_v1</option><option value="0">Cubean PID</option><option value="2">LADRC experimental</option><option value="stune">sTune PI (test)</option></select></label>
 <div class="auto-fields" id="calFields"></div>
-<p id="calTuneHint" class="sub" hidden>Experimental · sTune uses its NoOvershoot_PI rule to tune Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
+<p id="calTuneHint" class="sub" hidden>Start near room temperature. The sTune PI test waits for a stable BT trend within ±0.15°C/min. It tunes Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
 <div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div><pre id="calResult" style="white-space:pre-wrap"></pre><div id="calVerification" hidden><h3>Review target hold</h3>
@@ -1327,6 +1327,11 @@ function assistLive(){const a=state?.assist;if(!a)return;$('#assistStatus').text
  const x=a.arc;
  if(live&&state.fresh&&state.running&&Number.isFinite(x?.bt30))$('#roastAssistLine').textContent+=' · +30 s  '+x.bt30.toFixed(1)+'°C  /  '+x.ror30.toFixed(1)+'°C/min';
  if(a.busy&&a.calibrationState!=='idle')$('#assistStatus').textContent+=' · '+Math.floor(a.calibrationSeconds||0)+' s elapsed · '+(a.phaseRemaining||0)+' s left in phase';
+ if(a.calibrationState==='settling'&&a.calibrationPlan?.stune){
+  const trend=a.identification?.signedBaselineCMin;
+  $('#assistStatus').textContent+=' · Planned heat '+a.calibrationPlan.heat+'% · '+
+   (Number.isFinite(trend)?'BT trend '+trend.toFixed(3)+'°C/min':'Measuring BT trend')+' · Need ±0.15°C/min';
+ }
  if(a.calibrationState==='verifying'&&a.model?.verificationPeak>0)$('#assistStatus').textContent+=' · Verification peak '+a.model.verificationPeak.toFixed(1)+'°C';
  const u=uncertainAssist;
  if(u?.boot&&state.bootId===u.boot&&u.operationId===a.lastOperation&&a.lastOutcome){
@@ -1346,6 +1351,11 @@ function renderAssistDetails(){
  const f=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
  if(a.runId){
   result.push('Run '+a.runId+(a.calibrationPlan?.stune?' · sTune PI (test)':'')+' · '+f(a.calibrationSeconds,1)+' s · '+a.calibrationSamples+' samples');
+  if(a.calibrationPlan?.stune){
+   const pulse=Number.isFinite(d.pulsePercent)?(d.pulsePercent>0?d.pulsePercent+'%':'none'):'unknown';
+   result.push('Reviewed heat '+a.calibrationPlan.heat+'% · Pulse command '+pulse);
+   if(Number.isFinite(d.signedBaselineCMin))result.push('Baseline trend '+f(d.signedBaselineCMin,3)+'°C/min · Limit ±'+f(d.baselineLimitCMin)+'°C/min');
+  }
   result.push('Baseline '+f(d.baselineC)+'°C · peak '+f(d.peakC)+'°C · after heater off '+f(d.offPeakC)+'°C');
  }
  if(d.evaluated){
@@ -1356,6 +1366,10 @@ function renderAssistDetails(){
    `Coverage ${f(d.elapsedAfterDelay,1)} s / ${f(d.requiredSeconds,1)} s required`,
    `Sensitivity: tau ${f(d.tauChangePct)}% · gain ${f(d.gainChangePct)}% · delay ${f(d.delayChangeSeconds)} s`);
  }
+ if(d.evaluated&&Number.isFinite(d.heldOffBiasC))
+  result.push('Mean heater-off prediction minus measured BT '+f(d.heldOffBiasC)+'°C');
+ if(a.calibrationState==='failed'&&a.calibrationPlan?.stune&&d.evaluated&&Number.isFinite(d.rmseLimit)&&d.heldOffRmse>d.rmseLimit)
+  result.push('Heater-off error exceeds '+f(d.rmseLimit)+'°C. Export test data before another test or reboot. Start the next test near room temperature with steady BT.');
  if(a.stune&&a.calibrationPlan?.stune){
   const t=a.stune;
   result.push('PI settings from this run',

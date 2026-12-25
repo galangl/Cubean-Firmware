@@ -517,6 +517,15 @@ void refresh(lv_timer_t*){
  if(currentPage==14&&assistSummary){
   auto &a=core.assist;
   char liveHold[96]{};
+  if(a.calPlan.stune&&a.calState==CalibrationState::Baseline){
+   if(std::isfinite(a.signedBaselineCMin))
+    snprintf(liveHold,sizeof liveHold,"BT %+.3f C/min | need +/-%.2f | planned heat %.0f%%",
+             a.signedBaselineCMin,CalibrationPlan::stuneBaselineLimit,a.calPlan.heat);
+   else snprintf(liveHold,sizeof liveHold,"Measuring BT drift | need +/-%.2f C/min | planned heat %.0f%%",
+                 CalibrationPlan::stuneBaselineLimit,a.calPlan.heat);
+  }else if(a.calPlan.stune&&(a.calState==CalibrationState::Step||a.calState==CalibrationState::Observe))
+   snprintf(liveHold,sizeof liveHold,"Reviewed %.0f%% | pulse command %u%% | keep empty and supervise",
+            a.calPlan.heat,unsigned(a.pulse.level));
   if(a.calState==CalibrationState::Verify&&a.verificationPeak>0)
    snprintf(liveHold,sizeof liveHold,"Verification peak %.1f C | Stop above %.0f C | Keep supervising",a.verificationPeak,a.calPlan.verifyLimit());
   lv_label_set_text_fmt(assistSummary,"%s | %s\n%.86s\n%s: %s | %lu s elapsed | %lu s left in phase\nBT %.1f C | heat %u%% | fan %u%%\n%.88s\n%s",
@@ -553,6 +562,10 @@ void refresh(lv_timer_t*){
   if(a.verificationPeak>0)snprintf(measured,sizeof measured," | Verification peak %.1f C",a.verificationPeak);
   if(p.stune&&a.stune.ready&&a.stunePreview.peak>0&&a.standardPreview.peak>0)
    snprintf(prediction,sizeof prediction,"Predicted peak  sTune %.1f C | Standard %.1f C",a.stunePreview.peak,a.standardPreview.peak);
+  else if(p.stune&&a.fitEvaluated&&fit.predictOff>fit.errorLimit())
+   snprintf(prediction,sizeof prediction,"Off RMSE %.2f C > %.2f C | export test data before retry",fit.predictOff,fit.errorLimit());
+  else if(p.stune&&a.runId&&!a.fitEvaluated)
+   snprintf(prediction,sizeof prediction,"Reviewed heat %.0f%% | pulse command %u%% | no model yet",p.heat,unsigned(a.pulse.level));
   else snprintf(prediction,sizeof prediction,"RMSE %.2f C | held out: heat %.2f C, off %.2f C",a.modelRmse,fit.predictOn,fit.predictOff);
   lv_label_set_text_fmt(verifySummary,"Run %lu | %s | BT %.1f C | %lu s left in phase\n"
    "Baseline %.1f C | peak %.1f C | after heat off %.1f C\n"
@@ -724,6 +737,9 @@ void refresh(lv_timer_t*){
  }else if(currentPage==15){
   if(screenCal.stune&&screenCal.heat>core.pidMax)
    lv_label_set_text_fmt(settingsLabel,"Heat ceiling %.4g%%. Lower the step or set Heat ceiling in Advanced PID / ADRC first.",core.pidMax);
+  else if(screenCal.stune)
+   lv_label_set_text_fmt(settingsLabel,"sTune PI / PID_v1 | Empty, near room temp | Drift +/-%.2f C/min | Stop > %.0f C",
+                        CalibrationPlan::stuneBaselineLimit,screenCal.verifyLimit());
   else lv_label_set_text_fmt(settingsLabel,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());
  }else if(currentPage==11){
   lv_label_set_text(planLabel,pickPredict?"Predictive":pickFast?"Fast ramp: ON":"PID only");
@@ -973,7 +989,7 @@ void render(){
   text(body,"REVIEW EMPTY-DRUM TEST",16,0,768,28);
   auto &p=screenCal;char b[820];
   snprintf(b,sizeof b,"%s | EMPTY drum, supervise throughout. Start BT <= 60 C.\n"
-   "Settle up to %u s for %u stable seconds, heat off. Drum on, fixed fan %.0f%%.\n"
+   "Settle %u s max | %u s stable%s | heat off, drum on, fan %.0f%%\n"
    "Heat cap %.0f%% for test and saved preset. Pulse up to %u s.\n"
    "Cut at %.0f C%s. Hard ceiling %.0f C.\n"
    "%s"
@@ -982,7 +998,7 @@ void render(){
    "Hold %.0f +/- %.0f C for %u s within %u s. Stop above %.0f C.\n"
    "Cool to 50 C (up to %u s). Save separately after passing.\n"
    "Total ceiling: %u s (%u min %u s).",
-   calibrationLabel(p),unsigned(p.settle),unsigned(p.baselineSeconds),p.fan,p.heat,
+   calibrationLabel(p),unsigned(p.settle),unsigned(p.baselineSeconds),p.stune?" (+/-0.15 C/min)":"",p.fan,p.heat,
    unsigned(p.stepSeconds),p.tempLimit-5,p.highStep()?" or earlier based on measured rise":"",
    p.tempLimit,p.highStep()?"Unused pulse time adds to heat-off. Need 150 s and 150 samples.\n":"",
    unsigned(p.observe),p.highStep()?" minimum":"",unsigned(p.compute),
@@ -990,7 +1006,9 @@ void render(){
    p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),p.verifyLimit(),unsigned(p.cool),
    unsigned(p.maxSeconds),unsigned(p.maxSeconds/60),unsigned(p.maxSeconds%60));
   text(body,b,16,49,768,16);
-  button(body,"Drum empty - Start supervised test",16,276,768,521,false,58);
+  char startLabel[80];
+  snprintf(startLabel,sizeof startLabel,"Drum empty - Start supervised test at %.0f%% heat",p.heat);
+  button(body,startLabel,16,276,768,521,false,58);
  }
  if(currentPage==18){
   text(body,"VERIFICATION / RESULTS",16,0,560,28);button(body,"Next check",592,0,192,525,false,42);

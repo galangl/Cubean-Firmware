@@ -51,6 +51,22 @@ inline cJSON* plan(const CalibrationPlan&p){
  n(j,"verifyTarget",p.verifyTarget);n(j,"band",p.band);n(j,"dwellSeconds",p.dwellSeconds);n(j,"kind",p.kind);b(j,"stune",p.stune);
  return j;
 }
+// The compact status supplies the same measurements as the export, without
+// transferring samples, presets, or any candidate settings on every poll.
+inline cJSON* identification(cJSON*j,const RoastAssist&a){
+ auto*d=cJSON_AddObjectToObject(j,"identification");
+ const auto& f=a.fit;
+ b(d,"evaluated",a.fitEvaluated);b(d,"supported",a.modelSupported);
+ n(d,"pulsePercent",a.pulse.level);
+ n(d,"signedBaselineCMin",a.signedBaselineCMin);
+ if(a.calPlan.stune)n(d,"baselineLimitCMin",CalibrationPlan::stuneBaselineLimit);
+ if(a.fitEvaluated){
+  n(d,"rmseLimit",f.errorLimit());
+  n(d,"heldHeatRmse",f.predictOn);n(d,"heldOffRmse",f.predictOff);
+  n(d,"heldOffBiasC",f.offBias);
+ }
+ return d;
+}
 inline void diagnostics(cJSON*j,const RoastAssist&a){
  if(a.calPlan.stune&&a.stune.ready){
   auto* t=cJSON_AddObjectToObject(j,"stune");const auto& x=a.stune;
@@ -60,12 +76,11 @@ inline void diagnostics(cJSON*j,const RoastAssist&a){
   n(t,"predictedPeak",a.stunePreview.peak);n(t,"baselinePeak",a.standardPreview.peak);
   b(t,"predictedHold",a.stunePreview.held);b(t,"baselineHold",a.standardPreview.held);
  }
- auto*d=cJSON_AddObjectToObject(j,"identification");
+ auto*d=identification(j,a);
  const auto &f=a.fit;
- b(d,"evaluated",a.fitEvaluated);b(d,"supported",a.modelSupported);
  n(d,"baselineC",a.baselineTemp);n(d,"baselineSdC",a.baselineSd);n(d,"baselineDriftC",a.baselineDrift);
  n(d,"baselineTrendC",a.baselineSlope);n(d,"baselineSamples",a.baselineN);n(d,"windowSeconds",a.stableSpan*.001);
- n(d,"heaterStartMs",a.pulse.on);n(d,"heaterOffMs",a.pulse.off);n(d,"pulsePercent",a.pulse.level);
+ n(d,"heaterStartMs",a.pulse.on);n(d,"heaterOffMs",a.pulse.off);
  if(a.calPlan.highStep()&&a.pulse.off>a.pulse.on)
   n(d,"plannedOffSeconds",a.calPlan.observeSeconds(a.pulse.off-a.pulse.on));
  n(d,"peakC",a.peak);n(d,"offPeakC",a.offPeak);n(d,"minimumVerifySeconds",a.minVerifyTime);
@@ -73,10 +88,8 @@ inline void diagnostics(cJSON*j,const RoastAssist&a){
   if(f.onsetDelay>0)n(d,"onsetDelaySeconds",f.onsetDelay);
   n(d,"riseC",f.rise);n(d,"elapsedAfterDelay",f.coverage);n(d,"requiredSeconds",1.5*f.full.tau);
   n(d,"heatR2",f.onR2);n(d,"heatRmse",f.onRmse);n(d,"offRmse",f.offRmse);
-  n(d,"rmseLimit",std::max(1.5f,.06f*f.rise));
   n(d,"trainGain",f.train.gain);n(d,"trainTau",f.train.tau);n(d,"trainDelay",f.train.delay);
   n(d,"heldHeatFromMs",f.heldOn);n(d,"heldOffFromMs",f.heldOff);
-  n(d,"heldHeatRmse",f.predictOn);n(d,"heldOffRmse",f.predictOff);
   n(d,"tauChangePct",f.tauChange);n(d,"gainChangePct",f.gainChange);n(d,"delayChangeSeconds",f.delayChange);
  }
  n(d,"offObservedSeconds",f.offSpan);
@@ -130,6 +143,11 @@ inline cJSON* status(const Core&c,uint64_t now,bool detail=false){const auto&a=c
  b(j,"canVerify",a.canVerify(c,now));b(j,"candidateReady",a.candidateReady);b(j,"candidateSaved",a.candidateSaved);
  b(j,"persistPending",a.persistDirty);b(j,"persistFailed",a.persistFailed);n(j,"savedRevision",a.savedRevision);s(j,"profileName",a.saved.hasProfile?a.saved.profile.name:"");s(j,"profileId",a.saved.hasProfile?a.saved.profile.id:"");n(j,"profileRevision",a.saved.hasProfile?a.saved.profile.revision:0);n(j,"target",a.saved.hasProfile?a.saved.profile.at(c.elapsed(now)).bt:0);n(j,"baseHeat",a.saved.hasProfile?a.saved.profile.at(c.elapsed(now)).heat:0);b(j,"tracking",a.tracking&&a.profileActive());s(j,"lastOperation",a.lastOperation.c_str());s(j,"lastOutcome",a.lastOutcome.c_str());
  auto*m=cJSON_AddObjectToObject(j,"model");n(m,"gain",a.modelGain);n(m,"tau",a.modelTau);n(m,"delay",a.modelDelay);n(m,"rmse",a.modelRmse);n(m,"r2",a.modelR2);n(m,"verificationPeak",a.verificationPeak);b(m,"verified",a.verifiedCandidate);
+ if(!detail&&a.runId){
+  auto*p=cJSON_AddObjectToObject(j,"calibrationPlan");
+  b(p,"stune",a.calPlan.stune);n(p,"heat",a.calPlan.heat);n(p,"fan",a.calPlan.fan);
+  identification(j,a);
+ }
  if(detail){diagnostics(j,a);if(a.saved.hasProfile)cJSON_AddItemToObject(j,"profile",profile(a.saved.profile));cJSON_AddItemToObject(j,"currentPreset",preset(PidPreset::capture(c)));if(a.saved.hasActive)cJSON_AddItemToObject(j,"activePreset",preset(a.saved.active));if(a.saved.hasPrevious)cJSON_AddItemToObject(j,"previousPreset",preset(a.saved.previous));auto*ps=cJSON_AddArrayToObject(j,"presets");for(size_t i=0;i<a.saved.presetCount;i++)cJSON_AddItemToArray(ps,preset(a.saved.presets[i]));cJSON_AddItemToObject(j,"calibrationPlan",plan(a.calPlan));if(a.candidateReady)cJSON_AddItemToObject(j,"candidate",preset(a.candidate));}
  return j;
 }

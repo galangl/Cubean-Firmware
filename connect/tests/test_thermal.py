@@ -85,3 +85,103 @@ def test_predictive_stages_and_mode_change(tmp_path):
     doc=record(32)
     assert doc['preheat_mode']=='fast' and doc['predictive_rows']==[]
     assert len(doc['rows'])==1 and 'preheat_stage' not in t.report()
+
+
+def _run(**data):
+    return dict(dict(schema=1, calibrationSchema=2, runId=1, calibrationState='failed',
+                     calibrationSeconds=1875.0, candidateReady=False, candidateSaved=False), **data)
+
+
+_NOTICE = 'Unsupported response; no candidate: Held-out off RMSE 6.7500 C; maximum 4.5000 C'
+
+
+async def test_fc10_legacy_failure_and_clear(bridge, controller):
+    from cubean_connect.desktop import calibration_label, AMBER
+    controller.version = '0.11.15-fc10-viewe-full'
+    controller.state.update(running=False, assist=_run(), notice=_NOTICE)
+    status = await bridge.status()
+    check = status['calibration_check']
+    assert 'stune' not in check and 'commanded_pulse_pct' not in check
+    assert check['source'] == 'firmware_notice' and check['held_off_exceeded']
+    assert check['held_off_rmse_c'] == 6.7500 and check['rmse_limit_c'] == 4.5000
+    label, color = calibration_label(status)
+    assert '6.75' in label and '4.50' in label and color == AMBER
+    for flag in [dict(fresh=False), dict(fault=True), dict(updating=True), dict(running=True)]:
+        assert not calibration_label(dict(status, **flag))[0]
+    controller.state.update(assist=_run(runId=2, calibrationState='settling'))
+    assert 'held_off_exceeded' not in (await bridge.status())['calibration_check']
+    controller.state.pop('assist')
+    assert (await bridge.status())['calibration_check'] is None
+    assert not controller.writes and all(x['command']=='getData' for x in controller.requests)
+
+
+async def test_stune5_plan_and_pulse_are_separate(bridge, controller):
+    from cubean_connect.desktop import calibration_label, roast_state
+    controller.version = '0.11.16-stune5-viewe-full'
+    controller.state.update(running=False, notice=_NOTICE, assist=_run(
+        calibrationState='heat_step', calibrationSeconds=74.25,
+        calibrationPlan=dict(stune=True, heat=30, fan=30),
+        identification=dict(pulsePercent=52, signedBaselineCMin=-0.91, evaluated=False)))
+    status = await bridge.status()
+    assert status['connect_version'] == '0.4.8'
+    check = status['calibration_check']
+    assert check['planned_heat_pct'] == 30 and check['commanded_pulse_pct'] == 52
+    assert check['baseline_c_per_min'] == -0.91 and check['stune']
+    assert 'held_off_rmse_c' not in check and status['outputs']['heat_percent'] == 40
+    assert roast_state(status) == ('Calibrating', 74)
+    assert 'sTune' in calibration_label(status)[0]
+    assert not controller.writes and len(controller.requests) == 1
+
+
+def test_stune5_identification_takes_priority_over_legacy_text():
+    from cubean_roast_mcp.thermal import calibration_check
+    run = _run(calibrationPlan=dict(stune=True, heat=52, fan=37, private='SECRET'),
+               identification=dict(evaluated=True, supported=False, heldOffRmse=5.7,
+                                   heldHeatRmse=2.3, rmseLimit=4.1, pulsePercent=52,
+                                   signedBaselineCMin=-.82, private='SECRET'),
+               model=dict(gain=4, delay=10, tau=100, verified=True))
+    result = calibration(run)
+    assert result['check'] == calibration_check(run, _NOTICE)
+    assert result['identification']['heldHeatRmse'] == 2.3
+    assert result['check']['held_off_exceeded'] and result['check']['held_off_rmse_c'] == 5.7
+    assert 'verified_empty_drum' not in result and 'SECRET' not in json.dumps(result)
+    run['identification']['heldOffRmse'] = 4.1
+    assert 'held_off_exceeded' not in calibration_check(run, _NOTICE)
+
+
+def test_unknown_or_invalid_calibration_fields_are_ignored():
+    from cubean_roast_mcp.thermal import calibration_check
+    for run in [None, {}, _run(calibrationSchema=3), _run(runId=True), _run(runId=0),
+                _run(calibrationState=[]), _run(calibrationState='unknown')]:
+        assert calibration_check(run, _NOTICE) is None
+    for notice in [None, _NOTICE + ' Do something', 'non-numeric', _NOTICE.replace('6.7500','NaN')]:
+        assert 'held_off_exceeded' not in calibration_check(_run(), notice)
+    result = calibration(_run(identification=dict(evaluated=True, pulsePercent=0, heldOffRmse=True,
+        signedBaselineCMin=float('nan'), rmseLimit=-1), calibrationPlan=dict(heat=True, stune=1)))
+    assert 'commanded_pulse_pct' not in result['check'] and 'stune' not in result['check']
+    assert 'held_off_exceeded' not in result['check']
+    json.dumps(result, allow_nan=False)
+
+
+def test_stune5_signed_bias_and_baseline_retry_evidence():
+    from cubean_roast_mcp.thermal import calibration_check
+    from cubean_connect.desktop import calibration_label
+    run = _run(message='sTune stopped before heating', calibrationPlan=dict(stune=True),
+               identification=dict(evaluated=False, pulsePercent=0,
+                                   signedBaselineCMin=-0.62, baselineLimitCMin=0.15))
+    check = calibration_check(run)
+    assert check['baseline_trend_exceeded'] and check['baseline_limit_c_per_min'] == .15
+    assert 'Export test data' in check['next_step'] and 'supervised retry' in check['next_step']
+    status = dict(ok=True, fresh=True, calibration_check=check)
+    assert '-0.62' in calibration_label(status)[0] and 'stabilize' in calibration_label(status)[0]
+    for patch in [dict(pulsePercent=None), dict(pulsePercent=False), dict(pulsePercent=30),
+                  dict(signedBaselineCMin=.15), dict(evaluated=True), dict(baselineLimitCMin=-1)]:
+        trial = dict(run, identification=dict(run['identification'], **patch))
+        assert 'baseline_trend_exceeded' not in calibration_check(trial)
+    for patch in [dict(message='Stable baseline not established'), dict(message='Calibration safety stop'),
+                  dict(calibrationPlan=dict(stune=False)),
+                  dict(calibrationState='settling')]:
+        assert 'baseline_trend_exceeded' not in calibration_check(dict(run, **patch))
+    result = calibration(_run(identification=dict(evaluated=True, heldOffBiasC=-3.125)))
+    assert result['check']['held_off_predicted_minus_measured_c'] == -3.125
+    assert 'held_off_exceeded' not in result['check']

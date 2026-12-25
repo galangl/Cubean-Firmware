@@ -93,6 +93,11 @@ assert((await review.textContent()).includes('Unused pulse time adds to heat-off
 await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
 assert.equal(startCount(),2);
 assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true,heat:80});
+assert((await page.locator('#calTuneHint').textContent()).includes('±0.15°C/min'));
+a.identification={evaluated:false,signedBaselineCMin:-.375,baselineLimitCMin:.15,pulsePercent:0};
+socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('BT trend -0.375°C/min'));
+assert((await page.locator('#assistStatus').textContent()).includes('Planned heat 80%'));
 await method.selectOption('0'); // Viewing another draft cannot change the reviewed run.
 Object.assign(a,{calibrationState:'review_verification',phaseRemaining:280,candidateReady:true,canVerify:true,
  identification:{evaluated:true,onsetDelaySeconds:6},
@@ -122,5 +127,14 @@ assert.equal(secondRun.runId,9);assert.deepStrictEqual(secondRun.details.stune,a
 assert.equal(secondRun.details.identification.onsetDelaySeconds,6);
 assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true,heat:80});
 console.log('PASS: sTune is opt-in, preserves limits, requires fresh supervision and exports both sets of gains');
+Object.assign(a,{calibrationState:'failed',runId:10,message:'Unsupported response; no candidate',
+ identification:{evaluated:true,heldOffRmse:6.75,heldHeatRmse:1,rmseLimit:4.5,heldOffBiasC:-5.25,pulsePercent:80,
+ signedBaselineCMin:-.0625,baselineLimitCMin:.15}});
+delete a.stune;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calResult').textContent.includes('Heater-off error exceeds 4.50°C'));
+const rejection=await page.locator('#calResult').textContent();
+assert(rejection.includes('Reviewed heat 80% · Pulse command 80%')&&rejection.includes('minus measured BT -5.25°C'));
+assert(rejection.includes('Export test data')&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
+assert.equal(startCount(),2);
 fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(__dirname,'../docs/v092/web-assist-mobile.png'),fullPage:true});assert(await page.locator('#profileChart').evaluate(e=>e.getBoundingClientRect().height===210));assert.deepStrictEqual(errors,[]);console.log('PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout');await browser.close();server.close();})().catch(e=>{console.error(e);process.exit(1)});

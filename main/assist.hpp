@@ -66,6 +66,14 @@ struct RoastAssist{
  uint64_t calClock=0,calEnded=0;
  uint32_t stableSpan=0,baselineN=0;
  float baselineTemp=0,baselineSd=0,baselineDrift=0,baselineSlope=0;
+ float signedBaselineCMin=NAN;
+ bool baselineWindowReady()const{
+  return stableSpan>=calPlan.baselineSeconds*1000&&baselineN>=25;
+ }
+ bool baselineMoving()const{
+  return calPlan.stune&&baselineWindowReady()&&
+     (!std::isfinite(signedBaselineCMin)||std::fabs(signedBaselineCMin)>CalibrationPlan::stuneBaselineLimit);
+ }
  float peak=0,offPeak=0,verificationPeak=0;
  float minVerifyTime=0;
  bool candidateReady=false,candidateSaved=false,fitEvaluated=false,modelSupported=false;
@@ -163,6 +171,7 @@ struct RoastAssist{
   beforeCal=PidPreset::capture(c);previousSetpoint=c.setpoint;calPlan=p;
   calStarted=calClock=now;calEnded=0;lastCalSample=0;inBand=0;stepFirst=0;manualChanges=0;
   stableSpan=baselineN=0;baselineTemp=baselineSd=baselineDrift=baselineSlope=0;
+  signedBaselineCMin=NAN;
   verifiedCandidate=temporaryGains=candidateReady=candidateSaved=fitEvaluated=modelSupported=false;
   modelGain=modelTau=modelDelay=modelRmse=modelR2=verificationPeak=minVerifyTime=0;
   peak=c.temp;offPeak=0;++runId;
@@ -238,8 +247,13 @@ struct RoastAssist{
   double mean=sum/baselineN;
   baselineTemp=mean;baselineSd=std::sqrt(std::max(0.,sq/baselineN-mean*mean));
   baselineDrift=std::fabs(last.bt-calSamples[first].bt);
-  baselineSlope=baselineN>1?std::fabs((sxy-mean*sx)/(sxx-sx*sx/baselineN))*stableSpan*.001:0;
-  return stableSpan>=calPlan.baselineSeconds*1000&&baselineN>=25&&baselineSd<=1&&baselineDrift<=2&&baselineSlope<=1;
+  const double denom=sxx-sx*sx/baselineN;
+  const double slope=baselineN>1&&denom>0?(sxy-mean*sx)/denom:0;
+  baselineSlope=std::fabs(slope)*stableSpan*.001;
+  // Compare a rate in C/min, independent of the selected 30–120 s window.
+  // A missing bucket invalidates the reading until a full window returns.
+  signedBaselineCMin=baselineWindowReady()&&denom>0?float(60*slope):NAN;
+  return baselineWindowReady()&&baselineSd<=1&&baselineDrift<=2&&baselineSlope<=1&&!baselineMoving();
  }
  void baselineFailures(){
   if(stableSpan<calPlan.baselineSeconds*1000)problem(failures,"Stable window %.2f s; need >= %u s",stableSpan*.001,unsigned(calPlan.baselineSeconds));
@@ -384,9 +398,18 @@ struct RoastAssist{
   if(!failures.empty()){failCalibration(c,"Calibration safety stop; heat off");return;}
   if(calState==Phase::Baseline){
    bool stable=sampled&&stableBaseline();
+   if(sampled&&p.stune){
+    const char* status=baselineMoving()?"BT still drifting. Heat off. Waiting for stable BT.":
+                                        "Settling at fixed fan; heat off. Keep empty and supervise";
+    if(message!=status)message=status;
+   }
    if(age>=p.settle*1000){
+    if(baselineMoving()){
+     problem(failures,"BT %+.3f C/min, limit +/-%.2f. Let BT stabilize near room temp before retry.",
+             signedBaselineCMin,p.stuneBaselineLimit);
+    }
     problem(failures,"Settling %.1f s; limit %u s",age*.001,unsigned(p.settle));baselineFailures();
-    failCalibration(c,"Stable baseline not established");return;
+    failCalibration(c,baselineMoving()?"sTune stopped before heating":"Stable baseline not established");return;
    }
    if(stable){
     if(c.temp>60){problem(failures,"Heat start %.2f C; maximum 60 C",c.temp);failCalibration(c,"Baseline too hot");return;}

@@ -179,3 +179,19 @@ async def test_first_crack_snapshot_is_advisory(endpoint, controller):
         assert data['first_crack']['context']['pressure_pa'] == 0
         assert data['events_seconds']['FC_START'] == -1
         assert 'NOT-FOR-MCP' not in str(reply) and not controller.writes
+
+
+async def test_stune5_status_result_read_only(endpoint, controller):
+    controller.version = '0.11.16-stune5-viewe-full'
+    controller.state.update(running=False, assist=dict(
+        schema=1, calibrationSchema=2, runId=1, calibrationState='failed',
+        calibrationPlan=dict(stune=True, heat=52, fan=37),
+        identification=dict(evaluated=True, supported=False, pulsePercent=52,
+                            heldOffRmse=6.7500, rmseLimit=4.5000)))
+    async with client(endpoint) as session:
+        reply = await session.call_tool('get_roast_status', {})
+        assert not reply.isError and reply.structuredContent['connect_version'] == '0.4.8'
+        check = reply.structuredContent['calibration_check']
+        assert check['held_off_exceeded'] and check['stune']
+        assert check['planned_heat_pct'] == check['commanded_pulse_pct'] == 52
+        assert len(controller.requests) == 1 and not controller.writes

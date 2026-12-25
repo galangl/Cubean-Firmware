@@ -1,6 +1,7 @@
 """Passive, process-local BT observations. Never polls or writes the controller."""
 from collections import deque
 from math import isfinite
+import re
 
 def number(v):
     return type(v) in (int, float) and -1e6 < v < 1e6 and isfinite(v)
@@ -80,18 +81,93 @@ class Thermal:
             out['samples']=[[round(x[0]-start,2),*x[1:]] for x in r]
         return out
 
+# FC10 supplies the first failure in the controller notice. Read only the
+# known numerical diagnostic from a failed run. Never interpret arbitrary text.
+_LEGACY_OFF = re.compile(
+    r'Unsupported response; no candidate: Held-out off RMSE '
+    r'([0-9]{1,3}\.[0-9]{4}) C; maximum ([0-9]{1,3}\.[0-9]{4}) C'
+)
+_PHASES = ('settling', 'heat_step', 'heater_off', 'analysing', 'review_verification',
+           'verifying', 'cooling', 'complete', 'failed', 'cancelled')
+
+
+def calibration_check(assist, notice=None):
+    """Summarize one firmware run without an extra request or cached history."""
+    if not isinstance(assist, dict) or assist.get('calibrationSchema') != 2:
+        return None
+    run, state = assist.get('runId'), assist.get('calibrationState')
+    if type(run) is not int or not 0 < run <= 0xffffffff or state not in _PHASES:
+        return None
+    result = {'run_id': run, 'phase': state}
+    elapsed = assist.get('calibrationSeconds')
+    if number(elapsed) and elapsed >= 0:
+        result['elapsed_s'] = elapsed
+    plan = assist.get('calibrationPlan')
+    if isinstance(plan, dict):
+        if type(plan.get('stune')) is bool:
+            result['stune'] = plan['stune']
+        for key in ('heat', 'fan'):
+            if number(plan.get(key)) and 0 < plan[key] <= 100:
+                result['planned_' + key + '_pct'] = plan[key]
+    details = assist.get('identification')
+    pulse = details.get('pulsePercent') if isinstance(details, dict) else None
+    if isinstance(details, dict):
+        if number(pulse) and 0 < pulse <= 100:
+            result['commanded_pulse_pct'] = pulse
+        if number(details.get('signedBaselineCMin')):
+            result['baseline_c_per_min'] = details['signedBaselineCMin']
+        limit = details.get('baselineLimitCMin')
+        if number(limit) and limit > 0:
+            result['baseline_limit_c_per_min'] = limit
+        if details.get('evaluated') is True:
+            if number(details.get('heldOffBiasC')):
+                result['held_off_predicted_minus_measured_c'] = details['heldOffBiasC']
+            for key, name in [('heldOffRmse', 'held_off_rmse_c'), ('heldHeatRmse', 'held_heat_rmse_c'),
+                              ('rmseLimit', 'rmse_limit_c')]:
+                if number(details.get(key)) and 0 <= details[key] < 1000:
+                    result[name] = details[key]
+    elif state == 'failed' and isinstance(notice, str):
+        match = _LEGACY_OFF.fullmatch(notice.strip())
+        if match:
+            result.update(held_off_rmse_c=float(match[1]), rmse_limit_c=float(match[2]),
+                          source='firmware_notice')
+    if state == 'failed':
+        result['next_step'] = 'Export test data in the S31 dashboard before another test or reboot.'
+        trend = result.get('baseline_c_per_min')
+        if (assist.get('message') == 'sTune stopped before heating'
+                and result.get('stune') and isinstance(details, dict)
+                and details.get('evaluated') is False and number(pulse) and pulse == 0
+                and trend is not None and abs(trend) > result.get('baseline_limit_c_per_min', float('inf'))):
+            result['baseline_trend_exceeded'] = True
+            result['next_step'] += ' Let the empty drum stabilize before reviewing a supervised retry.'
+        error, limit = result.get('held_off_rmse_c'), result.get('rmse_limit_c')
+        if error is not None and limit is not None and error > limit > 0:
+            result['held_off_exceeded'] = True
+            result['explanation'] = 'The model missed the heater-off temperature data reserved for validation.'
+    return result
+
+
 def calibration(detail):
     keys={'model':'gain tau delay r2 rmse verified verificationPeak',
-          'identification':'evaluated supported baselineC baselineSdC baselineDriftC peakC offPeakC pulsePercent onsetDelaySeconds riseC',
+          'identification':('evaluated supported baselineC baselineSdC baselineDriftC signedBaselineCMin '
+                            'peakC offPeakC pulsePercent onsetDelaySeconds riseC heatR2 heatRmse offRmse '
+                            'heldHeatRmse heldOffRmse heldOffBiasC rmseLimit baselineLimitCMin '
+                            'offObservedSeconds windowSeconds'),
           'stune':'gain tau delay seconds predictedPeak baselinePeak predictedHold baselineHold kp ki',
-          'calibrationPlan':'fan heat verifyTarget stune'}
+          'calibrationPlan':'fan heat verifyTarget tempLimit baselineSeconds stepSeconds stune'}
     out={}
     for section, names in keys.items():
         raw=detail.get(section)
         if isinstance(raw,dict):
-            out[section]={k:raw[k] for k in names.split() if type(raw.get(k)) is bool or number(raw.get(k))}
+            flags = ('evaluated', 'supported', 'predictedHold', 'baselineHold', 'verified', 'stune')
+            out[section]={k:raw[k] for k in names.split()
+                          if (type(raw.get(k)) is bool if k in flags else number(raw.get(k)))}
+    summary = calibration_check(detail)
+    if summary:
+        out['check'] = summary
     m=out.get('model',{})
-    if (m.get('verified') is True and all(number(m.get(k)) for k in ('gain','delay','tau'))
+    if (detail.get('calibrationState') in (None, 'complete')
+        and m.get('verified') is True and all(number(m.get(k)) for k in ('gain','delay','tau'))
         and m['tau']>0 and m['gain']>0 and m['delay']>=0):
         out['verified_empty_drum']={'gain_c_per_heat_point':m['gain'],'delay_s':m['delay'],'tau_s':m['tau'],
                                      'time_to_63pct_s':round(m['delay']+m['tau'],2)}

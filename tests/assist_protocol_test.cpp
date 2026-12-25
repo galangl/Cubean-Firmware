@@ -42,6 +42,15 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  test->pidMax=80;
  assert(!apply(*test,start(false))&&!test->heat&&!test->assist.busy());
  assert(apply(*test,start(true))&&test->assist.calPlan.stune&&!test->heat);
+ for(bool detailed:{false,true}){
+  auto *out=wire::status(*test,1000,detailed);
+  auto *planInfo=wire::get(out,"calibrationPlan"),*id=wire::get(out,"identification");
+  assert(cJSON_IsTrue(wire::get(planInfo,"stune"))&&wire::get(planInfo,"heat")->valueint==80);
+  assert(wire::get(id,"pulsePercent")->valueint==0&&cJSON_IsNull(wire::get(id,"signedBaselineCMin")));
+  assert(std::fabs(wire::get(id,"baselineLimitCMin")->valuedouble-.15)<1e-6);
+  assert(!wire::get(id,"heldOffRmse")&&!wire::get(id,"heldOffBiasC"));
+  cJSON_Delete(out);
+ }
  auto *detail=wire::status(*test,1000,true);
  assert(cJSON_IsTrue(wire::get(wire::get(detail,"calibrationPlan"),"stune")));
  assert(test->assist.calPlan.heat==80&&test->pidMax==80);
@@ -49,6 +58,17 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  assert(!wire::get(wire::get(detail,"identification"),"onsetDelaySeconds"));
  assert(!wire::get(detail,"stune")&&!wire::get(detail,"candidate"));cJSON_Delete(detail);
  test->assist.fitEvaluated=true;test->assist.fit.onsetDelay=6;
+ test->assist.signedBaselineCMin=-.0625f;test->assist.pulse.level=80;
+ test->assist.fit.predictOff=6.75f;test->assist.fit.offBias=-5.25f;test->assist.fit.rise=75;
+ for(bool detailed:{false,true}){
+  auto *out=wire::status(*test,1000,detailed),*id=wire::get(out,"identification");
+  assert(wire::get(id,"pulsePercent")->valueint==80);
+  assert(wire::get(id,"signedBaselineCMin")->valuedouble==-.0625);
+  assert(wire::get(id,"heldOffRmse")->valuedouble==6.75&&wire::get(id,"heldOffBiasC")->valuedouble==-5.25);
+  assert(std::fabs(wire::get(id,"rmseLimit")->valuedouble-4.5)<1e-6);
+  if(!detailed)assert(!wire::get(out,"candidate")&&!wire::get(out,"presets"));
+  cJSON_Delete(out);
+ }
  test->assist.stune.ready=true;test->assist.stune.kp=.75f;
  test->assist.stunePreview.peak=91;
  detail=wire::status(*test,1000,true);
