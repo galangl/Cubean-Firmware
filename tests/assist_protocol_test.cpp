@@ -20,6 +20,22 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  bp.stune=true;assert(wire::plan(pj,bp) && !bp.stune); // old client
  auto *opt=cJSON_Duplicate(pj,true);wire::b(opt,"stune",true);
  assert(wire::plan(opt,bp)&&bp.stune&&bp.kind==1&&bp.verifyLimit()==92);
+ auto *extended=cJSON_Duplicate(opt,true);
+ cJSON_ReplaceItemInObject(extended,"maxSeconds",cJSON_CreateNumber(4800));
+ for(double seconds:{299.,300.,300.5,301.,899.,899.5,900.,901.}){
+  cJSON_ReplaceItemInObject(extended,"reviewSeconds",cJSON_CreateNumber(seconds));
+  bool ok=wire::plan(extended,bp);
+  assert(ok==(seconds==300||seconds==900));
+  if(ok)assert(bp.review==seconds);
+ }
+ cJSON_ReplaceItemInObject(extended,"reviewSeconds",cJSON_CreateNumber(900));
+ cJSON_ReplaceItemInObject(extended,"maxSeconds",cJSON_CreateNumber(4710));
+ assert(wire::plan(extended,bp)&&bp.review==900);
+ cJSON_ReplaceItemInObject(extended,"stune",cJSON_CreateFalse());assert(!wire::plan(extended,bp));
+ cJSON_ReplaceItemInObject(extended,"stune",cJSON_CreateTrue());
+ cJSON_ReplaceItemInObject(extended,"maxSeconds",cJSON_CreateNumber(4709));assert(!wire::plan(extended,bp));
+ cJSON_Delete(extended);
+ assert(wire::plan(opt,bp)&&bp.review==300&&bp.maxSeconds==4200);
  for(double power : {5.,30.,40.,41.,79.,80.,80.5,81.,100.}){
   cJSON_ReplaceItemInObject(opt,"heat",cJSON_CreateNumber(power));
   assert(wire::plan(opt,bp)==(power<=80));
@@ -32,7 +48,7 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  cJSON_ReplaceItemInObject(opt,"stune",cJSON_CreateNumber(1));assert(!wire::plan(opt,bp));
  cJSON_Delete(opt);
  auto test=std::make_unique<Core>();test->temp=25;test->lastRx=1000;
- CalibrationPlan stune;stune.stune=true;
+ CalibrationPlan stune;stune.selectMethod(true,1);
  auto start=[&](bool consent){
   auto*req=op(*test,"calibrationStart");cJSON_AddItemToObject(req,"plan",wire::plan(stune));
   wire::b(req,"emptyDrumConfirmed",true);wire::b(req,"supervised",consent);return req;
@@ -45,6 +61,7 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  for(bool detailed:{false,true}){
   auto *out=wire::status(*test,1000,detailed);
   auto *planInfo=wire::get(out,"calibrationPlan"),*id=wire::get(out,"identification");
+  assert(wire::get(planInfo,"reviewSeconds")->valueint==900&&!wire::get(id,"reviewExpired"));
   assert(cJSON_IsTrue(wire::get(planInfo,"stune"))&&wire::get(planInfo,"heat")->valueint==80);
   assert(wire::get(id,"pulsePercent")->valueint==0&&cJSON_IsNull(wire::get(id,"signedBaselineCMin")));
   assert(std::fabs(wire::get(id,"baselineLimitCMin")->valuedouble-.15)<1e-6);
@@ -76,7 +93,18 @@ int main(){auto c=std::make_unique<Core>();c->temp=25;c->lastRx=1000;
  assert(wire::get(wire::get(detail,"identification"),"onsetDelaySeconds")->valuedouble==6);
  assert(wire::get(numbers,"kp")->valuedouble==.75&&wire::get(numbers,"predictedPeak")->valuedouble==91);
  assert(!wire::get(detail,"candidate"));cJSON_Delete(detail);
- assert(apply(*test,op(*test,"calibrationCancel"))&&!test->heat&&!test->pid);
+ auto &expired=test->assist;
+ expired.calState=CalibrationState::Review;expired.candidateReady=expired.modelSupported=true;
+ expired.modelGain=7;expired.modelTau=950;expired.modelDelay=7;expired.baselineTemp=25;
+ test->lastRx=901000;test->tick(901000);
+ assert(expired.reviewExpired&&!test->heat&&!test->pid);
+ for(bool detailed:{false,true}){
+  auto *out=wire::status(*test,901000,detailed);
+  assert(cJSON_IsTrue(wire::get(wire::get(out,"identification"),"reviewExpired")));
+  assert(cJSON_IsFalse(wire::get(out,"canVerify"))&&cJSON_IsFalse(wire::get(out,"canSaveCalibration")));
+  assert(!wire::get(out,"candidate")&&wire::get(out,"phaseRemaining")->valueint==0);
+  cJSON_Delete(out);
+ }
  for(auto field:{"settleSeconds","observeSeconds","computeSeconds","reviewSeconds","verifySeconds","coolSeconds"}){
   auto*copy=cJSON_Duplicate(pj,true);cJSON_DeleteItemFromObject(copy,field);assert(!wire::plan(copy,bp));cJSON_Delete(copy);
  }

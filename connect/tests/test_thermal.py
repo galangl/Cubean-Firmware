@@ -123,7 +123,7 @@ async def test_stune5_plan_and_pulse_are_separate(bridge, controller):
         calibrationPlan=dict(stune=True, heat=30, fan=30),
         identification=dict(pulsePercent=52, signedBaselineCMin=-0.91, evaluated=False)))
     status = await bridge.status()
-    assert status['connect_version'] == '0.4.8'
+    assert status['connect_version'] == '0.4.9'
     check = status['calibration_check']
     assert check['planned_heat_pct'] == 30 and check['commanded_pulse_pct'] == 52
     assert check['baseline_c_per_min'] == -0.91 and check['stune']
@@ -185,3 +185,137 @@ def test_stune5_signed_bias_and_baseline_retry_evidence():
     result = calibration(_run(identification=dict(evaluated=True, heldOffBiasC=-3.125)))
     assert result['check']['held_off_predicted_minus_measured_c'] == -3.125
     assert 'held_off_exceeded' not in result['check']
+
+
+_FC10 = '0.11.15-fc10-viewe-full'
+_STUNE5 = '0.11.16-stune5-viewe-full'
+_STUNE6 = '0.11.17-stune6-viewe-full'
+_REVIEW = 'Verification unavailable; cooling: Review 300.1 s; limit 300 s'
+
+
+def _review(**changes):
+    return _run(**dict(dict(calibrationState='review_verification', candidateReady=True,
+                      phaseRemaining=157, canVerify=True, busy=True, calibrationPlan=dict(stune=True),
+                      identification=dict(evaluated=True, supported=True, reviewExpired=False),
+                      model=dict(verified=False, verificationPeak=0)), **changes))
+
+
+async def test_stune6_review_live_and_stale(bridge, controller):
+    from cubean_connect.desktop import calibration_label, AMBER
+    controller.version = _STUNE6
+    s = controller.state
+    s['data'].update(Heat=0)
+    s.update(running=False, assist=_review())
+    status = await bridge.status()
+    check = status['calibration_check']
+    assert check['review_required'] and check['candidate_ready'] and check['can_verify']
+    assert check['phase_remaining_s'] == 157 and 'explicit confirmation' in check['next_step']
+    label, color = calibration_label(status)
+    assert 'REVIEW REQUIRED' in label and '157 s' in label and 'starts heat' in label and color == AMBER
+    assert 'Review promptly' in check['next_step']
+    s['assist']['canVerify'] = False
+    status = await bridge.status()
+    assert not status['calibration_check']['can_verify'] and 'Verify unavailable' in calibration_label(status)[0]
+    s['assist']['canVerify'] = True
+    for change in [dict(fresh=False), dict(fault=True), dict(updating=True), dict(running=True),
+                   dict(pid=True), dict(canControl=False), dict(autoControl=dict(active=True)),
+                   dict(data=dict(s['data'], Heat=1)), dict(data=dict(s['data'], Drum=0)),
+                   dict(data=dict(s['data'], Cool=100))]:
+        before = s.copy()
+        s.update(change)
+        status = await bridge.status()
+        assert not status['calibration_check']['can_verify']
+        assert 'REVIEW REQUIRED' not in calibration_label(status)[0]
+        s.update(before)
+    for change in [dict(phaseRemaining=0), dict(phaseRemaining=True), dict(phaseRemaining=-1),
+                   dict(phaseRemaining=901), dict(candidateReady=1), dict(candidateSaved=True),
+                   dict(identification=dict(evaluated=True,supported=False)),
+                   dict(calibrationState='verifying'), dict(calibrationState='failed')]:
+        s['assist'] = _review(**change)
+        status = await bridge.status()
+        assert not status['calibration_check']['can_verify']
+        assert 'review_required' not in status['calibration_check']
+    assert not controller.writes and all(x['command'] == 'getData' for x in controller.requests)
+
+
+def test_review_alert_once_and_clear_on_stall_or_disconnect():
+    from unittest.mock import Mock
+    from cubean_connect.desktop import Desktop
+    ui = Desktop.__new__(Desktop)
+    ui.root = Mock()
+    ui.crack_line = Mock()
+    ui.review_timer = ui.announced_review = None
+    check = dict(run_id=1, phase='review_verification', review_required=True, candidate_ready=True,
+                 phase_remaining_s=32, can_verify=True)
+    packet = dict(ok=True, fresh=True, calibration_check=check)
+    ui.show_advisory(packet)
+    assert ui.root.after.call_args.args[0] == 12000
+    check['phase_remaining_s'] = 5
+    ui.show_advisory(packet)
+    ui.root.bell.assert_called_once()
+    assert ui.root.after.call_args.args[0] == 5000
+    ui.root.after.call_args.args[1]()
+    assert 'REVIEW REQUIRED' not in ui.crack_line.configure.call_args.kwargs['text']
+    ui.show_advisory(dict(packet, boot_id='new'))
+    assert ui.root.bell.call_count == 2
+    ui.show_advisory({})
+    assert ui.crack_line.configure.call_args.kwargs['text'] == '' and ui.review_timer is None
+    # Companion without the new fields cannot claim verification eligibility.
+    ui.show_advisory(dict(packet, calibration_check=dict(phase='review_verification')))
+    assert 'REVIEW REQUIRED' not in ui.crack_line.configure.call_args.kwargs['text']
+
+
+def _expired_run(**changes):
+    return _review(**dict(dict(calibrationState='failed', candidateReady=False, phaseRemaining=0,
+                           canVerify=False, busy=False, message='Review expired. No verification or save.',
+                           identification=dict(evaluated=True, supported=True, reviewExpired=True)), **changes))
+
+
+async def test_stune6_review_expiry_detail_and_status(bridge, controller, monkeypatch):
+    from cubean_connect.desktop import calibration_label
+    controller.version = _STUNE6
+    controller.state.update(running=False, assist=_expired_run())
+    async def read_detail(state):
+        return state['assist']
+    monkeypatch.setattr(bridge, '_profile_detail', read_detail)
+    status = await bridge.status()
+    check = status['calibration_check']
+    assert check['review_expired'] and 'Export test data' in check['next_step']
+    assert 'review expired' in calibration_label(status)[0] and not check['can_verify']
+    detail = (await bridge.thermal_dynamics())['calibration']
+    assert detail['identification']['reviewExpired'] is True and detail['check'] == check
+    assert 'verified_empty_drum' not in detail and not controller.writes
+
+
+def test_review_timeout_requires_consistent_evidence():
+    from cubean_roast_mcp.thermal import calibration_check
+    run = _expired_run()
+    for change in [dict(calibrationState='cooling'), dict(message='Verification timed out; settings restored'),
+                   dict(identification=dict(run['identification'], reviewExpired=1)),
+                   dict(identification=dict(run['identification'], supported=False)),
+                   dict(model=dict(verified=False, verificationPeak=72)),
+                   dict(candidateReady=True), dict(canVerify=True), dict(candidateSaved=True)]:
+        assert 'review_expired' not in calibration_check(dict(run, **change), _REVIEW, firmware=_STUNE6)
+    run['identification'].update(heldOffRmse=7, rmseLimit=6)
+    check = calibration_check(run, _REVIEW, firmware=_STUNE6)
+    assert 'review_expired' not in check and check['held_off_exceeded']
+
+
+def test_legacy_review_uses_only_exact_failure_for_that_version():
+    from cubean_roast_mcp.thermal import calibration_check
+    old = _expired_run(message='Verification unavailable; cooling',
+                       identification=dict(evaluated=True, supported=True))
+    assert calibration_check(old, _REVIEW, firmware=_STUNE5)['review_expired']
+    assert 'review_expired' not in calibration_check(old, _REVIEW, firmware=_STUNE6)
+    detail = dict(old, failedChecks=['Review 300.0 s; limit 300 s'])
+    assert calibration(detail, firmware=_STUNE5)['check']['review_expired']
+    detail['failedChecks'].append('Verification start 91.00 C; need <= 88.00 C')
+    assert 'review_expired' not in calibration_check(detail, _REVIEW, firmware=_STUNE5)
+    for notice in [None, 5, _REVIEW + '\n', _REVIEW + ' Start now', _REVIEW.replace('300.1', '299.9'),
+                   _REVIEW.replace('Review', 'Verification'), _REVIEW.replace('300 s', '400 s')]:
+        assert 'review_expired' not in calibration_check(old, notice, firmware=_STUNE5)
+    old['identification']['reviewExpired'] = False
+    assert 'review_expired' not in calibration_check(old, _REVIEW, firmware=_STUNE5)
+    old.pop('identification')
+    assert calibration_check(old, _REVIEW, firmware=_FC10)['review_expired']
+    assert 'review_expired' not in calibration_check(old, _REVIEW, firmware=_STUNE5)

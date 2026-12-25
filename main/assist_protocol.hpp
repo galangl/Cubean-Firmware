@@ -34,7 +34,7 @@ inline bool plan(const cJSON*j,CalibrationPlan&p){
  uint32_t value;
  auto fixed=[&](const char *name,uint32_t expected){return counter(j,name,value,expected,expected);};
  return fixed("settleSeconds",p.settle)&&fixed("observeSeconds",p.observe)&&
-        fixed("computeSeconds",p.compute)&&fixed("reviewSeconds",p.review)&&
+        fixed("computeSeconds",p.compute)&&counter(j,"reviewSeconds",p.review,p.defaultReview,p.extendedReview)&&
         fixed("verifySeconds",p.verify)&&fixed("coolSeconds",p.cool)&&
         counter(j,"baselineSeconds",p.baselineSeconds,30,120)&&counter(j,"stepSeconds",p.stepSeconds,180,600)&&
         counter(j,"maxSeconds",p.maxSeconds,p.overhead+180,p.maxTotal)&&
@@ -57,6 +57,7 @@ inline cJSON* identification(cJSON*j,const RoastAssist&a){
  auto*d=cJSON_AddObjectToObject(j,"identification");
  const auto& f=a.fit;
  b(d,"evaluated",a.fitEvaluated);b(d,"supported",a.modelSupported);
+ if(a.reviewExpired)b(d,"reviewExpired",true);
  n(d,"pulsePercent",a.pulse.level);
  n(d,"signedBaselineCMin",a.signedBaselineCMin);
  if(a.calPlan.stune)n(d,"baselineLimitCMin",CalibrationPlan::stuneBaselineLimit);
@@ -146,6 +147,7 @@ inline cJSON* status(const Core&c,uint64_t now,bool detail=false){const auto&a=c
  if(!detail&&a.runId){
   auto*p=cJSON_AddObjectToObject(j,"calibrationPlan");
   b(p,"stune",a.calPlan.stune);n(p,"heat",a.calPlan.heat);n(p,"fan",a.calPlan.fan);
+  n(p,"reviewSeconds",a.calPlan.review);
   identification(j,a);
  }
  if(detail){diagnostics(j,a);if(a.saved.hasProfile)cJSON_AddItemToObject(j,"profile",profile(a.saved.profile));cJSON_AddItemToObject(j,"currentPreset",preset(PidPreset::capture(c)));if(a.saved.hasActive)cJSON_AddItemToObject(j,"activePreset",preset(a.saved.active));if(a.saved.hasPrevious)cJSON_AddItemToObject(j,"previousPreset",preset(a.saved.previous));auto*ps=cJSON_AddArrayToObject(j,"presets");for(size_t i=0;i<a.saved.presetCount;i++)cJSON_AddItemToArray(ps,preset(a.saved.presets[i]));cJSON_AddItemToObject(j,"calibrationPlan",plan(a.calPlan));if(a.candidateReady)cJSON_AddItemToObject(j,"candidate",preset(a.candidate));}

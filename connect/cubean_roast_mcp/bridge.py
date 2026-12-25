@@ -299,7 +299,7 @@ class Bridge:
                 "roast_sense": roastsense.live(state),
                 "first_crack": first_crack.live(state),
                 "assist": assist, "batch": state.get("batch"),
-                "calibration_check": calibration_check(assist, state.get("notice")),
+                "calibration_check": calibration_check(assist, state.get("notice"), state_packet=state, firmware=self.version),
                 "controller_id": self.identity, "boot_id": state.get("bootId"),
                 "events_seconds": dict(zip(EVENTS, state["events"])),
                 "notice_device_data": str(state.get("notice", ""))[:512],
@@ -315,7 +315,7 @@ class Bridge:
             return {"ok": True, "observed_at": utc(), "firmware": self.version,
                     "fresh": state["fresh"], "fault": state["fault"],
                     "thermal_dynamics": self.thermal.report(trace=True),
-                    "calibration": calibration(detail)}
+                    "calibration": calibration(detail, state_packet=state, firmware=self.version)}
 
     async def status(self) -> dict:
         async with self._lock:

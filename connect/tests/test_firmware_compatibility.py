@@ -13,10 +13,11 @@ from cubean_roast_mcp.roast_files import Files
 
 FC = [f'0.11.2-fc{i}-viewe-full' for i in range(1, 5)]
 KNOWN = [f'0.11.{tag}-viewe-full' for tag in
-         ('9-fc6', '9-fc6-web1', '10-stune1', '10-stune2', '10-stune3', '10-stune4', '11-fc7', '12-fc8', '13-stune4-fc9', '14-pre1', '15-fc10', '16-stune5')]
+         ('9-fc6', '9-fc6-web1', '10-stune1', '10-stune2', '10-stune3', '10-stune4', '11-fc7', '12-fc8', '13-stune4-fc9', '14-pre1', '15-fc10', '16-stune5', '17-stune6')]
 SUPPORTED = [*KNOWN, '0.8.0-viewe-full', '0.9.4-viewe-full', '0.10.0-viewe-full',
              '0.11.1-viewe-full', *FC, '0.11.3-viewe-full', '0.11.10-viewe-full']
-REJECTED = ['0.11.16-stune5-viewe-lite', '0.11.16-stune4-viewe-full',
+REJECTED = ['0.11.17-stune6-viewe-lite', '0.11.17-stune5-viewe-full', '0.11.16-stune6-viewe-full',
+            '0.11.16-stune5-viewe-lite', '0.11.16-stune4-viewe-full',
             '0.11.14-fc10-viewe-full', '0.11.15-fc10-viewe-lite',
             '0.11.15-fc11-viewe-full', '0.11.10-stune5-viewe-full', '0.11.10-stune1-viewe-lite',
             '0.11.9-stune1-viewe-full', '0.11.11-fc8-viewe-full',

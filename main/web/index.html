@@ -33,6 +33,14 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 @media(max-width:760px){.auto-grid{grid-template-columns:1fr}.auto-fields{gap:10px}.auto-fields label{font-size:13px}nav button{min-width:0;flex:1;padding:10px 11px;font-size:14px}.preheat-dialog{padding:16px}}
 #profileChart{display:block;width:100%;height:210px;margin-top:12px}#assist input[type=checkbox]{display:inline-block;width:26px;height:26px;min-height:26px;padding:0;margin:12px 12px 12px 0;vertical-align:middle;accent-color:var(--accent)}#assist a{color:var(--other)}#assist pre{overflow-wrap:anywhere}#assist .auto-card{min-width:0}
 #recordingsCard{scroll-margin-top:110px;overflow-wrap:anywhere}
+#calPrompt{background:#ffc857;color:#241700;border:2px solid #ad6900;font-variant-numeric:tabular-nums;padding:8px 14px;line-height:1.3}
+#calWarning{display:block;font-size:14px;font-weight:600}
+#calPrompt[hidden],#calVerification[hidden],#calConfirm[hidden]{display:none}
+#calVerification{padding:16px;border:2px solid #ad6900;border-radius:var(--radius);background:var(--bg)}
+#calVerification h3{font-variant-numeric:tabular-nums}
+#calVerify{margin-top:12px;background:#422903;color:#fff7df}
+#calVerify:disabled{opacity:.55}
+@media(max-width:1100px){#calPrompt{order:3;flex-basis:100%;grid-column:1/-1;grid-row:3;min-height:44px;font-size:15px}}
 #recordingsList .historyrow>div{min-width:0}
 #recordingsList small{display:block;font-size:13px;opacity:.78;margin-top:5px}
 #recordingsList .actions{flex-shrink:0;max-width:100%}
@@ -126,6 +134,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
  <div class="fc-message" role="alert" aria-atomic="true"><strong>First crack detected?</strong><p>Tap FC START to mark it and start development timing.</p><small id="fcTimes"></small></div>
  <div class="fc-actions"><button id="fcConfirm" disabled>Mark FC START</button><button id="fcFalse" disabled>False Alarm</button><button id="fcDismiss" disabled>Dismiss</button></div>
 </div>
+<button type="button" id="calPrompt" aria-controls="calVerification" hidden><span id="calPromptText" role="status"></span> <span id="calClock" role="timer"></span><span id="calWarning"></span></button>
 <div class="header-actions"><span id="connection" class="badge">Disconnected</span><button class="danger fixed-stop" id="stop" disabled>STOP + COOL</button></div></header>
 <div id="app"><nav role="tablist" aria-label="Dashboard"><button role="tab" aria-selected="true" data-tab="roast">Roast</button><button role="tab" aria-selected="false" data-tab="control">Control</button><button role="tab" aria-selected="false" data-tab="history">History</button><button role="tab" aria-selected="false" data-tab="storage">Roast Files</button><button role="tab" aria-selected="false" data-tab="network">Network</button><button role="tab" aria-selected="false" data-tab="update">Update</button><button data-tab="assist" role="tab" aria-selected="false">Roast Assist</button><button data-tab="probes" role="tab" aria-selected="false">Probe log</button></nav>
 <p id="linkEvent" class="sub" role="status" hidden></p>
@@ -179,10 +188,13 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <p id="calTuneHint" class="sub" hidden>Start near room temperature. The sTune PI test waits for a stable BT trend within ±0.15°C/min. It tunes Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
-<div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div><pre id="calResult" style="white-space:pre-wrap"></pre><div id="calVerification" hidden><h3>Review target hold</h3>
+<div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div>
+<div id="calVerification" hidden><h3 id="calDecision" tabindex="-1">Review target hold</h3>
 <pre id="calVerifyPlan" style="white-space:pre-wrap;font:inherit"></pre>
+<div id="calConfirm" hidden>
 <label><input type="checkbox" id="calVerifyCheck"> Drum is empty. I reviewed this candidate and will supervise verification.</label>
-<button class="accent" id="calVerify" disabled>Start supervised verification</button></div>
+<button class="accent" id="calVerify" disabled>Start supervised verification</button></div></div>
+<pre id="calResult" style="white-space:pre-wrap"></pre>
 <button id="calExport">Export test data</button>
 </div></div>
 <div class="auto-grid"><div class="card auto-card"><h2>PID / ADRC presets</h2><p class="sub">Apply and rollback require idle outputs. Empty-drum verification covers the tested temperature and fan range; it does not validate roasting with beans.</p><label>Preset name<input id="presetName" value="My preset" maxlength="64"></label><label>Intended use<select id="presetScope"><option value="preheat">Preheat</option><option value="beans">Beans — requires loaded validation</option></select></label><div class="actions auto-form-actions"><button id="presetSave">Save current settings as revision</button><button data-assist-op="presetRollback">Restore previous settings</button></div><div id="presetList"></div><p id="persistStatus"></p></div>
@@ -907,6 +919,7 @@ function draw(){if(document.hidden||$('#roast').hidden)return;const c=$('#graph'
 let pageSeq=0;
 function tab(name){
 const seq=++pageSeq;
+if(name!=='assist')clearVerification();
 if(name!=='roast')layoutEditor?.cancel('Unsaved layout edits cancelled when leaving Roast.');$$('[role=tabpanel]').forEach(e=>{if(e.hidden!==(e.id!==name))e.hidden=e.id!==name});$$('[data-tab]').forEach(e=>{const v=String(e.dataset.tab===name);if(e.getAttribute('aria-selected')!==v)e.setAttribute('aria-selected',v)});if(name==='roast'){drawMeterStatus(ws?.readyState===WebSocket.OPEN&&Date.now()-lastReceived<3500);requestDraw();return}
 if(name==='control'){loadControlForm();return}
 if(name==='assist'){assistRequest('get');return}
@@ -1088,11 +1101,13 @@ function reviewedPlan(){
  }
  const required=Object.values(calLimits).reduce((a,b)=>a+b,p.stepSeconds);
  if(p.maxSeconds<required)throw Error('Total time needs at least '+required+' seconds for this plan.');
+ if(p.stune&&p.maxSeconds>=required+600)p.reviewSeconds=900;
  if(p.verifyTarget>p.tempLimit-15)throw Error('Target must be at least 15°C below the ceiling.');
  return p;
 }
 function calReview(){
  $('#calEmpty').checked=$('#calSupervised').checked=false;
+ clearVerification();
  reviewedHeatCeiling=state?.autoControl?.limit;
  $('#calTuneHint').hidden=$('#calKind').value!=='stune';
  try{
@@ -1101,7 +1116,7 @@ function calReview(){
 Settle up to ${p.settleSeconds} s for ${p.baselineSeconds} stable seconds. Drum on, fan ${p.fan}%.
 Heat ${p.heat}% for at most ${p.stepSeconds} s. Cut at ${p.tempLimit-5}°C${p.heat>40?' or earlier based on measured temperature rise':''}. Hard stop at ${p.tempLimit}°C.
 Heat OFF for ${p.heat>40?'at least ':''}${p.observeSeconds} s at the same airflow. Fit up to ${p.computeSeconds} s.${p.heat>40?'\nUnused pulse time adds to heat-off within the total limit. A pulse under 150 s or 150 samples ends the test with cooling.':''}
-Review within ${p.reviewSeconds} s. No automatic restart.
+Review promptly. You have up to ${p.reviewSeconds/60} min (${p.reviewSeconds} s) to confirm verification.${p.stune?' Cooling can block verification sooner.':''} A missed review ends the test without saving.
 Verify separately at ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Stop above ${verificationLimit(p)}°C.
 Cool to 50°C or less within ${p.coolSeconds} s. Save separately.`;
  }catch(e){$('#calReview').textContent=e.message}
@@ -1113,37 +1128,77 @@ for(const [key,label,value,min,max]of calSpecs){
  const i=document.createElement('input');Object.assign(i,{type:'number',id:'cal-'+key,value,min,max,step:'1'});
  i.oninput=calReview;l.append(i);$('#calFields').append(l);
 }
+let previousStune=false;
 function updateCalMethod(){
  const heat=$('#cal-heat'),stune=$('#calKind').value==='stune';
+ const total=$('#cal-maxSeconds');
+ if(stune!==previousStune&&total.valueAsNumber===(stune?4200:4800))total.value=stune?'4800':'4200';
+ previousStune=stune;
  if(!stune&&heat.valueAsNumber>40)heat.value='30';
  heat.max=stune?'80':'40';
  $('#calHeatLabel').textContent=`Heat step (5–${heat.max}%)`;
- $('#calVerifyCheck').checked=false;
- $('#calVerify').disabled=true;
  calReview();
 }
 $('#calKind').onchange=updateCalMethod;updateCalMethod();
 let verificationKey='',calExportBoot='',calExportRun=null,calRows=[];
+function clearVerification(){
+ $('#calVerifyCheck').checked=false;
+ $('#calVerify').disabled=true;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearVerification()});
+$('#calPrompt').onclick=()=>{
+ // Only navigate and read. Focus the heading, never a heat or save control.
+ if(!assistConnected()||$('#calPrompt').hidden)return;
+ clearVerification();
+ tab('assist');
+ const heading=$('#calDecision');
+ const anchor=state.assist.canSaveCalibration?$('[data-assist-op="calibrationSave"]'):heading;
+ anchor.style.scrollMarginTop=($('.sticky-header').offsetHeight+24)+'px';
+ heading.focus({preventScroll:true});
+ anchor.scrollIntoView({block:'start'});
+};
 function verifyControls(a){
+ const live=assistConnected()&&Number.isInteger(a?.runId)&&a.runId>0;
+ const results=live&&!state.running&&!state.autoControl?.preheating&&!state.autoControl?.active&&!state.data?.Heat&&!a.busy;
+ const expired=results&&a.identification?.reviewExpired;
+ const pending=live&&!a.identification?.reviewExpired&&a.calibrationState==='review_verification'&&a.phaseRemaining>0;
+ const save=results&&!expired&&a.calibrationState==='complete'&&a.canSaveCalibration;
+ const prompt=!!(pending||expired||save);
+ $('#calPrompt').hidden=$('#calVerification').hidden=!prompt;
  const review=assistDetail;
- const show=a?.calibrationState==='review_verification'&&review?.runId===a.runId&&
-    review?.calibrationState===a.calibrationState&&review?.candidate&&review?.calibrationPlan;
- const key=show?[state.bootId,a.runId,a.calibrationState].join(':'):'';
- if(key!==verificationKey){$('#calVerifyCheck').checked=false;verificationKey=key}
- $('#calVerification').hidden=!show;
+ const show=pending&&a.candidateReady&&review?.runId===a.runId&&review?.calibrationState===a.calibrationState&&
+    assistDetailKey===detailsKey(a)&&review?.candidateReady&&review?.candidate&&review?.calibrationPlan;
+ const ready=show&&a.canVerify&&state.fresh&&!assistBlocked()&&!$('#assist').hidden&&!document.hidden&&
+    Number.isInteger(state.controlEpoch)&&Number.isInteger(state.controlRevision);
+ const key=ready?[assistDetailKey,state.controlEpoch,state.controlRevision].join('|'):'';
+ if(!key||key!==verificationKey)clearVerification();
+ verificationKey=key;
+ $('#calConfirm').hidden=!show;
+ $('#calVerifyCheck').disabled=!ready;
+ $('#calVerify').disabled=!ready||!$('#calVerifyCheck').checked;
+ if(!prompt)return;
+ const name=a.calibrationPlan?.stune?'sTune':'Calibration';
+ putText('#calPromptText',name+(pending?' · Review now':expired?' · Review expired · Results':' · Verified · View results'));
+ putText('#calClock',pending?time(a.phaseRemaining):'');
+ putText('#calWarning',pending&&a.calibrationPlan?.stune?'Cooling can block verification sooner.':'');
+ putText('#calDecision',expired?'Review expired':save?'Verified and cooled':'Review target hold · '+time(a.phaseRemaining)+' left');
+ let summary=expired?'Verification never started. No settings were saved. See the run details below.':
+  save?'Use Save verified candidate above to apply the settings.':'Waiting for details. Use Refresh details or check the touchscreen.';
  if(show){
-  const p=review.calibrationPlan;
-  $('#calVerifyPlan').textContent=`Run ${a.runId} · ${calibrationLabel(p)} · ${a.phaseRemaining} s to confirm
+  const p=review.calibrationPlan,c=review.candidate;
+  const gain=(v,n)=>Number.isFinite(v)?v.toFixed(n):'—';
+  summary=`${calibrationLabel(p)} · ${a.phaseRemaining} s to confirm
+Provisional Kp ${gain(c.kp,4)} · Ki ${gain(c.ki,5)} · Kd ${gain(c.kd,2)} · b0 ${gain(c.b0,5)}
 Hold ${p.verifyTarget} ±${p.band}°C for ${p.dwellSeconds} s within ${p.verifySeconds} s. Fan ${p.fan}%, heat capped at ${p.heat}%. Stop above ${verificationLimit(p)}°C or at the ${p.tempLimit}°C ceiling.
-${a.canVerify?'Confirmation starts heating.':'Waiting for live BT at or below '+(p.verifyTarget-p.band)+'°C.'}`;
+${p.stune?'The forecast must pass again at current BT before heating. ':''}${ready?'Confirmation requests heat. Save separately after a successful hold and cooling.':'Waiting for live BT at or below '+(p.verifyTarget-p.band)+'°C and controller checks.'}`;
  }
- $('#calVerify').disabled=!show||!a.canVerify||!$('#calVerifyCheck').checked||!assistConnected()||assistBlocked();
+ putText('#calVerifyPlan','Run '+a.runId+' · '+summary);
 }
 $('#calVerifyCheck').onchange=()=>verifyControls(state?.assist);
 $('#calVerify').onclick=()=>{
  const a=state?.assist;
  verifyControls(a);if($('#calVerify').disabled)return;
- $('#calVerifyCheck').checked=false;$('#calVerify').disabled=true;
+ clearVerification();
  assistRequest('calibrationVerify',{runId:a.runId,emptyDrumConfirmed:true,supervised:true,verificationReviewed:true});
 };
 let arcFile=null,arcKey='';
@@ -1218,7 +1273,7 @@ function readNote(message){
 function forgetDetails(){
  assistDetail=null;assistDetailKey='';
  $('#presetList').replaceChildren();$('#calResult').textContent='';
- $('#calVerifyCheck').checked=false;$('#calVerification').hidden=true;
+ clearVerification();$('#calConfirm').hidden=true;
  verificationKey='';
 }
 function lostAssist(p){

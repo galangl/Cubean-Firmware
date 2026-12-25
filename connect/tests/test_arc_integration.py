@@ -98,7 +98,7 @@ async def test_arc_complete_path(tmp_path, mode):
             t=tools[name]
             assert not t.annotations.readOnlyHint and t.annotations.destructiveHint
             assert 'expected_state' in t.inputSchema['required']
-        assert (await call('get_controller_capabilities'))['connect_version']=='0.4.8'
+        assert (await call('get_controller_capabilities'))['connect_version']=='0.4.9'
         assert 'calibration' in await call('get_thermal_dynamics')
         model=(await call('get_arc_evidence',roast_id=rid))['data']['model']
         assert model['sources']==[rid1,rid]

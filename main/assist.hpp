@@ -77,6 +77,7 @@ struct RoastAssist{
  float peak=0,offPeak=0,verificationPeak=0;
  float minVerifyTime=0;
  bool candidateReady=false,candidateSaved=false,fitEvaluated=false,modelSupported=false;
+ bool reviewExpired=false;
  // Compatibility names for existing status consumers. These are estimates, never permissions.
  float modelGain=0,modelTau=0,modelDelay=0,modelRmse=0,modelR2=0;
  bool calBusy()const{return calState==Phase::Baseline||calState==Phase::Step||calState==Phase::Observe||
@@ -101,7 +102,16 @@ struct RoastAssist{
  }
  uint32_t phaseLeft(uint64_t now)const{
   uint32_t seconds=now>phaseStarted?uint32_t((now-phaseStarted)/1000):0;
-  return phaseLimit()>seconds?phaseLimit()-seconds:0;
+  const auto limit=phaseLimit();
+  uint32_t left=limit>seconds?limit-seconds:0;
+  if(calState==Phase::Review){
+   // Even with delayed ticks the countdown must leave the full hold and
+   // cooling reserve. The same deadline gates incoming Verify requests.
+   const auto last=calPlan.maxSeconds-calPlan.verify-calPlan.cool;
+   const auto used=elapsedMs(now)/1000;
+   left=std::min(left,last>used?last-used:0u);
+  }
+  return left;
  }
  void phase(Phase state,uint64_t now,const char *label){
   calState=state;phaseStarted=now;message=label;
@@ -172,7 +182,7 @@ struct RoastAssist{
   calStarted=calClock=now;calEnded=0;lastCalSample=0;inBand=0;stepFirst=0;manualChanges=0;
   stableSpan=baselineN=0;baselineTemp=baselineSd=baselineDrift=baselineSlope=0;
   signedBaselineCMin=NAN;
-  verifiedCandidate=temporaryGains=candidateReady=candidateSaved=fitEvaluated=modelSupported=false;
+  verifiedCandidate=temporaryGains=candidateReady=candidateSaved=fitEvaluated=modelSupported=reviewExpired=false;
   modelGain=modelTau=modelDelay=modelRmse=modelR2=verificationPeak=minVerifyTime=0;
   peak=c.temp;offPeak=0;++runId;
   c.clearPreheat();c.pid=false;c.heat=c.manual=0;c.fan=uint8_t(p.fan);c.drum=2;c.cooling=false;c.armed=true;
@@ -330,7 +340,7 @@ struct RoastAssist{
   return calState==Phase::Review&&candidateReady&&!c.maintenance&&!c.fault&&!c.running&&
    !c.heat&&!c.pid&&!c.cooling&&c.fan==calPlan.fan&&c.drum==2&&c.fresh(now)&&!c.panelLive(now)&&
    c.temp<=calPlan.verifyTarget-calPlan.band&&minimumVerify(c.temp)<=calPlan.verify&&
-   now>=phaseStarted&&phaseLeft(now)>0&&elapsedMs(now)<(calPlan.maxSeconds-calPlan.verify-calPlan.cool)*1000;
+   now>=phaseStarted&&phaseLeft(now)>0;
  }
  template<class C>std::string verify(C&c,uint64_t now,uint32_t requested){
   if(requested!=runId||!canVerify(c,now))return "Verification blocked: review this run, live BT, time and limits";
@@ -450,13 +460,18 @@ struct RoastAssist{
    if(!checkStune(std::min(c.temp,p.verifyTarget-p.band))){
     failCalibration(c,"sTune forecast failed; settings retained");return;
    }
-   candidateReady=true;phase(Phase::Review,now,"Heat off. Review candidate and explicitly start verification");++c.controlRevision;
+   candidateReady=true;phase(Phase::Review,now,"Heat off. Review the proposed settings and confirm verification.");++c.controlRevision;
   }else if(calState==Phase::Review){
    minVerifyTime=minimumVerify(c.temp);
    if(minVerifyTime>p.verify)problem(failures,"Minimum verification %.1f s; maximum %u s",minVerifyTime,unsigned(p.verify));
-   if(age>=p.review*1000){
-    problem(failures,"Review %.1f s; limit %u s",age*.001,unsigned(p.review));
+   if(!phaseLeft(now)){
+    if(age>=p.review*1000)problem(failures,"Review %.1f s; limit %u s",age*.001,unsigned(p.review));
+    else failures.emplace_back("Insufficient time for verification and cooling");
     if(c.temp>p.verifyTarget-p.band)problem(failures,"Verification start %.2f C; need <= %.2f C",c.temp,p.verifyTarget-p.band);
+    if(p.stune&&age>=p.review*1000&&failures.size()==1){
+     reviewExpired=true;
+     failCalibration(c,"Review expired. No verification or save.");return;
+    }
    }
    if(!failures.empty()){failCalibration(c,"Verification unavailable; cooling");return;}
   }else if(calState==Phase::Verify){

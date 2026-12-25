@@ -81,15 +81,16 @@ void openHeatPage(bool confirm){
  currentPage=confirm?21:11;
 }
 lv_obj_t *catPaw=nullptr,*networkLabel=nullptr,*preheatLabel=nullptr,*targetInput=nullptr,*numberInput=nullptr,*controlDropdown=nullptr,*holdLabel=nullptr,*advancedValues[4]{};
-lv_obj_t* assistSummary=nullptr,*verifySummary=nullptr,*verifyButton=nullptr,*saveTest=nullptr;
+lv_obj_t* assistSummary=nullptr,*verifySummary=nullptr,*verifyButton=nullptr,*saveTest=nullptr,*reviewPrompt=nullptr;
 int presetIndex=0;unsigned resultPage=0;uint32_t reviewedRun=0;
+uint64_t verifyReadySince=0;
 CalibrationPlan screenCal;int calEdit=-1;
 const char* calibrationLabel(const CalibrationPlan &p){
  return p.stune?"sTune PI (test) / PID_v1":controllerName(ControllerKind(p.kind));
 }
 const char*calNames[]={"Baseline seconds","Step seconds","Heat step percent","Fixed fan percent","Temperature ceiling C","Verification target C","Verification band C","Verification dwell seconds","Total time limit seconds"};
 float calValue(int i){float v[]={float(screenCal.baselineSeconds),float(screenCal.stepSeconds),screenCal.heat,screenCal.fan,screenCal.tempLimit,screenCal.verifyTarget,screenCal.band,float(screenCal.dwellSeconds),float(screenCal.maxSeconds)};return v[i];}
-bool setCalValue(int i,float v){auto p=screenCal;if(v<0||v>CalibrationPlan::maxTotal||v!=floor(v))return false;switch(i){case 0:p.baselineSeconds=v;break;case 1:p.stepSeconds=v;break;case 2:p.heat=v;break;case 3:p.fan=v;break;case 4:p.tempLimit=v;break;case 5:p.verifyTarget=v;break;case 6:p.band=v;break;case 7:p.dwellSeconds=v;break;case 8:p.maxSeconds=v;break;}if(!p.valid())return false;screenCal=p;return true;}
+bool setCalValue(int i,float v){auto p=screenCal;if(v<0||v>CalibrationPlan::maxTotal||v!=floor(v))return false;switch(i){case 0:p.baselineSeconds=v;break;case 1:p.stepSeconds=v;break;case 2:p.heat=v;break;case 3:p.fan=v;break;case 4:p.tempLimit=v;break;case 5:p.verifyTarget=v;break;case 6:p.band=v;break;case 7:p.dwellSeconds=v;break;case 8:p.maxSeconds=v;break;}p.syncReview();if(!p.valid())return false;screenCal=p;return true;}
 void assistAction(const char*op){auto*r=cJSON_CreateObject();wire::s(r,"op",op);auto*out=wire::request(core,r,app_now(),true);auto*err=wire::get(out,"error");if(cJSON_IsString(err))core.notice=err->valuestring;cJSON_Delete(out);cJSON_Delete(r);}
 int advancedTab=0,editParameter=1;bool updatingDropdown=false;
 const int parameterTabs[4][4]={{1,2,3,14},{7,8,9,-1},{10,11,12,13},{4,5,6,14}};
@@ -239,8 +240,13 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
   else {currentPage=17;rebuild=true;}
  }
  else if(id==521&&currentPage==17){auto e=core.assist.calibrate(core,screenCal,app_now());core.notice=e.empty()?core.assist.message:e;++core.controlRevision;if(e.empty())currentPage=14;rebuild=true;}
- else if(id==523){reviewedRun=core.assist.runId;resultPage=0;currentPage=18;rebuild=true;}
- else if(id==524){
+ else if(id==523){
+  // Navigation only. Never turn an earlier tap on a different page into heat.
+  editCeiling=false;calEdit=-1;reviewedRun=core.assist.runId;verifyReadySince=0;
+  resultPage=0;currentPage=18;rebuild=true;
+ }
+ else if(id==524&&currentPage==18&&!pendingRender&&reviewedRun&&verifyButton&&
+         !lv_obj_has_state(verifyButton,LV_STATE_DISABLED)){
   auto e=core.assist.verify(core,app_now(),reviewedRun);
   if(e.empty()){++core.controlRevision;currentPage=14;rebuild=true;core.notice=core.assist.message;}
   else core.notice=e;
@@ -248,8 +254,7 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==525){auto n=core.assist.failures.size();if(n)resultPage=(resultPage+1)%n;}
  else if(id>=526&&id<=529&&currentPage==15){
   // sTune chooses gains for Standard PID_v1. It is only a calibration choice.
-  screenCal.stune=id==529;
-  screenCal.kind=screenCal.stune?1:id-526;
+  screenCal.selectMethod(id==529,id-526);
   if(screenCal.heat>screenCal.maxHeat())screenCal.heat=CalibrationPlan{}.heat;
   rebuild=true;
  }
@@ -514,6 +519,14 @@ void refresh(lv_timer_t*){
 
  if(infoText)lv_label_set_text_fmt(infoText,"LIVE STATUS\n\nControl: %s\nBean temperature: %s\nSD card: %s\n\nRelease INFO to close",owner,core.fresh(now)?"Live":"Missing",sdFailed?"Error":sdReady?"Ready":"Not detected");
  lv_label_set_text(status,core.assist.busy()?core.assist.message.c_str():core.notice.c_str());
+ if(core.assist.calState==CalibrationState::Review&&core.assist.phaseLeft(now)){
+  const unsigned left=core.assist.phaseLeft(now);
+  const bool here=currentPage==18&&reviewedRun==core.assist.runId;
+  lv_label_set_text_fmt(lv_obj_get_child(reviewPrompt,0),"%s %s  %02u:%02u%s",
+   core.assist.calPlan.stune?"sTune":"Test",here?"review":"tap to review",left/60,left%60,
+   core.assist.calPlan.stune?"\nCooling can block Verify":"");
+  lv_obj_remove_flag(reviewPrompt,LV_OBJ_FLAG_HIDDEN);
+ }else lv_obj_add_flag(reviewPrompt,LV_OBJ_FLAG_HIDDEN);
  if(currentPage==14&&assistSummary){
   auto &a=core.assist;
   char liveHold[96]{};
@@ -532,8 +545,10 @@ void refresh(lv_timer_t*){
    a.saved.hasProfile?a.saved.profile.name:"No staged profile",profileStateName(a.profileState),
    a.message.c_str(),a.calPlan.stune?"sTune PI (test)":"Test",calibrationStateName(a.calState),(unsigned long)(a.elapsedMs(now)/1000),(unsigned long)a.phaseLeft(now),
    core.temp,core.heat,core.fan,a.failures.empty()?(liveHold[0]?liveHold:a.calState==CalibrationState::Review?"Open Review / results to confirm verification. Heat stays off until then.":"CHARGE stays manual. Start profile is separate."):a.failures.front().c_str(),
-   a.persistFailed?"Save failed - retry while idle":a.persistDirty?"Saving...":a.candidateSaved?"Verified candidate saved.":"");
-  if(!a.calBusy()&&(core.running||a.arc.loaded)){
+   a.persistFailed?"Save failed - retry while idle":a.persistDirty?"Saving...":a.candidateSaved?"Verified candidate saved.":
+   a.canSave()?(a.saved.presetCount<a.saved.presets.size()?"Verified and cooled. Save separately to apply.":"Verified. Preset library full. Nothing saved."):
+   a.reviewExpired?"Review expired. No verification or save.":"");
+  if(!a.calBusy()&&(core.running||(a.arc.loaded&&!a.reviewExpired&&!a.canSave()))){
    const auto &x=a.arc;
    char predictions[116]{},target[64]{};
    if(std::isfinite(x.bt30))std::snprintf(predictions,sizeof predictions,"+30 s   BT %.1f C   RoR %.1f C/min",x.bt30,x.ror30);
@@ -549,14 +564,22 @@ void refresh(lv_timer_t*){
  }
  if(currentPage==18&&verifySummary){
   auto &a=core.assist;auto &p=a.calPlan;auto &fit=a.fit;
-  bool ready=a.canVerify(core,now)&&a.runId==reviewedRun;
-  if(ready)lv_obj_remove_state(verifyButton,LV_STATE_DISABLED);else lv_obj_add_state(verifyButton,LV_STATE_DISABLED);
+  const bool ready=reviewedRun&&a.runId==reviewedRun&&a.canVerify(core,now);
+  // Show the candidate first, including when Review starts on this page.
+  if(!ready)verifyReadySince=0;
+  else if(!verifyReadySince)verifyReadySince=now;
+  if(ready&&now-verifyReadySince>=1000)lv_obj_remove_state(verifyButton,LV_STATE_DISABLED);
+  else lv_obj_add_state(verifyButton,LV_STATE_DISABLED);
   if(a.failures.size())resultPage%=a.failures.size();else resultPage=0;
   char note[256]{};
-  if(!a.failures.empty())snprintf(note,sizeof note,"Check %u/%u: %s",resultPage+1,unsigned(a.failures.size()),a.failures[resultPage].c_str());
+  if(!a.failures.empty())snprintf(note,sizeof note,"%sCheck %u/%u: %s",a.reviewExpired?"Review expired. No verification or save.\n":"",resultPage+1,unsigned(a.failures.size()),a.failures[resultPage].c_str());
   else if(a.candidateReady)snprintf(note,sizeof note,"%s  Kp %.4f  Ki %.5f  Kd %.1f  b0 %.5f\n%s",
     a.verifiedCandidate?"Verified":"Provisional",a.candidate.kp,a.candidate.ki,a.candidate.kd,a.candidate.control.b0,
-    ready?"Keep drum empty. Supervise the full hold and cooling.":a.calState==CalibrationState::Review?"Wait for live BT below the verification band.":"Save only after cooling to 50 C or less.");
+    ready?(p.stune?"Verify rechecks the forecast at live BT before heat. Stay and supervise.":"Verify starts heat. Keep empty and supervise."):
+    a.calState==CalibrationState::Review?(a.runId!=reviewedRun?"Run changed. Tap the review banner above.":"Waiting for live BT below the band and controller checks."):
+    a.candidateSaved?"Applied. Check storage in Roast Assist.":
+    a.canSave()?(a.saved.presetCount<a.saved.presets.size()?"Verified and cooled. Save in Roast Assist to apply.":"Verified. Preset library full. Nothing saved."):
+    "Save only after cooling to 50 C or less.");
   else snprintf(note,sizeof note,"%s",a.message.c_str());
   char prediction[112]{},measured[48]{};
   if(a.verificationPeak>0)snprintf(measured,sizeof measured," | Verification peak %.1f C",a.verificationPeak);
@@ -738,8 +761,8 @@ void refresh(lv_timer_t*){
   if(screenCal.stune&&screenCal.heat>core.pidMax)
    lv_label_set_text_fmt(settingsLabel,"Heat ceiling %.4g%%. Lower the step or set Heat ceiling in Advanced PID / ADRC first.",core.pidMax);
   else if(screenCal.stune)
-   lv_label_set_text_fmt(settingsLabel,"sTune PI / PID_v1 | Empty, near room temp | Drift +/-%.2f C/min | Stop > %.0f C",
-                        CalibrationPlan::stuneBaselineLimit,screenCal.verifyLimit());
+   lv_label_set_text_fmt(settingsLabel,"sTune PI / PID_v1 | Empty, near room temp | Drift +/-%.2f C/min | Stop > %.0f C | Review %u min",
+                        CalibrationPlan::stuneBaselineLimit,screenCal.verifyLimit(),unsigned(screenCal.review/60));
   else lv_label_set_text_fmt(settingsLabel,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());
  }else if(currentPage==11){
   lv_label_set_text(planLabel,pickPredict?"Predictive":pickFast?"Fast ramp: ON":"PID only");
@@ -787,6 +810,11 @@ void render(){
  const int nav[]={1,0,2,3,4};for(int i=0;i<5;i++){auto*b=button(root,pages[nav[i]],8+i*130,4,122,100+nav[i],false,44);if(currentPage==nav[i])lv_obj_set_style_border_width(b,3,0);}
  auto*info=button(root,"INFO",664,4,128,90,false,44);lv_obj_remove_flag(info,LV_OBJ_FLAG_PRESS_LOCK);lv_obj_add_event_cb(info,infoEvent,LV_EVENT_ALL,nullptr);
  infoLegend=lv_obj_get_child(info,0);
+ // Temporarily cover only History and Connect. No control moves under a finger.
+ reviewPrompt=button(root,"",268,2,252,523,false,48);
+ lv_obj_add_flag(reviewPrompt,LV_OBJ_FLAG_HIDDEN);
+ lv_obj_set_style_bg_color(reviewPrompt,lv_color_hex(0xffc857),0);
+ lv_obj_set_style_text_color(lv_obj_get_child(reviewPrompt,0),lv_color_hex(0x241700),0);
  body=lv_obj_create(root);lv_obj_remove_style_all(body);lv_obj_set_pos(body,0,54);lv_obj_set_size(body,800,408);lv_obj_remove_flag(body,LV_OBJ_FLAG_SCROLLABLE);
  if(currentPage==0){panel(8,44,550,74);panel(8,124,550,210);}
  if(currentPage<2)controls();
@@ -968,7 +996,7 @@ void render(){
   text(body,"ROAST ASSIST",16,2,270,28);button(body,"Review / results",284,0,234,523,false,46);button(body,"Calibration",530,0,254,501,false,46);
   assistSummary=text(body,"",16,58,768,16);
   button(body,"Start profile",16,214,246,510,false,54);button(body,"Pause to manual",276,214,246,511,false,54);button(body,"Resume profile",538,214,246,512,false,54);
-  button(body,"Cancel test + cool",16,280,246,513,true,54);saveTest=button(body,"Save test settings",276,280,246,514,false,54);button(body,"PID presets",538,280,246,502,false,54);
+  button(body,"Cancel test + cool",16,280,246,513,true,54);saveTest=button(body,"Save verified settings",276,280,246,514,false,54);button(body,"PID presets",538,280,246,502,false,54);
  }
  if(currentPage==15){
   const char* methods[]={"Cubean PID","Standard PID_v1","LADRC (test)","sTune PI (test)"};
@@ -994,7 +1022,7 @@ void render(){
    "Cut at %.0f C%s. Hard ceiling %.0f C.\n"
    "%s"
    "HEAT OFF for %u s%s. Model check up to %u s.%s\n"
-   "Review within %u s. Verification requires a separate confirmation.\n"
+   "Review now when prompted. Up to %u min to confirm Verify.%s\n"
    "Hold %.0f +/- %.0f C for %u s within %u s. Stop above %.0f C.\n"
    "Cool to 50 C (up to %u s). Save separately after passing.\n"
    "Total ceiling: %u s (%u min %u s).",
@@ -1002,7 +1030,7 @@ void render(){
    unsigned(p.stepSeconds),p.tempLimit-5,p.highStep()?" or earlier based on measured rise":"",
    p.tempLimit,p.highStep()?"Unused pulse time adds to heat-off. Need 150 s and 150 samples.\n":"",
    unsigned(p.observe),p.highStep()?" minimum":"",unsigned(p.compute),
-   p.stune?" Simulated hold must pass.":"",unsigned(p.review),
+   p.stune?" Simulated hold must pass.":"",unsigned(p.review/60),p.stune?" Cooling can block it.":"",
    p.verifyTarget,p.band,unsigned(p.dwellSeconds),unsigned(p.verify),p.verifyLimit(),unsigned(p.cool),
    unsigned(p.maxSeconds),unsigned(p.maxSeconds/60),unsigned(p.maxSeconds%60));
   text(body,b,16,49,768,16);
@@ -1015,6 +1043,7 @@ void render(){
   verifySummary=text(body,"",16,54,768,16);
   button(body,"Roast Assist",16,266,180,500,false,58);
   verifyButton=button(body,"Drum empty - Verify now",208,266,342,524,false,58);
+  lv_obj_add_state(verifyButton,LV_STATE_DISABLED);
   button(body,"Cancel + cool",562,266,222,513,true,58);
  }
  if(currentPage==16){

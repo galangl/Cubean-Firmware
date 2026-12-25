@@ -7,7 +7,7 @@
 
 using namespace cubean;
 using S = CalibrationState;
-enum class Trial { Save, Cancel, Cutoff, NoRise, Gap, Peak, Trip };
+enum class Trial { Save, Cancel, Cutoff, NoRise, Gap, Peak, Trip, ColdVeto };
 
 static void restored(const Core& c) {
     assert(!c.heat && !c.pid && !c.assist.temporaryGains);
@@ -15,9 +15,10 @@ static void restored(const Core& c) {
     assert(c.kp == 11 && c.ki == 1.25f && c.kd == 3);
 }
 
-static void simulate(Trial trial) {
+static void simulate(Trial trial, unsigned waitMs=5000, bool extended=false) {
     CalibrationPlan p;
-    p.stune = true;
+    if (extended) p.selectMethod(true,1);
+    else p.stune = true; // Original 300 s review, including older clients.
     p.kind = 1;
     const bool fast = trial == Trial::Peak;
     p.heat = fast ? 20 : 30;
@@ -38,7 +39,9 @@ static void simulate(Trial trial) {
 
     // Closed-loop simulation using the actual capped, integer heat commands.
     // Challenge the tuner with both a fast plant and a slowly responding drum.
-    std::deque<double> lag(fast ? 1000 : 1800, 0);
+    // The extended cases use the same seven-second plant delay. As the
+    // drum cools further, the forecast can veto a late confirmation.
+    std::deque<double> lag(extended ? 700 : fast ? 1000 : 1800, 0);
     double bt = 25;
     bool reviewed = false, verifying = false, cooling = false;
     for (uint64_t i = 0; i < p.maxSeconds * 100 && a.calBusy(); ++i) {
@@ -66,7 +69,7 @@ static void simulate(Trial trial) {
             assert(!a.candidateReady && c.fan == p.fan && c.drum == 2);
         }
         if (a.calState == S::Review) {
-            assert(trial == Trial::Save || trial == Trial::Cancel || trial == Trial::Trip);
+            assert(trial == Trial::Save || trial == Trial::Cancel || trial == Trial::Trip || trial == Trial::ColdVeto);
             restored(c);
             assert(a.fitEvaluated && a.modelSupported && a.fit.offSpan >= p.observe - 3);
             assert(a.candidateReady && !a.candidate.verified && a.candidate.valid());
@@ -87,8 +90,14 @@ static void simulate(Trial trial) {
                 assert(!a.verify(c, now, a.runId + 1).empty());
                 reviewed = true;
             }
-            if (now - a.phaseStarted < 5000) continue;
-            assert(a.verify(c, now, a.runId).empty());
+            if (now - a.phaseStarted < waitMs) continue;
+            const auto result=a.verify(c, now, a.runId);
+            if (trial == Trial::ColdVeto) {
+                assert(!result.empty() && !a.reviewExpired && a.calState == S::Failed);
+                assert(a.stunePreview.peak > p.verifyLimit() && !a.temporaryGains);
+                continue;
+            }
+            assert(result.empty());
             assert(!a.verify(c, now, a.runId).empty());
             assert(a.temporaryGains && c.pid && c.control.kind == 1);
             assert(c.kp == a.candidate.kp && c.ki == a.candidate.ki && c.kd == 0);
@@ -118,6 +127,7 @@ static void simulate(Trial trial) {
         assert(!a.candidateReady && !a.canSave() && !a.saveCandidate(c).empty());
         assert(c.cooling && c.fan == 100 && c.drum == 2);
         if (trial == Trial::Cancel) assert(reviewed && verifying && a.calState == S::Cancelled);
+        else if (trial == Trial::ColdVeto) assert(reviewed && !verifying && !a.verificationPeak);
         else if (trial == Trial::Trip) assert(reviewed && verifying && a.calState == S::Failed && a.verificationPeak > 92);
         else assert(!reviewed && !verifying && a.calState == S::Failed && !a.failures.empty());
         if (trial == Trial::Cutoff) assert(a.pulse.duration() < 1);
@@ -234,5 +244,8 @@ int main() {
         assert(p.valid() == (kind == 1));
     }
     for (auto trial : {Trial::Save, Trial::Cancel, Trial::Cutoff, Trial::NoRise, Trial::Gap, Trial::Peak, Trial::Trip}) simulate(trial);
+    simulate(Trial::Save,301000,true);
+    simulate(Trial::ColdVeto,899990,true);
+    std::cout << "PASS delayed verification, cooling, separate save, rollback and colder-start veto\n";
     std::cout << "PASS sTune PI limits through 80%, verification, save, rollback and cancellation\n";
 }

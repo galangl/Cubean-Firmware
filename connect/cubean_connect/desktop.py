@@ -88,6 +88,13 @@ def calibration_label(data):
     if not state:
         return '', MUTED
     name = 'sTune PI' if check.get('stune') else 'Calibration'
+    if state == 'review_verification':
+        left = check.get('phase_remaining_s')
+        if (check.get('review_required') is True and check.get('candidate_ready') is True
+                and type(left) is int and left > 0):
+            hint = 'Verify starts heat' if check.get('can_verify') is True else 'Verify unavailable'
+            return f'REVIEW REQUIRED  ·  {left} s left at read  ·  S31 Review / results  ·  {hint}', AMBER
+        return f'{name} review  ·  Check current status on the S31', MUTED
     if state == 'failed':
         if check.get('baseline_trend_exceeded'):
             trend = check['baseline_c_per_min']
@@ -95,6 +102,8 @@ def calibration_label(data):
         if check.get('held_off_exceeded'):
             error, limit = check['held_off_rmse_c'], check['rmse_limit_c']
             return f'{name} failed  ·  Heater-off RMSE {error:.4f} °C  ·  Limit {limit:.4f} °C  ·  Export test data', AMBER
+        if check.get('review_expired'):
+            return f'{name} review expired  ·  No verification or save  ·  Export test data', AMBER
         return f'{name} failed  ·  Check S31 and export test data', AMBER
     if state in ('complete', 'cancelled'):
         return f'Last {name} test  ·  {state}', MUTED
@@ -141,6 +150,8 @@ class Desktop:
         self.tray = winutil.Tray(ROOT / 'cubean.ico', lambda action: self.events.put(('tray', action)))
         self.error_visible = False
         self.last_status = {}
+        self.announced_review = None
+        self.review_timer = None
         self.closing = False
         self.details_window = None
         root.title(f'Cubean Connect {__version__}')
@@ -439,6 +450,25 @@ class Desktop:
         self.detail_text.configure(state='disabled')
         ttk.Button(popup.body, text='Open tunnel diagnostics', command=lambda: webbrowser.open('http://127.0.0.1:8080/ui')).pack(anchor='w', pady=(12, 0))
 
+    def show_advisory(self, data):
+        if self.review_timer is not None:
+            self.root.after_cancel(self.review_timer)
+            self.review_timer = None
+        label, color = first_crack_label(data) if data.get("running") else calibration_label(data)
+        review = label.startswith('REVIEW REQUIRED')
+        self.crack_line.configure(text=label, foreground=color, font=(FONT, 10, 'bold' if review else 'normal'))
+        if review:
+            check = data['calibration_check']
+            key = (data.get('controller_id'), data.get('boot_id'), check.get('run_id'))
+            if key != self.announced_review:
+                self.announced_review = key
+                self.root.bell()
+            # Clear the sample if polling stalls or the sampled window closes.
+            def clear():
+                self.review_timer = None
+                self.crack_line.configure(text='Check live review status on the S31.', foreground=MUTED)
+            self.review_timer = self.root.after(min(12, check['phase_remaining_s']) * 1000, clear)
+
     def tick(self):
         try:
             for _ in range(300):
@@ -466,7 +496,7 @@ class Desktop:
                     self.busy(False)
                     self.last_status = {}
                     self.arc_line.configure(text='Connect your roaster screen and ChatGPT.')
-                    self.crack_line.configure(text='')
+                    self.show_advisory({})
                     for name in self.cards:
                         self.card(name, 'Disconnected', 'Click Connect to check', 'idle')
                     self.roast.configure(text='No current readings. Roast controls continue on the screen.')
@@ -475,8 +505,7 @@ class Desktop:
                 elif kind == 'status':
                     self.last_status = data
                     self.arc_line.configure(text=arc_label(data))
-                    label, color = first_crack_label(data) if data.get("running") else calibration_label(data)
-                    self.crack_line.configure(text=label, foreground=color)
+                    self.show_advisory(data)
                     if data.get('ok'):
                         version = data.get('firmware','').removesuffix('-viewe-full')
                         self.card('screen', 'Connected', '  ·  '.join(filter(None, [self.settings.controller_id,version])), 'good')

@@ -5,7 +5,9 @@ const server=http.createServer((req,res)=>{res.setHeader('Content-Type',req.url=
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});const page=await browser.newPage({viewport:{width:1440,height:1000}});let errors=[];page.on('pageerror',e=>errors.push(String(e)));
 const ac={kind:1,kp:1,ki:.02,kd:0,limit:70,slew:5,period:1000,b0:.08,wc:.03,wo:.15,fan:30,band:2,dwell:15,timeout:30,target:200,preheatTarget:200,active:false};let a={schema:1,profileState:'empty',profileName:'',profileId:'',profileRevision:0,calibrationState:'idle',runId:0,savedRevision:0,manualChanges:0,busy:false,message:'Prepare a profile or test',model:{},presets:[],currentPreset:{schema:1,revision:1,name:'Current',scope:'preheat',...ac}};
 let model={sharedControl:true,canControl:true,controlEpoch:55,controlRevision:1,session:0,bootId:'boot-test',running:false,fresh:true,pid:false,fault:false,updating:false,otaAllowed:true,layoutIdle:true,mode:0,owner:'Standalone',theme:0,step:5,elapsed:0,events:[-1,-1,-1,-1,-1,-1],data:{BT:25,RoR:null,Heat:0,Fan:0,Drum:0,Cool:0},batch:{beans:'Test',weight:150},autoControl:ac,notice:'Idle',samples:[],offset:0,more:false,assist:a};let requests=[],socket;
+let delayDetails=false,delayedReply;
 await page.routeWebSocket('**/ws',ws=>{socket=ws;ws.onMessage(raw=>{const q=JSON.parse(raw);requests.push(q);if(q.command==='getData'){ws.send(JSON.stringify({...model,id:q.id}));return}if(q.command==='assist'){
+ if(delayDetails&&q.op==='get'){delayedReply=JSON.stringify({id:q.id,ok:true,assist:a});return}
  if(q.op==='profileStage'){a.profile=q.profile;a.profileId=q.profile.id;a.profileRevision=q.profile.revision;a.profileName=q.profile.name;a.profileState='staged';model.controlRevision++}
  if(q.op==='profileStart'){a.profileState='running';a.busy=true;model.controlRevision++}
  if(q.op==='profilePause'){a.profileState='paused';model.controlRevision++}
@@ -63,6 +65,19 @@ await method.selectOption('stune');
 assert(!await page.locator('#calEmpty').isChecked()&&!await page.locator('#calSupervised').isChecked());
 assert(await page.locator('#calTuneHint').isVisible());
 assert((await page.locator('#calReview').textContent()).includes('sTune PI (test)'));
+const total=page.locator('#cal-maxSeconds');
+const checkTime=async(sec,min)=>{
+ assert.equal(await total.inputValue(),String(sec));
+ assert((await page.locator('#calReview').textContent()).includes('up to '+min+' min ('+min*60+' s)'));
+};
+await checkTime(4800,15);
+await total.fill('4709');await checkTime(4709,5);
+await method.selectOption('1');await checkTime(4709,5);
+await method.selectOption('stune');await checkTime(4709,5);
+await page.locator('#cal-stepSeconds').fill('599');await checkTime(4709,15);
+await page.locator('#cal-stepSeconds').fill('600');await total.fill('4800');
+await method.selectOption('1');await checkTime(4200,5);
+await method.selectOption('stune');await checkTime(4800,15);
 assert((await page.locator('#calReview').textContent()).includes('Stop above 92°C'));
 await page.locator('#cal-band').fill('1');
 assert((await page.locator('#calReview').textContent()).includes('Stop above 91°C'));
@@ -92,18 +107,31 @@ assert((await review.textContent()).includes('or earlier based on measured tempe
 assert((await review.textContent()).includes('Unused pulse time adds to heat-off'));
 await approved();await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('settling'));
 assert.equal(startCount(),2);
-assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,{...start.plan,stune:true,heat:80});
+const stunePlan={...start.plan,stune:true,heat:80,reviewSeconds:900,maxSeconds:4800};
+assert.deepStrictEqual(requests.filter(q=>q.op==='calibrationStart')[1].plan,stunePlan);
 assert((await page.locator('#calTuneHint').textContent()).includes('±0.15°C/min'));
 a.identification={evaluated:false,signedBaselineCMin:-.375,baselineLimitCMin:.15,pulsePercent:0};
 socket.send(JSON.stringify(model));
 await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('BT trend -0.375°C/min'));
 assert((await page.locator('#assistStatus').textContent()).includes('Planned heat 80%'));
 await method.selectOption('0'); // Viewing another draft cannot change the reviewed run.
-Object.assign(a,{calibrationState:'review_verification',phaseRemaining:280,candidateReady:true,canVerify:true,
+const prompt=page.locator('#calPrompt'),confirm=page.locator('#calVerifyCheck'),verifyButton=page.locator('#calVerify');
+const roast=page.getByRole('tab',{name:'Roast',exact:true});
+await roast.click();
+assert(await prompt.isHidden());
+Object.assign(a,{calibrationState:'review_verification',phaseRemaining:899,candidateReady:true,canVerify:true,
  identification:{evaluated:true,onsetDelaySeconds:6},
  candidate:{...ac,verified:false,kp:1.7,ki:.003},stune:{baselineKp:.7,baselineKi:.002,kp:1.7,ki:.003,gain:6,tau:220,delay:8,seconds:103,baselinePeak:93.1,predictedPeak:90.9}});
 socket.send(JSON.stringify(model));
+await prompt.waitFor({state:'visible'});
+assert((await prompt.textContent()).includes('sTune · Review now 14:59'));
+assert((await prompt.textContent()).includes('Cooling can block verification sooner.'));
+assert(await page.locator('#roast').isVisible()&&await page.locator('#stop').isEnabled());
+await prompt.click();
 await page.locator('#calVerifyCheck').waitFor({state:'visible'});
+assert.equal(await page.evaluate(()=>document.activeElement.id),'calDecision');
+assert(await page.locator('[data-assist-op="calibrationCancel"]').isEnabled());
+assert((await page.locator('#calVerifyPlan').textContent()).includes('forecast must pass again at current BT'));
 assert((await page.locator('#calVerifyPlan').textContent()).includes('sTune PI (test)'));
 assert((await page.locator('#calVerifyPlan').textContent()).includes('Stop above 92°C'));
 assert((await page.locator('#calVerifyPlan').textContent()).includes('heat capped at 80%'));
@@ -113,8 +141,29 @@ assert(comparison.includes('Predicted peak · sTune 90.9°C · Standard 93.1°C'
 assert(comparison.includes('first sustained rise at 6.0 s')&&comparison.includes('higher prediction'));
 assert(await page.locator('#calVerify').isDisabled()&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
 assert.equal(requests.filter(q=>q.op==='calibrationVerify').length,1);
+await confirm.check();await roast.click();await prompt.click();
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();await total.fill('4300');
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();
+model.controlRevision++;a.phaseRemaining=898;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='14:58');
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();
+model.controlEpoch++;a.phaseRemaining=897;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='14:57');
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();
+model.fresh=false;a.phaseRemaining=880;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='14:40');
+assert(!await confirm.isChecked()&&await confirm.isDisabled()&&await verifyButton.isDisabled());
+model.fresh=true;a.canVerify=false;a.phaseRemaining=875;socket.send(JSON.stringify(model));
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='14:35');
+assert(await confirm.isDisabled()&&await verifyButton.isDisabled());
+a.canVerify=true;socket.send(JSON.stringify(model));
 await page.locator('#calVerifyCheck').check();await page.locator('#calVerify').click();
 await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('verifying'));
+assert(await prompt.isHidden());
 a.model.verificationPeak=90.3;socket.send(JSON.stringify(model));
 await page.waitForFunction(()=>document.querySelector('#assistStatus').textContent.includes('Verification peak 90.3°C'));
 Object.assign(a,{calibrationState:'cancelled',busy:false,canVerify:false,candidateReady:false});
@@ -125,7 +174,7 @@ const secondFile=page.waitForEvent('download');await page.locator('#calExport').
 const secondRun=JSON.parse(fs.readFileSync(await (await secondFile).path(),'utf8'));
 assert.equal(secondRun.runId,9);assert.deepStrictEqual(secondRun.details.stune,a.stune);
 assert.equal(secondRun.details.identification.onsetDelaySeconds,6);
-assert.deepStrictEqual(secondRun.details.calibrationPlan,{...start.plan,stune:true,heat:80});
+assert.deepStrictEqual(secondRun.details.calibrationPlan,stunePlan);
 console.log('PASS: sTune is opt-in, preserves limits, requires fresh supervision and exports both sets of gains');
 Object.assign(a,{calibrationState:'failed',runId:10,message:'Unsupported response; no candidate',
  identification:{evaluated:true,heldOffRmse:6.75,heldHeatRmse:1,rmseLimit:4.5,heldOffBiasC:-5.25,pulsePercent:80,
@@ -136,5 +185,67 @@ const rejection=await page.locator('#calResult').textContent();
 assert(rejection.includes('Reviewed heat 80% · Pulse command 80%')&&rejection.includes('minus measured BT -5.25°C'));
 assert(rejection.includes('Export test data')&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
 assert.equal(startCount(),2);
+// No profile overlay or full details on Roast. A delayed response for a previous
+// run must never put the old candidate behind an active confirmation button.
+await page.setViewportSize({width:390,height:844});
+await roast.click();
+const readOnlyFrom=requests.length;
+delete a.profile;
+Object.assign(a,{profileId:'',profileRevision:0,profileState:'empty',busy:true,runId:11,
+ calibrationState:'review_verification',phaseRemaining:299,calibrationPlan:{...stunePlan,reviewSeconds:300,maxSeconds:4200},
+ identification:{evaluated:true},candidateReady:true,canVerify:true,candidate:{...ac,verified:false},failedChecks:[]});
+const broadcast=()=>socket.send(JSON.stringify({...model,assist:{...a,candidate:undefined,calibrationPlan:{stune:true,heat:80,fan:30}}}));
+delayDetails=true;broadcast();
+await prompt.waitFor({state:'visible'});
+assert((await prompt.textContent()).includes('04:59'));
+await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+const checkPinned=()=>page.evaluate(()=>['calPrompt','stop'].every(id=>{
+ const el=document.getElementById(id),r=el.getBoundingClientRect();
+ return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+}));
+assert(await checkPinned());
+await prompt.click();
+await page.waitForFunction(()=>document.querySelector('#assistRefresh').disabled);
+assert(await confirm.isHidden()&&await verifyButton.isDisabled());
+assert(await page.evaluate(()=>document.querySelector('#calDecision').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom));
+assert(await checkPinned());
+a.runId=12;a.phaseRemaining=250;broadcast();
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='04:10');
+assert(delayedReply);delayDetails=false;socket.send(delayedReply);
+broadcast();
+await page.waitForFunction(()=>document.querySelector('#calVerifyPlan').textContent.includes('Run 12 · sTune'));
+await confirm.check();
+a.runId=13;broadcast();
+await page.waitForFunction(()=>document.querySelector('#calVerifyPlan').textContent.includes('Run 13 · sTune'));
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();
+model.bootId='new-boot';a.phaseRemaining=245;broadcast();
+await page.waitForFunction(()=>document.querySelector('#calClock').textContent==='04:05');
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+await confirm.check();
+a.phaseRemaining=0;broadcast();
+await prompt.waitFor({state:'hidden'});
+assert(!await confirm.isChecked()&&await verifyButton.isDisabled());
+Object.assign(a,{calibrationState:'failed',busy:false,canVerify:false,candidateReady:false,
+ message:'Review expired. No verification or save.',identification:{evaluated:true,reviewExpired:true},
+ failedChecks:['Review 300.0 s; limit 300 s']});
+delete a.candidate;broadcast();
+await page.waitForFunction(()=>document.querySelector('#calDecision').textContent==='Review expired');
+assert((await page.locator('#calVerifyPlan').textContent()).includes('Verification never started'));
+assert(await confirm.isHidden()&&await page.locator('[data-assist-op="calibrationSave"]').isDisabled());
+model.autoControl.preheating=true;broadcast();await prompt.waitFor({state:'hidden'});
+model.autoControl.preheating=false;
+Object.assign(a,{calibrationState:'complete',runId:14,identification:{evaluated:true},failedChecks:[],
+ message:'Empty-drum hold verified',candidateReady:true,canSaveCalibration:true,candidate:{...ac,verified:true}});
+broadcast();
+await page.waitForFunction(()=>document.querySelector('#calDecision').textContent==='Verified and cooled');
+await prompt.click();
+assert(await confirm.isHidden()&&await page.locator('[data-assist-op="calibrationSave"]').isEnabled());
+assert(await page.locator('[data-assist-op="calibrationSave"]').evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom));
+assert(requests.slice(readOnlyFrom).every(q=>q.command==='getData'||q.op==='get'));
+assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+a.candidateSaved=true;a.canSaveCalibration=false;broadcast();await prompt.waitFor({state:'hidden'});
+await page.setViewportSize({width:1440,height:1000});
+console.log('PASS: pinned mobile review and stop, late details, new run and boot, review expiry and separate verified save');
 fs.mkdirSync(path.join(__dirname,'../docs/v092'),{recursive:true});await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#toast').hidden=true});for(let t=0;t<4;t++){model.theme=t;socket.send(JSON.stringify(model));await page.waitForTimeout(100);await page.screenshot({path:path.join(__dirname,`../docs/v092/web-assist-theme-${t}.png`),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(__dirname,'../docs/v092/web-assist-mobile.png'),fullPage:true});assert(await page.locator('#profileChart').evaluate(e=>e.getBoundingClientRect().height===210));assert.deepStrictEqual(errors,[]);console.log('PASS web assist: no startup writes, preview/stage/start/pause/resume, confirmed bounded calibration, shared STOP, four themes, mobile layout');await browser.close();server.close();})().catch(e=>{console.error(e);process.exit(1)});

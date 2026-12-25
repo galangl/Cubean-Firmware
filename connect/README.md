@@ -1,14 +1,18 @@
-# Cubean Connect for Windows v0.4.8
+# Cubean Connect for Windows v0.4.9
 
 ## Empty-drum calibration
 
-Connect 0.4.8 recognizes **0.11.16-stune5-viewe-full** and retains FC10, FC9 and PRE1 support. It adds no commands and installs no firmware.
+Connect 0.4.9 recognizes **0.11.17-stune6-viewe-full** and retains sTune5, FC10, FC9 and PRE1 support. It adds no commands and installs no firmware.
+
+Start sTune on the S31 or its dashboard. The legacy Connect start tool does not support sTune. **Review required** means the provisional candidate is waiting for a decision. The desktop requests one system bell per review and shows seconds left at the latest poll. Polls are usually about eight seconds apart. Review promptly. Cooling can change the forecast before the timer runs out. Follow the live countdown on the S31 under **Roast Assist → Review / results**. Verification will heat only after separate confirmation. If you decide to proceed, supervise the empty drum and use **Drum empty - Verify now** when enabled. Saving is separate after successful verification and cooldown.
+
+The read-only `calibration_check` includes `phase_remaining_s`, `candidate_ready` and `can_verify` when available. During review, `review_required` flags a pending decision. The screen can keep verification disabled until its checks pass. Confirm timing on the S31. A reported `review_expired` means verification never started and nothing was saved. Check all failure details, including any starting temperature constraint. Connect never confirms or extends review.
 
 When the S31 reports a test, the desktop shows its phase. A failed heater-off check shows the prediction error and the allowed limit. In the S31 web dashboard, use **Empty-drum calibration → Export test data** before starting another test or rebooting. A failed test cannot provide a verified preset.
 
 In ChatGPT, ask Cubean Roast Control to read the calibration result. `get_roast_status` includes `calibration_check` for the latest reported run. The planned heat step and commanded pulse are distinct from the live heater setting. None measures actual electrical output. The signed baseline trend uses °C/min. A negative number means the probe was cooling during the baseline. If the test stopped before a pulse because the baseline was moving, export the data first. Let the empty drum stabilize before reviewing another supervised test. The signed heater-off bias is predicted temperature minus measured temperature in °C. On FC10, the status may show only a failure from the device notice. `get_thermal_dynamics` retrieves the detailed calibration plan and fit when available. Unknown values stay absent. A large heater-off prediction error alone cannot identify its physical cause.
 
-If you have the Windows ZIP, exit Connect from the tray while idle. Extract the whole ZIP into a new folder and open CubeanConnect.exe. Check that the title shows 0.4.8. The GitHub source directory omits the executable, icon and tunnel binaries. To test from source, overlay this directory on a separate copy of the 0.4.7 distribution. The old checksum files describe only the original distribution.
+If you have the Windows ZIP, exit Connect from the tray while idle. Extract the whole ZIP into a new folder and open CubeanConnect.exe. Check that the title shows 0.4.9. The GitHub source directory omits the executable, icon and tunnel binaries. To test from source, overlay this directory on a separate copy of the 0.4.8 distribution. The old checksum files describe only the original distribution.
 
 ## First crack on VIEWE S31 Full
 
@@ -39,7 +43,7 @@ In preheat.json, predictive_rows aligns one-to-one with rows for Predictive runs
 
 Desktop readings are usually about eight seconds apart. This can miss short delays, changes and peaks. A 30 or 60 second slope needs four readings spanning at least 65% of the window. Coast is measured from the first observed zero heat after a positive setting with unchanged fan and drum until another command change. A peak at the latest sample may still rise. MCP history resets on phase, session, target, calibration run or connection changes, invalid readings and gaps over 25 seconds. A verified empty-drum model does not establish loaded behavior. Heating and cooling are different experiments.
 
-To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.8** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
+To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.9** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
 
 ## Adaptive Roast Control
 

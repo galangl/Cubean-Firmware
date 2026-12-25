@@ -84,7 +84,7 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
 
     @mcp.tool(annotations=READ)
     async def get_roast_status() -> CallToolResult:
-        """Read calibration_check for the reported plan, pulse and held-out error when available. Also read first_crack advisories, thermal_dynamics, live BT, RoR, ARC mode, forecast, current trims, RoastSense, timer, commands, PID, faults and marks. Returns a one-use state_key for an explicit adjustment. No changes."""
+        """Read calibration_check for the reported plan, pulse, held-out error, review countdown and eligibility at this reading. Verification requires explicit supervised confirmation on the S31 or its dashboard and starts heat. Also read first_crack advisories, thermal_dynamics, live BT, RoR, ARC mode, forecast, current trims, RoastSense, timer, commands, PID, faults and marks. Returns a one-use state_key for an explicit adjustment. No changes."""
         return await invoke(bridge.status())
 
     @mcp.tool(annotations=READ)
@@ -193,7 +193,7 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
 
     @mcp.tool(annotations=WRITE)
     async def start_empty_drum_calibration(plan: CalibrationPlan, empty_drum_confirmed: Enabled, supervised: Enabled, expected_state: StateKey) -> CallToolResult:
-        """Start an explicitly reviewed, supervised EMPTY-drum test. The device sequences baseline, bounded heat, fitting, temporary candidate verification, old-setting restore and cooldown. Not a sensor calibration; do not infer physical readiness from software. Saving is separate."""
+        """Start an explicitly reviewed, supervised EMPTY-drum test. The device sequences baseline, bounded heat, fitting and a timed review. Temporary verification heat requires a separate, supervised confirmation on the S31 or its dashboard. Not a sensor calibration; do not infer physical readiness from software. Saving is separate."""
         return await invoke(bridge.assist_adjust('calibrationStart', {'plan':plan.model_dump(),'emptyDrumConfirmed':empty_drum_confirmed,'supervised':supervised},expected_state))
 
     @mcp.tool(annotations=STOP)

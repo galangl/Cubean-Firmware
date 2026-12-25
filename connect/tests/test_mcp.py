@@ -190,8 +190,23 @@ async def test_stune5_status_result_read_only(endpoint, controller):
                             heldOffRmse=6.7500, rmseLimit=4.5000)))
     async with client(endpoint) as session:
         reply = await session.call_tool('get_roast_status', {})
-        assert not reply.isError and reply.structuredContent['connect_version'] == '0.4.8'
+        assert not reply.isError and reply.structuredContent['connect_version'] == '0.4.9'
         check = reply.structuredContent['calibration_check']
         assert check['held_off_exceeded'] and check['stune']
         assert check['planned_heat_pct'] == check['commanded_pulse_pct'] == 52
         assert len(controller.requests) == 1 and not controller.writes
+
+
+async def test_stune6_review_hint_is_read_only(endpoint, controller):
+    controller.version = '0.11.17-stune6-viewe-full'
+    controller.state['data'].update(Heat=0)
+    controller.state.update(running=False, assist=dict(
+        schema=1, calibrationSchema=2, runId=1, calibrationState='review_verification',
+        phaseRemaining=234, candidateReady=True, candidateSaved=False, canVerify=True, busy=True,
+        identification=dict(evaluated=True, supported=True, reviewExpired=False)))
+    async with client(endpoint) as session:
+        reply = await session.call_tool('get_roast_status', {})
+        check = reply.structuredContent['calibration_check']
+        assert check['can_verify'] and check['review_required'] and check['phase_remaining_s'] == 234
+        assert 'supervision' in check['next_step'] and not controller.writes
+        assert len(controller.requests) == 1 and controller.requests[0]['command'] == 'getData'

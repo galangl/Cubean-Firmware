@@ -156,6 +156,7 @@ static void uart_init(uart_port_t port,int tx,int rx,int baud){
 }
 static void control_task(void*){
  Parser roaster;Lines serial;uint64_t sent=0,diagnosed=0;uint8_t buf[128];
+ uint32_t previousReviewLeft=0;
  for(;;){
   xSemaphoreTake(coreMutex,portMAX_DELAY);
   // Command timestamps are sampled under this lock too. An older clock
@@ -178,6 +179,13 @@ static void control_task(void*){
   core.rxRecent=roaster.recent;core.rxRecentCount=roaster.recentCount;core.rxBad=roaster.lastBad;core.rxExpected=roaster.expectedSum;
   auto count=core.count;bool wasRunning=core.running;core.tick(now);
   roast_audio::capture.observe(core,now);
+  // Queue the existing status tone at entry and once in the final minute.
+  // Audio remains optional, never blocks control, and cannot confirm a run.
+  const auto& assist=core.assist;
+  const auto left=assist.calPlan.stune&&assist.calState==CalibrationState::Review?assist.phaseLeft(now):0;
+  const bool reviewCue=left&&(!previousReviewLeft||(previousReviewLeft>60&&left<=60))&&
+                       themeId==3&&audioReady&&!soundMuted&&soundVolume>0&&!roast_audio::capture.active();
+  previousReviewLeft=left;
   if(now-diagnosed>=1000){diagnostics_sample(core);diagnosed=now;}
   rsp::running(core.running);
   rsp::allowPairing(core.meterPairingAllowed(now));
@@ -189,6 +197,7 @@ static void control_task(void*){
   bool send=now-sent>=300&&!core.panelLive(now);
   auto frame=core.packet(now);
   xSemaphoreGive(coreMutex);
+  if(reviewCue)app_sound(2);
   if(send){uart_write_bytes(UART_NUM_1,frame.data(),frame.size());sent=now;}
   n=uart_read_bytes(UART_NUM_0,buf,sizeof buf,0);
   serial.feed(buf,n>0?n:0,[](const std::string&s){app_command(s,Source::Serial);});

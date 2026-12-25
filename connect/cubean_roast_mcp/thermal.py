@@ -91,7 +91,63 @@ _PHASES = ('settling', 'heat_step', 'heater_off', 'analysing', 'review_verificat
            'verifying', 'cooling', 'complete', 'failed', 'cancelled')
 
 
-def calibration_check(assist, notice=None):
+# FC10 and sTune5 use a shared failure message for several causes. Only
+# recognize their exact review-timeout diagnostic, never a substring.
+_LEGACY_REVIEW = re.compile(r'Review 30[0-9]\.[0-9] s; limit 300 s')
+_LEGACY_MESSAGE = 'Verification unavailable; cooling'
+
+
+def _review_fit(details, firmware):
+    if details is None:
+        return firmware == '0.11.15-fc10-viewe-full'
+    if not isinstance(details, dict) or details.get('evaluated') is not True or details.get('supported') is not True:
+        return False
+    for key in ('heldOffRmse', 'heldHeatRmse'):
+        if key in details:
+            limit = details.get('rmseLimit')
+            if not (number(limit) and limit > 0 and number(details[key]) and 0 <= details[key] <= limit):
+                return False
+    return True
+
+
+def _expired(assist, notice, firmware):
+    model = assist.get('model')
+    details = assist.get('identification')
+    if (assist.get('candidateReady') is not False or assist.get('candidateSaved') is not False
+            or assist.get('canVerify') is not False or not isinstance(model, dict)
+            or model.get('verified') is not False or not number(model.get('verificationPeak'))
+            or model['verificationPeak'] != 0
+            or not _review_fit(details, firmware)):
+        return False
+    if isinstance(details, dict) and 'reviewExpired' in details:
+        return (details['reviewExpired'] is True
+                and assist.get('message') == 'Review expired. No verification or save.')
+    if (firmware not in ('0.11.15-fc10-viewe-full', '0.11.16-stune5-viewe-full')
+            or assist.get('message') != _LEGACY_MESSAGE):
+        return False
+    checks = assist.get('failedChecks')
+    if 'failedChecks' in assist:
+        # A separate start-temperature or safety failure takes priority.
+        return (isinstance(checks, list) and len(checks) == 1 and isinstance(checks[0], str)
+                and _LEGACY_REVIEW.fullmatch(checks[0]) is not None)
+    prefix = _LEGACY_MESSAGE + ': '
+    return (isinstance(notice, str) and notice.startswith(prefix)
+            and _LEGACY_REVIEW.fullmatch(notice[len(prefix):]) is not None)
+
+
+def _review_live(packet, assist, firmware):
+    if not packet:
+        return False
+    auto, data = packet['autoControl'], packet['data']
+    return (packet['fresh'] and not packet['fault'] and not packet['updating'] and packet['canControl']
+            and not packet['running'] and not packet['pid'] and not auto.get('active')
+            and not auto.get('preheating') and data['Heat'] == data['Cool'] == 0 and data['Drum'] > 0
+            and assist.get('busy') is True and assist.get('candidateSaved') is False
+            and not assist.get('failedChecks') and _review_fit(assist.get('identification'), firmware)
+            and not (assist.get('identification') or {}).get('reviewExpired'))
+
+
+def calibration_check(assist, notice=None, *, state_packet=None, firmware=None):
     """Summarize one firmware run without an extra request or cached history."""
     if not isinstance(assist, dict) or assist.get('calibrationSchema') != 2:
         return None
@@ -99,6 +155,24 @@ def calibration_check(assist, notice=None):
     if type(run) is not int or not 0 < run <= 0xffffffff or state not in _PHASES:
         return None
     result = {'run_id': run, 'phase': state}
+    remaining = assist.get('phaseRemaining')
+    if type(remaining) is int and 0 <= remaining <= (900 if state == 'review_verification' else 4800):
+        result['phase_remaining_s'] = remaining
+    if type(assist.get('candidateReady')) is bool:
+        result['candidate_ready'] = assist['candidateReady']
+    if type(assist.get('canVerify')) is bool:
+        result['can_verify'] = False
+    if (state == 'review_verification' and result.get('candidate_ready') and result.get('phase_remaining_s')
+            and _review_live(state_packet, assist, firmware)):
+        result['review_required'] = True
+        result['next_step'] = ('Review promptly on the S31 under Roast Assist → Review / results. '
+                               'Check the live timer. Cooling can change the forecast before time expires. '
+                               'Verification heat requires explicit confirmation with an empty drum and supervision. ')
+        if assist.get('canVerify') is True:
+            result['can_verify'] = True
+            result['next_step'] += 'The screen reported verification enabled at this reading.'
+        else:
+            result['next_step'] += 'Verification is unavailable at this reading. Check the screen for limits.'
     elapsed = assist.get('calibrationSeconds')
     if number(elapsed) and elapsed >= 0:
         result['elapsed_s'] = elapsed
@@ -144,25 +218,30 @@ def calibration_check(assist, notice=None):
         if error is not None and limit is not None and error > limit > 0:
             result['held_off_exceeded'] = True
             result['explanation'] = 'The model missed the heater-off temperature data reserved for validation.'
+        elif not result.get('baseline_trend_exceeded') and _expired(assist, notice, firmware):
+            result['review_expired'] = True
+            result['explanation'] = 'Review expired before verification started. No candidate was saved.'
+            result['next_step'] += (' Check the failure details, including start temperature. '
+                                    'Review is timed and needs separate confirmation.')
     return result
 
 
-def calibration(detail):
+def calibration(detail, *, state_packet=None, firmware=None):
     keys={'model':'gain tau delay r2 rmse verified verificationPeak',
-          'identification':('evaluated supported baselineC baselineSdC baselineDriftC signedBaselineCMin '
+          'identification':('evaluated supported reviewExpired baselineC baselineSdC baselineDriftC signedBaselineCMin '
                             'peakC offPeakC pulsePercent onsetDelaySeconds riseC heatR2 heatRmse offRmse '
                             'heldHeatRmse heldOffRmse heldOffBiasC rmseLimit baselineLimitCMin '
                             'offObservedSeconds windowSeconds'),
           'stune':'gain tau delay seconds predictedPeak baselinePeak predictedHold baselineHold kp ki',
-          'calibrationPlan':'fan heat verifyTarget tempLimit baselineSeconds stepSeconds stune'}
+          'calibrationPlan':'fan heat verifyTarget tempLimit baselineSeconds stepSeconds reviewSeconds stune'}
     out={}
     for section, names in keys.items():
         raw=detail.get(section)
         if isinstance(raw,dict):
-            flags = ('evaluated', 'supported', 'predictedHold', 'baselineHold', 'verified', 'stune')
+            flags = ('evaluated', 'supported', 'reviewExpired', 'predictedHold', 'baselineHold', 'verified', 'stune')
             out[section]={k:raw[k] for k in names.split()
                           if (type(raw.get(k)) is bool if k in flags else number(raw.get(k)))}
-    summary = calibration_check(detail)
+    summary = calibration_check(detail, state_packet=state_packet, firmware=firmware)
     if summary:
         out['check'] = summary
     m=out.get('model',{})

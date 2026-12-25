@@ -26,7 +26,7 @@ async def test_candidate_is_unmarked_and_read_only(controller, bridge, sensitivi
     before = copy.deepcopy(controller.state)
     status = await bridge.status()
     fc = status['first_crack']
-    assert status['connect_version'] == '0.4.8' and status['events_seconds']['FC_START'] == -1
+    assert status['connect_version'] == '0.4.9' and status['events_seconds']['FC_START'] == -1
     assert fc['sensitivity'] == sensitivity and fc['advisory_only'] and fc['status'] == 'candidate'
     assert (fc['first_pop_ms'], fc['alert_ms'], fc['pop_count']) == (171000, 178400, 3)
     assert fc['paths_agree'] and fc['meter']['evidence_percent'] == 100

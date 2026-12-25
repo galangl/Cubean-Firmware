@@ -10,15 +10,30 @@
 namespace cubean {
 struct CalibrationPlan {
     // These limits are included in both reviews, even if a phase finishes early.
-    static constexpr uint32_t settle=300, observe=1200, compute=90, review=300,
-                              verify=420, cool=1200, maxTotal=4800;
-    static constexpr uint32_t overhead=settle+observe+compute+review+verify+cool;
+    static constexpr uint32_t settle=300, observe=1200, compute=90,
+                              defaultReview=300, extendedReview=900,
+                              verify=420, cool=1200, defaultTotal=4200, maxTotal=4800;
+    static constexpr uint32_t overhead=settle+observe+compute+defaultReview+verify+cool;
     static constexpr size_t capacity=maxTotal+1;
-    uint32_t baselineSeconds=60, stepSeconds=600, maxSeconds=4200;
+    uint32_t baselineSeconds=60, stepSeconds=600, maxSeconds=defaultTotal;
     float heat=30, fan=30, tempLimit=140, verifyTarget=90, band=2;
     uint32_t dwellSeconds=30;
     int kind=1;
     bool stune=false; // Optional calibration for PID_v1. Never a fourth controller.
+    uint32_t review=defaultReview;
+    // Only the local plan editor chooses a default. Requests must specify the
+    // exact review duration that was displayed and confirmed by the operator.
+    void syncReview(){
+        review=stune&&maxSeconds>=overhead-defaultReview+extendedReview+stepSeconds
+            ?extendedReview:defaultReview;
+    }
+    void selectMethod(bool tune,int controller){
+        if(tune!=stune){
+            if(tune&&maxSeconds==defaultTotal)maxSeconds=maxTotal;
+            else if(!tune&&maxSeconds==maxTotal)maxSeconds=defaultTotal;
+        }
+        stune=tune;kind=tune?1:controller;syncReview();
+    }
     // The pulse model assumes an equilibrium return temperature. A trend
     // of 0.15 C/min sustained over a 30-minute run would already add 4.5 C.
     // This is a pre-test screen, not a correction to any measured BT.
@@ -32,10 +47,11 @@ struct CalibrationPlan {
         return observe+(highStep()&&pulseMs<budgetMs?(budgetMs-pulseMs)/1000:0);
     }
     float verifyLimit() const {return verifyTarget+(stune?band:10.f);}
-    uint32_t minimum() const { return overhead+stepSeconds; }
+    uint32_t minimum() const { return overhead-defaultReview+review+stepSeconds; }
     bool valid() const {
         auto whole=[](float v,int low,int high){return std::isfinite(v)&&v>=low&&v<=high&&std::floor(v)==v;};
-        return baselineSeconds>=30&&baselineSeconds<=120&&stepSeconds>=180&&stepSeconds<=600&&
+        return (review==defaultReview||(stune&&review==extendedReview))&&
+               baselineSeconds>=30&&baselineSeconds<=120&&stepSeconds>=180&&stepSeconds<=600&&
                maxSeconds>=minimum()&&maxSeconds<=maxTotal&&whole(heat,5,maxHeat())&&whole(fan,10,100)&&
                whole(tempLimit,100,220)&&whole(verifyTarget,80,int(tempLimit)-15)&&whole(band,1,3)&&
                dwellSeconds>=15&&dwellSeconds<=90&&kind>=0&&kind<=2&&(!stune||kind==1);
