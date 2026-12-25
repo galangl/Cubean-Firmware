@@ -272,6 +272,7 @@ cJSON *state(Client *c, cJSON *request) {
   }
   if (c->source == Source::Web) {
     auto view=rsp::view(app_now());
+    crack::opticalContext(j,view);
     auto* sensor=cJSON_AddObjectToObject(j,"roastSense");
     cJSON_AddStringToObject(sensor,"state",view.state);
     if(view.reconnecting)boolean(sensor,"reconnecting",true);

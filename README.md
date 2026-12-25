@@ -1,3 +1,5 @@
+> **[FC10 first crack detection and telemetry](FC10.md)** for VIEWE S31 Full 0.11.15-fc10 and Windows Connect 0.4.7. The public build is unpaired. Older release notes follow.
+
 > **Development branch** — [sTune4, Connect 0.4.3 and S3 chute build notes](STUNE4.md)
 
 # VIEWE S31 Full 0.11.8-fix1 — Corrected BT only

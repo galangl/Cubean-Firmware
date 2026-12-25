@@ -156,3 +156,26 @@ async def test_stdio_actual_process(controller):
             assert not result.isError and controller.state['data']['Fan'] == 62
             stop = await session.call_tool('stop_and_cool', {})
             assert not stop.isError and controller.state['data']['Heat'] == 0
+
+async def test_thermal_read(endpoint,controller):
+    async with client(endpoint) as session:
+        tools={t.name:t for t in (await session.list_tools()).tools}
+        assert tools['get_thermal_dynamics'].annotations.readOnlyHint
+        result=await session.call_tool('get_thermal_dynamics',{})
+        assert not result.isError and result.structuredContent['thermal_dynamics']['available']
+        assert not controller.writes
+
+
+async def test_first_crack_snapshot_is_advisory(endpoint, controller):
+    controller.version = '0.11.15-fc10-viewe-full'
+    controller.state['firstCrack'] = dict(status='candidate', popCount=2, alertMs=192230,
+        firstMs=180235, agreement=False, key='NOT-FOR-MCP', context=dict(
+            pops=2, support='audio_only', pressurePa=0, opticalCrack=0))
+    async with client(endpoint) as session:
+        reply = await session.call_tool('get_roast_status', {})
+        assert not reply.isError
+        data = reply.structuredContent
+        assert data['first_crack']['context']['support'] == 'audio_only'
+        assert data['first_crack']['context']['pressure_pa'] == 0
+        assert data['events_seconds']['FC_START'] == -1
+        assert 'NOT-FOR-MCP' not in str(reply) and not controller.writes

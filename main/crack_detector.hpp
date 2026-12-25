@@ -63,6 +63,12 @@ class Detector {
     Bands ring[17]{};
     int head=0;
     uint32_t age=0, lastHit[3]{};
+    // Clipping can create a broadband edge in the neighboring frame as
+    // well as the peak. Check the whole attack/decay window in both paths.
+    bool clipped()const{
+        for(const auto& b:ring)if(b.peak>=32760)return true;
+        return false;
+    }
 public:
     int peak=0;
     bool hit[3]{};
@@ -73,7 +79,7 @@ public:
         if(!settled())return false;
         auto at=[&](int i)->const Bands&{return ring[(head+i)%17];};
         const auto& p=at(6);
-        if(p.peak<60 || p.peak>=32760 || p.mid<2*p.midFloor || p.high<2.5f*p.highFloor)return false;
+        if(p.peak<60 || p.mid<2*p.midFloor || p.high<2.5f*p.highFloor || clipped())return false;
         auto energy=[&](int i){return at(i).mid+at(i).high;};
         const float e=energy(6);
         for(int i=1;i<=5;i++)if(e<=energy(6-i)||e<energy(6+i))return false;
@@ -110,7 +116,7 @@ public:
         ++age;
         if (!settled()) return false;
         const auto& p=ring[(head+6)%17];
-        if (p.peak<=60 || p.mid<=4.4f*p.midFloor || p.high<=8.f*p.highFloor) return false;
+        if (p.peak<=60 || p.mid<=4.4f*p.midFloor || p.high<=8.f*p.highFloor || clipped()) return false;
         // Peak relative to [-24,-8] ms and [+32,+40] ms.
         for(int i : {0,1,2,3,4,14,15,16}) {
             const auto& q=ring[(head+i)%17];
@@ -157,6 +163,7 @@ class BeatMasks {
         return true;
     }
 public:
+    bool interruptedSince(uint32_t at)const{return spans[next].to>=at;}
     void cover(uint32_t from,uint32_t to){
         auto& last=spans[next];
         if(last.to && from<=last.to+frameMs){

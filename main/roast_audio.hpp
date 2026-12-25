@@ -1,5 +1,6 @@
 #pragma once
 #include "crack_monitor.hpp"
+#include "fc_pressure.hpp"
 #include <memory>
 #include <new>
 #include <cstdio>
@@ -12,7 +13,8 @@ constexpr uint32_t absent=UINT32_MAX;
 enum class Phase { Off, Armed, Recording, Closing, Saved, Error };
 struct Block {
     uint32_t ms, touches;
-    float bt;
+    float bt,ror;
+    int16_t pressurePa;
     uint8_t heat, fan, drum, filter;
     bool eligible;
     int16_t pcm[crack::frames];
@@ -86,6 +88,8 @@ struct State {
         Block& b=buf[head++%slots];b.ms=next;next+=crack::frameMs;
         b.bt=c.fresh(now)?c.temp:NAN;b.heat=c.heat;b.fan=c.fan;b.drum=c.drum;b.touches=touch;
         b.eligible=crack::window(c,now,true);b.filter=c.filter;
+        b.ror=c.fresh(now)?c.ror:NAN;
+        b.pressurePa=int16_t(crack::pressure.read(now,origin));
         for(int i=0;i<crack::frames;i++)b.pcm[i]=stereo[2*i];
     }
     bool pop(Block& b){

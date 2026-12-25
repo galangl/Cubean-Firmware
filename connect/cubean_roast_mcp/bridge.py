@@ -1,6 +1,8 @@
 """Bounded, revision-checked controls over Cubean's existing /ws protocol."""
 from __future__ import annotations
 import asyncio
+from .thermal import Thermal, calibration
+from . import first_crack
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -93,6 +95,7 @@ class Bridge:
         self._session: aiohttp.ClientSession | None = None
         self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._generation = 0
+        self.thermal = Thermal()
         self._interrupt = 0
         self._tickets: OrderedDict[str, Ticket] = OrderedDict()
         self._history: list[list] = []
@@ -254,6 +257,10 @@ class Bridge:
                     # Bad optical data must not interfere with the BT/control path.
                     state['roastSense'] = {'state': 'invalid'}
             self._history.extend(state["samples"])
+            try:
+                self.thermal.observe(state, time.monotonic(), self._generation)
+            except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError):
+                self.thermal = Thermal()
             return state
         except (BridgeError, asyncio.CancelledError):
             await self._disconnect()
@@ -279,7 +286,7 @@ class Bridge:
             assist = dict(assist, arc=raw)
         return {"ok": True, "connected": True, "observed_at": utc(), "firmware": self.version,
                 "connect_version": __version__, "arc_status": arc_summary,
-                "temperature_units": "C", "bt_c": data["BT"] if state["fresh"] else None,
+                "thermal_dynamics": self.thermal.report(), "temperature_units": "C", "bt_c": data["BT"] if state["fresh"] else None,
                 "ror_c_per_min": ror if state["fresh"] else None,
                 "fresh": state["fresh"], "running": state["running"], "elapsed_seconds": state.get("elapsed"),
                 "outputs": {"heat_percent": data["Heat"], "fan_percent": data["Fan"],
@@ -290,6 +297,7 @@ class Bridge:
                 "owner": str(state.get("owner", ""))[:64], "pid": state["pid"],
                 "automatic_control": state["autoControl"],
                 "roast_sense": roastsense.live(state),
+                "first_crack": first_crack.live(state),
                 "assist": assist, "batch": state.get("batch"),
                 "controller_id": self.identity, "boot_id": state.get("bootId"),
                 "events_seconds": dict(zip(EVENTS, state["events"])),
@@ -298,6 +306,15 @@ class Bridge:
                 "control_revision": state["controlRevision"],
                 "state_key": key, "state_key_valid_seconds": self.ticket_seconds,
                 "state_key_use": "One adjustment only. Read status again after a rejection, timeout, reconnect or screen/web edit."}
+
+    async def thermal_dynamics(self) -> dict:
+        async with self._lock:
+            state = await self._read()
+            detail = await self._profile_detail(state) if isinstance(state.get("assist"), dict) else {}
+            return {"ok": True, "observed_at": utc(), "firmware": self.version,
+                    "fresh": state["fresh"], "fault": state["fault"],
+                    "thermal_dynamics": self.thermal.report(trace=True),
+                    "calibration": calibration(detail)}
 
     async def status(self) -> dict:
         async with self._lock:

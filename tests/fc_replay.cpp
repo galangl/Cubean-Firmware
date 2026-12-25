@@ -2,8 +2,8 @@
 //   g++ -O2 -std=c++17 -I main tests/fc_replay.cpp main/vendor/pid_v1/PID_v1.cpp -o fc_replay
 //   ./fc_replay roast_12345678.wav roast_12345678_fc.csv
 // Build again with -I <older checkout>/main to compare two versions on the
-// same audio. BT, fan, drum and touches come from the CSV; filter changes are
-// not recorded there. Early prompts are dismissed as false alarms.
+// same audio. BT, fan, drum and touches come from the CSV. FC10 also logs filter changes.
+// Older CSVs keep the default filter. Early prompts are dismissed as false alarms.
 #include "crack_monitor.hpp"
 #include <cstdio>
 #include <cstring>
@@ -20,11 +20,13 @@ int main(int argc,char** argv){
     FILE* f=std::fopen(argv[2],"r");if(!f){std::perror(argv[2]);return 2;}
     std::vector<Row> rows;char line[256];uint32_t mark=0;
     while(std::fgets(line,sizeof line,f)){
-        char* c[8]{};int n=0;
-        for(char* p=line;p && n<8;){c[n++]=p;p=std::strchr(p,',');if(p)*p++=0;}
+        char* c[18]{};int n=0;
+        for(char* p=line;p && n<18;){c[n++]=p;p=std::strchr(p,',');if(p)*p++=0;}
         if(n<7 || line[0]<'0' || line[0]>'9')continue;
         Row r{uint32_t(std::strtoul(c[0],nullptr,10)),-1,NAN,0,0,0};
-        if(!std::strcmp(c[1],"SAMPLE")){r.kind=0;if(*c[2])r.bt=std::strtof(c[2],nullptr);r.fan=std::atoi(c[4]);r.drum=std::atoi(c[5]);}
+        if(!std::strcmp(c[1],"SAMPLE")){r.kind=0;if(*c[2])r.bt=std::strtof(c[2],nullptr);r.fan=std::atoi(c[4]);r.drum=std::atoi(c[5]);
+            if(n>=16)r.filter=std::atoi(c[15]);
+        }
         else if(!std::strcmp(c[1],"TOUCH"))r.kind=1;
         else if(!std::strcmp(c[1],"GAP")){r.kind=2;r.len=std::strtoul(c[6],nullptr,10);}
         else if(!std::strcmp(c[1],"MANUAL_FC"))mark=r.ms;

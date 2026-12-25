@@ -412,9 +412,11 @@ void showCrackPopup(uint64_t now){
  auto* bean=lv_image_create(crackPopup);lv_image_set_src(bean,crackedBeanImage());
  lv_obj_set_pos(bean,12,12);lv_obj_remove_flag(bean,LV_OBJ_FLAG_CLICKABLE);
  auto* title=text(crackPopup,crack::panel.reading.agreement?"FC? Both agree":"First crack?",148,16,370,28);
+ const auto evidence=crack::context(crack::panel,core,now,audioReady,crack::history.estimate(core));
+ auto* detail=text(crackPopup,crack::summary(evidence.support),148,58,370,16);
  auto* hint=text(crackPopup,"Tap FC START to mark it\nand start development timing.",148,88,370);
  auto* times=text(crackPopup,"",16,151,500,14);
- for(auto* label:{title,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
+ for(auto* label:{title,detail,hint,times})lv_obj_set_style_text_color(label,lv_color_hex(0x352003),0);
  auto first=crack::panel.reading.first/1000,alert=crack::panel.reading.alert/1000;
  lv_label_set_text_fmt(times,"%d pops  |  First %02u:%02u  |  Alert %02u:%02u",crack::panel.reading.heard(),first/60,first%60,alert/60,alert%60);
  auto* mark=button(crackPopup,"FC START",12,184,124,780);
@@ -470,7 +472,7 @@ void showCrack(uint64_t now) {
    testing?"Mic check":"Listening",r.level,r.silent?"No signal":r.clipped?"Clipping":r.ready?"Signal OK":"Settling");
  else lv_label_set_text(micLine,listening?"Preparing microphone...":!m.enabled?"Off. Check the mic with all outputs off.":
   core.events[FCs]>=0?"FC marked. Listening stopped.":"Noise from 0:15. Alerts from 2:00 and 170°C BT.");
- if(!testing)lv_label_set_text_fmt(micNote,"FC6 %s | %u batches | %s | %s",r.rawOnly?"raw":"hybrid",unsigned(crack::book.count),
+ if(!testing)lv_label_set_text_fmt(micNote,"FC10 %s | %u batches | %s | %s",r.rawOnly?"raw":"hybrid",unsigned(crack::book.count),
   crack::levelName(core.running?m.level:crack::book.choose()),!sdReady?"RAM only":crack::saveError?"SD error":crack::dirty?"Save pending":"SD");
  else lv_label_set_text(micNote,testing?"Speak near the screen. Watch the peak change. No audio is saved.":
   "Amber FC START shows the first pop in a group. Tap to mark the current time.");
@@ -1052,6 +1054,8 @@ void uiService(lv_timer_t*){
  if(xSemaphoreTake(coreMutex,0)==pdTRUE){
   const auto now=app_now();
   chute::serviceLoad(core.chuteAllowed(now),core.takeChuteRequest(now));
+  crack::pressure=chute::online() ? crack::Pressure{uint64_t(chute::seen),chute::latest.pa}
+                                   : crack::Pressure{};
   xSemaphoreGive(coreMutex);
  }
 #ifdef ESP_PLATFORM

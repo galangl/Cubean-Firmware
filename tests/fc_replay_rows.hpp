@@ -2,7 +2,7 @@
 #include "crack_monitor.hpp"
 #include <vector>
 
-struct Row{uint32_t ms;int kind;float bt;int fan,drum;uint32_t len;}; // 0 sample, 1 touch, 2 gap
+struct Row{uint32_t ms;int kind;float bt;int fan,drum;uint32_t len;int filter=0;}; // 0 sample, 1 touch, 2 gap
 struct ReplayRows {
     size_t next=0;
     uint32_t taps=0,skip=0,firstTouch=0;
@@ -15,6 +15,7 @@ struct ReplayRows {
             }else if(r.kind==2)skip=std::max(skip,r.ms+r.len);
             else{
                 core.fan=r.fan;core.drum=r.drum;
+                if(r.filter>=1 && r.filter<=5)core.filter=r.filter;
                 core.temp=r.bt; // A blank SAMPLE is NAN and immediately invalidates BT.
                 if(std::isfinite(r.bt))core.lastRx=now;
             }

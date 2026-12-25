@@ -12,7 +12,7 @@ namespace roast_audio {
 class Writer {
     FILE *wav=nullptr,*csv=nullptr;
     uint32_t ms=0, lastTouch=0, lastSample=0;
-    uint8_t heat=0,fan=0,drum=0;
+    uint8_t heat=0,fan=0,drum=0,filter=0;
     bool seen=false;
     uint64_t budget=0;
     std::unique_ptr<char[]> buffer;
@@ -93,7 +93,7 @@ public:
         wav=create(base+".wav");
         if(wav)csv=create(base+"_fc.csv");
         if(!opened() || setvbuf(wav,buffer.get(),_IOFBF,16384)!=0 || !header() ||
-           fprintf(csv,"ms,event,bt_c,heat_pct,fan_pct,drum,duration_ms,segment,mid,high,balance,crest,attack,decay,tail\n")<0){
+           fprintf(csv,"ms,event,bt_c,heat_pct,fan_pct,drum,duration_ms,segment,mid,high,balance,crest,attack,decay,tail,filter,ror_c_min,pressure_pa\n")<0){
             closeFile(wav);closeFile(csv);buffer.reset();return "Cannot create SD audio files";
         }
         event(0,"CHARGE");
@@ -107,10 +107,16 @@ public:
         if(!pad(b.ms) || fwrite(b.pcm,1,sizeof b.pcm,wav)!=sizeof b.pcm)return "Audio gap or SD write error";
         ms+=4;
         if(seen && lastTouch!=b.touches)event(b.ms,"TOUCH");
-        if(!seen || b.ms-lastSample>=250 || heat!=b.heat || fan!=b.fan || drum!=b.drum){
+        if(!seen || b.ms-lastSample>=250 || heat!=b.heat || fan!=b.fan || drum!=b.drum || filter!=b.filter){
             fprintf(csv,"%lu,SAMPLE,",(unsigned long)b.ms);
             if(std::isfinite(b.bt))fprintf(csv,"%.2f",double(b.bt));
-            fprintf(csv,",%u,%u,%u,0\n",unsigned(b.heat),unsigned(b.fan),unsigned(b.drum));
+            // Append only. Preserve the feature columns and short event/footer rows.
+            fprintf(csv,",%u,%u,%u,0,,,,,,,,,%u,",unsigned(b.heat),unsigned(b.fan),unsigned(b.drum),unsigned(b.filter));
+            if(std::isfinite(b.ror))fprintf(csv,"%.2f",double(b.ror));
+            fputc(',',csv);
+            if(b.pressurePa!=crack::Pressure::unknown)fprintf(csv,"%d",int(b.pressurePa));
+            fputc('\n',csv);
+            filter=b.filter;
             lastSample=b.ms;heat=b.heat;fan=b.fan;drum=b.drum;
         }
         lastTouch=b.touches;seen=true;

@@ -358,6 +358,8 @@ class ConnectionManager:
                 child.wait(timeout=3)
 
     def run(self, settings):
+        from .preheat_log import PreheatLog
+        preheat_log = PreheatLog(self.data)
         try:
             for port in (MCP_PORT, HEALTH_PORT, 8880):
                 if port_in_use(port):
@@ -421,6 +423,7 @@ class ConnectionManager:
                         tunnel = self.spawn(tunnel_command(self.root / 'bin/tunnel-client.exe', settings.tunnel_id), env=clean_env(self.secret))
                 try:
                     status = read_status()
+                    preheat_log.update(status)
                     self.emit('status', status)
                     lost_reads = 0 if status.get('ok') else lost_reads + 1
                 except (OSError, ValueError, KeyError, StopIteration, ConnectError):

@@ -95,6 +95,39 @@ int main(){
         assert(fast.s.value.alert && fast.s.value.alert<126100);
         Rig strict;strict.req.level=2;strict.pops=r.pops;strict.run(131000);assert(!strict.s.value.alert);
     }
+    {   // A genuine close pair survives the extra rhythm check. Strict stays quiet.
+        Rig r;r.req.level=0;r.pops={125000,125600};r.run(126000);
+        assert(!r.s.value.alert && !r.s.value.trial.at[0]);
+        r.run(126700);
+        assert(r.s.value.alert && r.s.value.sparseAlert && r.s.value.first<125100);
+        assert(r.s.value.trial.at[0]==r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+    }
+    for(bool jitter:{false,true}){ // A skipped middle tick can straddle the spacing cutoff.
+        Rig r;r.req.level=0;
+        r.pops={125000,jitter?125345u:125300u,jitter?125705u:125600u};r.run(128000);
+        assert(!r.s.value.alert);
+        for(auto at:r.s.value.trial.at)assert(!at);
+    }
+    for(int kind:{0,1,2}){ // A mask can make two fast ticks look like a wide pair.
+        Rig r;r.req.level=0;
+        for(uint32_t t=125000;t<132000;t+=300)r.pops.push_back(t);
+        r.run(125500);
+        if(kind==0)++r.touch;
+        if(kind==1)++r.req.drive;
+        if(kind==2){r.s.pause();r.t+=900;}
+        r.run(132000);assert(!r.s.value.alert);
+        for(auto at:r.s.value.trial.at)assert(!at);
+    }
+    for(uint32_t offset:{0u,1u,2u,3u}){
+        // Saturated edges and their tails are not valid pops in either framing.
+        Rig r;r.amp=30000;r.pops={125000+offset,125900+offset,127300+offset};
+        r.run(128000);assert(!r.s.value.alert && !r.s.value.pops);
+        for(auto at:r.s.value.trial.at)assert(!at);
+        // Quiet, unclipped pops must still work on the same stream.
+        r.amp=320;r.pops={128200,129100,130500};r.run(131000);
+        assert(r.s.value.alert && r.s.value.first>=128190);
+        for(auto at:r.s.value.trial.at)assert(at);
+    }
     for(int level:{1,2}){ // a drum beat, then the same beat with one tick lost
         Rig r;r.req.level=level;
         for(uint32_t t=123000;t<150000;t+=900)if(t!=123000+900*7)r.pops.push_back(t);
@@ -220,7 +253,8 @@ int main(){
                 Rig r=base;
                 for(uint32_t t=125000;t<129000;t+=period)r.pops.push_back(t);
                 r.run(125000+3*period+offset);++r.touch;r.run(129000);
-                assert(!r.s.value.alert && !r.s.value.trial.at[1] && !r.s.value.trial.at[2]);
+                assert(!r.s.value.alert);
+                for(auto at:r.s.value.trial.at)assert(!at);
             }
         }
     }

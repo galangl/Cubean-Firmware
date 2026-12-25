@@ -1,22 +1,43 @@
-# Cubean Connect 0.4.4 source update
+# Cubean Connect for Windows v0.4.7
 
-For Windows users with the matching 0.4.2 distribution, exit Connect while idle. Copy that distribution to a new folder and overlay this directory, retaining the original bin directory, icon and launcher. The old checksum files describe only the original distribution. Run CubeanConnect.exe from the new folder and check the title for 0.4.4. No settings or credentials are included. The following notes refer to the packaged release.
+## First crack on VIEWE S31 Full
 
-# Cubean Connect for Windows v0.4.4
+Connect 0.4.7 recognizes **0.11.15-fc10-viewe-full** and keeps FC9 and PRE1 support. It reads the existing status response. It adds no control commands and installs no firmware.
 
-A desktop launcher for the Cubean VIEWE S31 Full controller and its private ChatGPT tunnel. It uses the working Cubean MCP bridge, adds a connection window, and runs both background programs without terminal windows.
+If you have the Windows ZIP, exit Connect from the tray while idle. Extract the whole ZIP into a new folder and open CubeanConnect.exe. Check that the title shows 0.4.7. The GitHub source directory omits the executable, icon and tunnel binaries. To test from source, overlay this directory on a separate copy of the 0.4.6 distribution. The old checksum files describe only the original distribution.
 
-## Firmware compatibility in 0.4.4
+During a roast, the desktop shows the latest detector status and a short explanation when pops are present. **Possible first crack** means the S31 has an advisory prompt. Listen and decide on the S31 or its dashboard. Mark FC START when you hear onset. Use False Alarm for a mistaken alert or Dismiss to discard the prompt without treating it as a false-alarm label. The desktop refreshes about every eight seconds, so it can lag or miss a short event.
 
-Connect recognizes VIEWE Full 0.11.10-stune1 through stune4, 0.11.9-fc6 and fc6-web1, 0.11.11-fc7 0.11.12-fc8 and 0.11.13-stune4-fc9. Earlier supported builds remain recognized. This update changes version recognition only. Run sTune on the controller. Update Connect with the roaster idle.
+Ask Cubean Roast Control, “What first-crack evidence is the screen seeing?” The existing `get_roast_status` response includes `first_crack`. Only `events_seconds.FC_START` records the mark. A value of −1 means unmarked.
 
-To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.4** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
+- A candidate can include `first_pop_ms`, `alert_ms`, `pop_count` and `paths_agree`. Times are milliseconds after charge. The audio evidence is frozen while the prompt is pending. The meter percentage describes evidence strength and cannot be read as a probability.
+- When available, `first_crack.context` includes current BT, RoR and its 15-second change, time after dry end, heat and fan settings, drum command (0 or 2), filter setting, and time since a drive change. These readings can change while the prompt is open. The context also reports mic level, pops, the required count and a brief interpretation.
+- `typical_minus_bt_c` is the historical reference temperature minus current BT. A positive gap means the beans are below that reference. The reference depends on earlier manual marks. It cannot confirm that a pop was first crack.
+- `pressure_pa` is signed differential pressure from the paired chute sensor. It does not establish airflow. `agtron`, `optical_rate` and `optical_crack_signal` come from a live RoastSense meter. Its crack signal is an instrument reading, distinct from the microphone pop count.
+- Missing sensors and unsupported fields are omitted. Older releases may return only status, a meter and candidate details. If the firmware supplies no detector data, the bridge reports `not_reported`. There is no cached advisory fallback across reads.
+
+## Predictive preheat on S31 PRE1
+
+With Cubean PID selected, open Preheat on the touchscreen and tap the mode button until it reads Predictive. This experimental mode must be selected locally. Connect does not start it. CHARGE retains the current heat and switches to manual. The S3 chute can move on CHARGE.
+
+Connect reports the current stage, filtered rise in °C/min and the estimated additional rise in °C. The estimate is a controller forecast. The observed peak is measured separately and may miss changes between samples. The controller's coast stage can still apply heat. The observed_coast metric requires a zero heater command.
+
+In preheat.json, predictive_rows aligns one-to-one with rows for Predictive runs. Changing mode starts a new trace. Copy the file before another run. Previous firmware still supports basic observations.
+
+## Thermal observations
+
+1. Refresh your ChatGPT connection if get_thermal_dynamics is missing.
+2. Keep Connect open before and during an ordinary supervised preheat. Ask Cubean Roast Control to read thermal dynamics. get_roast_status includes recent trends even if the tool list has not refreshed. get_thermal_dynamics adds up to 901 observations and available calibration diagnostics. No new control commands or automatic gain changes.
+3. For an offline comparison, open Preheat_Lab.html from the Windows package and load %LOCALAPPDATA%\CubeanConnect\preheat.json in its file picker. The desktop replaces that local file on each successful preheat observation. Copy it before the next preheat to retain a run. Check the file timestamp if the folder was unavailable or Connect disconnected. No credentials are stored there.
+4. Compare the dots with the three simulated curves. Time zero is the first retained reading. Only the first 15 minutes are plotted. Match the starting temperature and use the closest available gain, lag and time constant only if you have a verified model at comparable conditions. The simulator target is fixed at 200°C. It cannot send commands.
+
+Desktop readings are usually about eight seconds apart. This can miss short delays, changes and peaks. A 30 or 60 second slope needs four readings spanning at least 65% of the window. Coast is measured from the first observed zero heat after a positive setting with unchanged fan and drum until another command change. A peak at the latest sample may still rise. MCP history resets on phase, session, target, calibration run or connection changes, invalid readings and gaps over 25 seconds. A verified empty-drum model does not establish loaded behavior. Heating and cooling are different experiments.
+
+To update, **Exit** the previous Connect from the Windows system tray, extract this entire ZIP into a new folder, open **CubeanConnect.exe** there and confirm **0.4.7** in the title. Click **Connect** using the existing screen address and saved connection settings. Refresh the desktop shortcut through **Add desktop shortcut**. Existing history, tunnel settings and stored credentials continue to use the same per-user locations.
 
 ## Adaptive Roast Control
 
 Read [ARC.md](ARC.md) before the first test. Exit the previous tray instance, extract this ZIP into a new folder and launch CubeanConnect.exe. Connect to the same VIEWE. **Learning review → Review roast → Replay 30 s forecasts** works with existing history. Live ARC control needs VIEWE Full 0.10.0 and a separately reviewed model and profile. Observer is the default.
-
-![30-second trend replay using the 200 g Antigua recording](docs/arc/antigua.png)
 
 **[Using ARC through ChatGPT](CHATGPT_ARC.md)** covers the one-time plugin refresh, an output-free check, examples and manual overrides. Use `get_roast_guidance` for a snapshot of current and forecast errors. `get_arc_evidence` checks a saved recording. `load_arc_model` and `unload_arc_model` manage the S31's temporary model. `review_arc_profile` checks the actual staged plan and mode. Only a separate, explicitly requested `start_arc_profile` begins supervised predictive operation. The existing S31 dashboard workflow remains available.
 
@@ -100,7 +121,7 @@ The app reconnects after ordinary network interruptions without replaying adjust
 
 ## Validation and limitations
 
-See `docs/VALIDATION.md` and `docs/test-results.txt`. The Windows GUI executable is built for x64 Windows 10/11. This is an unsigned development build. Its companion code and loopback integrations were tested on Linux; native Windows Credential Manager, tray, startup and executable launch still require verification on the Windows PC. No firmware flash or physical roast adjustment was performed for this desktop release.
+The Windows GUI executable is built for x64 Windows 10/11. This is an unsigned development build. Its companion code and loopback integrations were tested on Linux; native Windows Credential Manager, tray, startup and executable launch still require verification on the Windows PC. No firmware flash or physical roast adjustment was performed for this desktop release.
 
 Existing 0.9.2 history imports still work. RoastSense requires screen version 0.9.3 or newer. The MCP calibration interface is unchanged from 0.2.0. Use the 0.10.0 screen or its own web page for supervised calibration, confirmation and the complete calibration export.
 

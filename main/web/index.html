@@ -104,6 +104,8 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 #fcPercent{font-size:20px;margin-left:5px}
 #fcPhase{font-size:14px;flex:1;white-space:nowrap}
 #fcEta{font-size:15px;white-space:nowrap}
+#fcLive{font-size:13px;line-height:1.55;margin-top:8px;overflow-wrap:anywhere}
+#fcSupport{display:block;color:var(--text);font-weight:700}
 #fcTrack{height:12px;border-radius:var(--radius);overflow:hidden;background:var(--line);margin:8px 0}
 #fcFill{height:100%;border-radius:inherit;transition:width .3s ease-out}
 .fc-caption{font-size:12px;opacity:.83}
@@ -135,6 +137,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
  <div class="fc-meter-head"><strong>First crack <span id="fcPercent"></span></strong><span id="fcPhase"></span><b id="fcEta"></b></div>
  <div role="meter" id="fcTrack" aria-label="First crack evidence score" aria-valuemin="0" aria-valuemax="100"><div id="fcFill"></div></div>
  <div class="fc-caption"><span>Evidence score · not a probability</span><span id="fcBasis"></span></div>
+ <div id="fcLive" hidden><strong id="fcSupport"></strong><div id="fcThermal"></div><div id="fcAcoustic"></div><div id="fcAux"></div></div>
 </div><div id="meterStrip" hidden style="border-top:1px solid var(--line);padding:12px 0;line-height:1.65;overflow-wrap:anywhere"><strong id="meterHead"></strong><div id="meterStats" class="sub"></div></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0"><button type="button" id="decoderCSV" disabled>Download decoder CSV</button><span class="sub" id="decoderInfo"></span><span class="sub" role="status" id="decoderProgress"></span></div><div class="sub" id="graphHint">Press Charge to start recording.</div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div><section class="drop-zone" data-zone="bottom" aria-label="Bottom layout area"><div class="zone-title">Bottom area</div><div class="zone-contents"><article class="card layout-module " data-module="milestones"><div class="marks" id="marks"><button id="preheat"><span id="heatAction">PREHEAT</span><small id="preheatStatus">Set temperature</small></button></div></article></div><button type="button" class="zone-target" disabled>Select a section or drag it here</button></section></div>
 <p id="roastAssistLine" class="auto-status"></p><div class="actions"><button onclick="tab('assist')">Roast Assist · profile / calibration</button></div><div class="notice" id="notice">Connecting…</div><p class="sub" id="controlHint">Screen and web controls work together.</p></section>
 <section id="assist" role="tabpanel" hidden>
@@ -622,6 +625,34 @@ function replyToCrack(accept){
 $('#fcConfirm').onclick=()=>replyToCrack(true);
 $('#fcFalse').onclick=()=>replyToCrack('falseAlarm');
 $('#fcDismiss').onclick=()=>replyToCrack(false);
+// The candidate's audio snapshot stays fixed. All other values describe the
+// current roast and disappear as soon as the source becomes unavailable.
+function paintCrackContext(x,pending,fahrenheit){
+ const wrap=$('#fcLive');
+ wrap.hidden=!x;
+ if(!x)return;
+ const reasons={near_typical:'Near your usual FC temperature',early_for_history:'Below your usual FC temperature',
+  above_typical:'Above your usual FC temperature',unstable_ror:'RoR outside estimate range',
+  drive_change:'Recent fan, drum or filter change',check_mic:'Check microphone level',
+  audio_only:'Audio only',collecting:'Listening for a pattern'};
+ const ok=Number.isFinite,scale=fahrenheit?1.8:1,unit=fahrenheit?'°F':'°C';
+ const thermal=[],mic=[],aux=[];
+ if(ok(x.btC))thermal.push('BT '+(x.btC*scale+(fahrenheit?32:0)).toFixed(1)+unit);
+ if(ok(x.rorCMin))thermal.push('RoR '+(x.rorCMin*scale).toFixed(1)+unit+'/min');
+ if(ok(x.rorChangeCMin))thermal.push('15 s change '+(x.rorChangeCMin>0?'+':'')+(x.rorChangeCMin*scale).toFixed(1)+unit+'/min');
+ if(ok(x.sinceDrySec))thermal.push(time(x.sinceDrySec)+' since dry end');
+ if(ok(x.pops))mic.push(pending?x.pops+' pops at prompt':x.pops+' pops in 10 s');
+ if(!pending && ok(x.requiredPops))mic.push('Cluster target '+x.requiredPops);
+ if(ok(x.levelDbfs))mic.push((pending?'Prompt mic ':'Mic ')+x.levelDbfs+' dBFS');
+ if(x.settling)mic.push('Settling after control change');
+ if(ok(x.pressurePa))aux.push('Differential pressure '+x.pressurePa+' Pa');
+ if(ok(x.agtron))aux.push('Agtron '+x.agtron.toFixed(1));
+ if(ok(x.opticalCrack))aux.push('RoastSense crack signal '+x.opticalCrack);
+ putText('#fcSupport',reasons[x.support]||'');
+ putText('#fcThermal',thermal.join(' · '));
+ putText('#fcAcoustic',mic.join(' · '));
+ putText('#fcAux',aux.join(' · '));
+}
 function paintCrackMeter(live){
  const meter=state?.firstCrack?.meter,wrap=$('#fcGauge');
  wrap.hidden=!live || !meter || state.firstCrack.status==='off';
@@ -646,6 +677,7 @@ function paintCrackMeter(live){
  }else if(timing==='No match yet')info='Mark FC and DROP on a similar batch to learn its temperature.';
  else if(timing==='Wide spread')info='FC varied across '+samples+' roasts.';
  $('#fcBasis').textContent=info;
+ paintCrackContext(state.firstCrack.context,state.firstCrack.status==='candidate',state.fahrenheit);
 }
 function updateCrack(live,available){
  paintCrackMeter(live);
@@ -673,6 +705,7 @@ function updateCrack(live,available){
  if(banner.dataset.key!==fc.key){
   banner.dataset.key=fc.key;
   $('#fcTimes').textContent=(fc.agreement?'Both paths agree':'Raw audio')+' · '+fc.popCount+' pops · First '+time(fc.firstMs/1000)+' · Alert '+time(fc.alertMs/1000);
+  if(fc.context && $('#fcSupport').textContent)$('#fcTimes').textContent+=' · When shown — '+$('#fcSupport').textContent;
  }
  // Keep this ID across transient disconnects and missed polls.
  if(fcSeen!==fc.key){fcSeen=fc.key;fcRing()}

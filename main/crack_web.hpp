@@ -1,8 +1,48 @@
 #pragma once
-#include "crack_gauge.hpp"
+#include "fc_context.hpp"
+#include "roastsense.hpp"
 #include "cJSON.h"
 
 namespace crack {
+// Optional optical evidence from the same fresh BLE snapshot the dashboard uses.
+// Crack is a device signal with no calibrated count or cut-off.
+inline void opticalContext(cJSON* state,const rsp::View& view){
+    if(view.testing || std::strcmp(view.state,"live") || !view.reading.valid())return;
+    auto* fc=cJSON_GetObjectItemCaseSensitive(state,"firstCrack");
+    auto* j=cJSON_GetObjectItemCaseSensitive(fc,"context");
+    if(!j)return;
+    cJSON_AddNumberToObject(j,"agtron",view.reading.ag10/10.);
+    cJSON_AddNumberToObject(j,"opticalRate",view.reading.rate10/10.);
+    cJSON_AddNumberToObject(j,"opticalCrack",view.reading.crack);
+}
+inline void webContext(cJSON* fc,const Panel& mic,const cubean::Core& c,uint64_t now,
+                       bool audioReady,const Gauge& g,const char* status){
+    const auto& ref=g.reference;
+    auto x=context(mic,c,now,audioReady,ref);
+    if(!x.valid)return;
+    auto* j=cJSON_AddObjectToObject(fc,"context");
+    if(!j)return;
+    auto num=[j](const char* key,double v){
+        if(std::isfinite(v))cJSON_AddNumberToObject(j,key,std::round(v*100.)/100.);
+    };
+    num("elapsedSec",c.elapsed(now));
+    num("btC",c.temp);num("rorCMin",c.ror);num("rorChangeCMin",x.rorChange);
+    if(x.sinceDry>=0)num("sinceDrySec",x.sinceDry);
+    num("heatPct",c.heat);num("fanPct",c.fan);num("drum",c.drum);num("filter",c.filter);
+    if(x.driveAge>=0)num("driveAgeMs",x.driveAge);
+    cJSON_AddBoolToObject(j,"settling",x.settling);
+    int pa=pressure.read(now,c.started);
+    if(pa!=Pressure::unknown)num("pressurePa",pa);
+    num("samples",ref.count);
+    if(ref.bt>0){num("typicalC",ref.bt);num("gapC",ref.bt-c.temp);}
+    cJSON_AddStringToObject(j,"timing",g.timing);
+    cJSON_AddStringToObject(j,"support",x.support);
+    cJSON_AddStringToObject(j,"audio",status);
+    if(x.hasAudio){
+        num("levelDbfs",mic.reading.level);
+        num("pops",x.pops);num("requiredPops",x.required);
+    }
+}
 // Called under coreMutex. No audio or learned-profile data crosses the socket.
 inline std::string alertKey(const Panel& mic,const char* boot) {
     char key[56]{};
@@ -34,6 +74,7 @@ inline void webStatus(cJSON* state,const Panel& mic,const cubean::Core& c,
         if(g.reference.bt>0)cJSON_AddNumberToObject(meter,"typicalC",g.reference.bt);
         if(g.reference.general)cJSON_AddBoolToObject(meter,"unnamed",true);
     }
+    webContext(j,mic,c,now,audioReady,g,status);
     cJSON_AddBoolToObject(j,"rawOnly",r.rawOnly);
     if(!pending)return;
     cJSON_AddBoolToObject(j,"agreement",r.agreement);

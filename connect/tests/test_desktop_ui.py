@@ -78,7 +78,7 @@ def test_settings_paste_replaces_key_and_stays_masked(ui):
 
 
 def test_arc_status_is_versioned_and_clears(ui):
-    assert '0.4.4' in ui.root.title()
+    assert '0.4.7' in ui.root.title()
     ui.root.geometry('820x660')
     packet=dict(ok=True,fresh=True,running=True,bt_c=185.5,firmware='0.10.0-viewe-full',outputs={},
                 arc_status=dict(available=True,mode='hybrid',profile_state='running',predictive_profile_running=True,

@@ -27,6 +27,47 @@ AMBER = '#f0c578'
 RED = '#f29393'
 
 
+def first_crack_label(data):
+    """Show the latest poll only. A microphone prompt never changes the timer."""
+    if not data.get('ok') or not data.get('running'):
+        return '', MUTED
+    mark = (data.get('events_seconds') or {}).get('FC_START', -1)
+    if type(mark) is int and mark >= 0:
+        return f'First crack marked at {mark//60:02}:{mark%60:02}', GREEN
+    if not data.get('fresh') or data.get('fault') or data.get('updating'):
+        return '', MUTED
+    info = data.get('first_crack') or {}
+    status = info.get('status')
+    if status in (None, 'not_reported'):
+        return '', MUTED
+    context = info.get('context') or {}
+    notes = {'near_typical': 'Near typical BT', 'early_for_history': 'Below typical BT',
+             'above_typical': 'Above typical BT', 'unstable_ror': 'Check RoR',
+             'drive_change': 'Drive changed', 'check_mic': 'Check mic',
+             'audio_only': 'Audio only'}
+    prompt = status == 'candidate'
+    label = {'candidate': 'Possible first crack', 'quiet': 'Mic quiet',
+             'clipping': 'Mic clipping', 'unavailable': 'Mic unavailable',
+             'armed': 'Armed', 'listening': 'Listening', 'settling': 'Settling',
+             'off': 'Off', 'paused': 'Paused'}.get(status, 'Unavailable')
+    parts = [label if prompt else 'First crack  ·  ' + label]
+    count = info.get('pop_count') if prompt else context.get('pops')
+    if type(count) is int and count > 0:
+        parts.append(f'{count} pop' if count == 1 else f'{count} pops')
+    note = notes.get(context.get('support'))
+    if note:
+        parts.append(note)
+    if prompt:
+        alert_ms = info.get('alert_ms')
+        if type(alert_ms) is int:
+            seconds = alert_ms // 1000
+            parts.append(f'Alert {seconds//60:02}:{seconds%60:02}')
+        parts.append('Check S31')
+    elif status == 'listening' and info.get('sensitivity'):
+        parts.append(info['sensitivity'])
+    return '  ·  '.join(parts), AMBER if prompt or status in ('quiet', 'clipping', 'unavailable') else MUTED
+
+
 def arc_label(data):
     if not data.get('ok'):
         return 'Waiting for a fresh screen connection.'
@@ -117,7 +158,7 @@ class Desktop:
         self.arc_line = ttk.Label(top, text='Connect your roaster screen and ChatGPT.', style='Muted.TLabel')
         self.arc_line.pack(anchor='w')
         cards = ttk.Frame(body)
-        cards.pack(fill='x', pady=(25, 20))
+        cards.pack(fill='x', pady=(19, 16))
         self.cards = {}
         for col, (name, heading) in enumerate((('screen', 'SCREEN'), ('temperature', 'TEMPERATURE'), ('tunnel', 'CHATGPT TUNNEL'))):
             cards.columnconfigure(col, weight=1, uniform='cards')
@@ -150,9 +191,11 @@ class Desktop:
         self.connect_button.pack(side='left')
         ttk.Button(actions, text='Open roast dashboard', command=self.open_dashboard).pack(side='left', padx=10)
         ttk.Button(actions, text='Open ChatGPT', command=lambda: webbrowser.open('https://chatgpt.com/')).pack(side='left')
-        ttk.Separator(body).pack(fill='x', pady=(24, 15))
+        ttk.Separator(body).pack(fill='x', pady=(16, 11))
         self.roast = ttk.Label(body, text='Live readings appear here after connecting.', style='Muted.TLabel')
         self.roast.pack(anchor='w')
+        self.crack_line = ttk.Label(body, text='', style='Muted.TLabel')
+        self.crack_line.pack(anchor='w', pady=(3, 0))
         ttk.Label(body, text='Disconnect closes this connection. Roast controls continue on the screen.', style='Muted.TLabel').pack(anchor='w', pady=(8, 0))
         footer = ttk.Frame(body)
         footer.pack(side='bottom', fill='x', pady=(15, 0))
@@ -385,6 +428,7 @@ class Desktop:
                     self.busy(False)
                     self.last_status = {}
                     self.arc_line.configure(text='Connect your roaster screen and ChatGPT.')
+                    self.crack_line.configure(text='')
                     for name in self.cards:
                         self.card(name, 'Disconnected', 'Click Connect to check', 'idle')
                     self.roast.configure(text='No current readings. Roast controls continue on the screen.')
@@ -393,6 +437,8 @@ class Desktop:
                 elif kind == 'status':
                     self.last_status = data
                     self.arc_line.configure(text=arc_label(data))
+                    label, color = first_crack_label(data)
+                    self.crack_line.configure(text=label, foreground=color)
                     if data.get('ok'):
                         version = data.get('firmware','').removesuffix('-viewe-full')
                         self.card('screen', 'Connected', '  ·  '.join(filter(None, [self.settings.controller_id,version])), 'good')

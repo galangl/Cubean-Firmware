@@ -25,7 +25,8 @@ inline Gauge gauge(const Panel& mic,const cubean::Core& c,uint64_t now,bool audi
     if(!c.fresh(now)){g.stage="Waiting for BT";g.timing="No live BT";return g;}
     if(mic.suggested(c,now)){
         g.percent=mic.reading.agreement?100:90;
-        g.pops=mic.reading.sparseAlert?2:3;
+        g.pops=mic.reading.heard();
+        g.reference=past.estimate(c);
         g.stage=mic.reading.agreement?"Both paths agree":"Possible FC";
         g.timing="Confirm FC";return g;
     }

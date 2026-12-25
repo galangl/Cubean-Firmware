@@ -37,8 +37,17 @@ const server=http.createServer((q,r)=>{
   state.roastSense.state='live';state.roastSense.reconnecting=false;
   await page.getByText('RoastSense · Agtron 74.8',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>meterCurve),[[1,74.8],[2,74.8],[3,null],[4,74.8],[5,74.8],[6,74.8]]);
+  state.firstCrack={status:'listening',sensitivity:'Standard',batches:4,
+   meter:{stage:'Multiple pops',percent:65,timing:'Estimated',etaSeconds:20,samples:4,typicalC:191},
+   context:{btC:190,rorCMin:6,rorChangeCMin:-0.5,support:'near_typical',pops:2,requiredPops:5,
+    levelDbfs:-23,pressurePa:-50,agtron:74.8,opticalCrack:9}};
+  await page.locator('#fcLive').waitFor();
+  assert((await page.innerText('#fcLive')).includes('Cluster target 5'));
+  assert((await page.innerText('#fcAux')).includes('pressure -50 Pa'));
   await page.setViewportSize({width:390,height:844});
   assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  delete state.firstCrack.context;
+  await page.locator('#fcLive').waitFor({state:'hidden'});
   state.session++;samples=[];state.roastSense.state='ready';
   await page.getByText('RoastSense · Ready for CHARGE',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>meterCurve.length),0);

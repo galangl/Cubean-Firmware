@@ -81,13 +81,14 @@ struct Panel {
     }
     bool enabled=false;
     bool trackingDrive=false;
+    uint64_t driveChanged=0;
     uint8_t fan=0, drum=0, filter=0;
     uint64_t checkUntil=0;
     uint32_t revision=0, session=0, drive=0;
     Reading reading{};
     int error=0;
     void clear() {
-        ++revision; reading={}; checkUntil=0; error=0; trackingDrive=false;
+        ++revision; reading={}; checkUntil=0; error=0; trackingDrive=false; driveChanged=0;
     }
     void toggle() { clear(); enabled=!enabled; }
     void check(const cubean::Core& c,uint64_t now) {
@@ -106,8 +107,11 @@ struct Panel {
     // past the mark at which Trial::loss stops accepting them. Otherwise the
     // slower setting looks as though it missed every roast the faster one caught.
     bool scoring(const cubean::Core& c,uint64_t now) const {
-        return reading.alert && !excluded && !(batch.at[0] && batch.at[1] && batch.at[2]) &&
-               (c.events[cubean::FCs]<0 || (batch.mark && now<c.started+batch.mark+4000));
+        if(excluded || (batch.at[0] && batch.at[1] && batch.at[2]))return false;
+        if(c.events[cubean::FCs]<0)return reading.alert!=0;
+        // A manual mark can precede every detector. Keep the same bounded
+        // scoring grace with recording off. No prompt can follow the mark.
+        return batch.mark && now<c.started+batch.mark+4000;
     }
     bool listening(const cubean::Core& c,uint64_t now,bool review) const {
         return window(c,now,review || scoring(c,now));
@@ -130,6 +134,7 @@ struct Panel {
         // Accumulate small fan changes so a one-point trim doesn't continually
         // restart detection. This also covers commands from HiBean and ARC.
         if(!trackingDrive || std::abs(int(c.fan)-fan)>=5 || drum!=c.drum || filter!=c.filter) {
+            if(trackingDrive)driveChanged=now;
             trackingDrive=true;
             ++drive;
             fan=c.fan; drum=c.drum; filter=c.filter;
@@ -145,6 +150,8 @@ struct Panel {
                 for(int i=0;i<3;i++)if(!batch.at[i])batch.at[i]=data.trial.at[i];
             }
             // The prompt on screen is keyed to this alert. Do not replace it.
+            // Preserve post-mark comparisons for the SD log. suggested()
+            // checks the event table and cannot prompt after a manual mark.
             if(!reading.alert)reading=data;
         }
     }
@@ -155,6 +162,7 @@ inline Panel panel;
 // peaks on the same stream, including one strong high band.
 // No link to heat, event marking, stored examples, or a particular roast time.
 struct SparsePair {
+    static constexpr uint32_t spacing=350;
     uint32_t previous=0;
     bool strong=false;
     struct Found { uint32_t first=0, second=0; };
@@ -166,7 +174,7 @@ struct SparsePair {
         return true;
     }
     Found hear(uint32_t at,bool clearHigh){
-        if(previous && at<previous+350) return {};
+        if(previous && at<previous+spacing) return {};
         Found pair;
         if(previous && at-previous<=groupMs && (strong||clearHigh))pair={previous,at};
         previous=at; strong=clearHigh;
@@ -193,6 +201,13 @@ class PairGate {
         return std::min(interval(pair),maxWait)+Detector::delayMs+frameMs;
     }
 public:
+    // A pair only one or two sparse spacings apart can be every other
+    // tick. A control change can also hide ticks between wider pairs.
+    // In either case Sensitive shares Standard's beat check.
+    bool immediate(uint32_t at,const BeatMasks& masks)const{
+        return held.second==at && held.second-held.first>2*SparsePair::spacing &&
+               !masks.interruptedSince(held.first);
+    }
     // Restart even if a late tap restored a pair past its old deadline.
     void defer(uint32_t now){
         if(held.second)due=std::max(due,now+wait(held));
@@ -200,13 +215,16 @@ public:
     SparsePair::Found hear(uint32_t at,const SparsePair::Found& pair,const BeatMasks& masks,
                            const Background& knocks){
         expire(at);
-        if(held.second && at>=held.second+350){
+        if(held.second && at>=held.second+SparsePair::spacing){
             if(masks.steady(held.first,held.second,at) || knocks.steadySince(held.first,at,masks)){
                 held={};muted=at+groupMs;
             }
             else {auto ready=held;held={};return ready;}
         }
         if(pair.second && at>=muted){
+            // The sparse path can skip the middle tick. Count it even
+            // when the machine stops before a fourth sound.
+            if(knocks.steadySince(pair.first,at,masks)){muted=at+groupMs;return {};}
             held=pair;
             due=pair.second+wait(pair);
         }
@@ -345,13 +363,14 @@ class Stream {
         priorGate=gate;
         if(req.level<2)value.lastPop=now;
         if(pair.second && knocking(pair.first))pair={};
-        advise(0,pair,end,now,req.level);
         // An irregular third hit can confirm a pair even when it passes
         // only the broadband path. A later touch must retract that hit.
-        advise(1,gate.hear(at,pair,masks,pairKnocks),end,now,req.level,at);
+        const auto ready=gate.hear(at,pair,masks,pairKnocks);
+        // Check only a pair the gate just accepted, after the rhythm veto.
+        if(gate.immediate(at,masks))advise(0,pair,end,now,req.level);
+        for(int i:{0,1})advise(i,ready,end,now,req.level,at);
     }
-    // Sensitive takes a pair immediately, Standard after PairGate. Strict
-    // always needs a cluster.
+    // Strict always needs a cluster.
     void advise(int i,const SparsePair::Found& pair,uint32_t end,uint64_t now,int level,
                 uint32_t confirmingHit=0){
         auto& e=tracks[i].evidence;
@@ -459,7 +478,7 @@ public:
             if(armed && time>=startGate){
                 const auto waited=gate.capped()?guardMs:0;
                 const auto ready=gate.poll(time,waited);
-                if(ready.second)advise(1,ready,time-waited,now-waited,req.level);
+                if(ready.second)for(int i:{0,1})advise(i,ready,time-waited,now-waited,req.level);
             }
             value.needed=Background::required(tracks[req.level].knocks.expected());
             // Report a trial only after the guard below, so that a tap cannot
