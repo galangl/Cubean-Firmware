@@ -39,6 +39,8 @@ jobs:
       - name: Check FC10 and browser compatibility on loopback
         working-directory: connect
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-tk
           python3 -m venv "$RUNNER_TEMP/venv"
           source "$RUNNER_TEMP/venv/bin/activate"
           python -m pip install -q -r requirements-test.txt playwright
