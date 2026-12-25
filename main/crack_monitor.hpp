@@ -7,9 +7,21 @@
 
 namespace crack {
 
-// UI and audio worker exchange small snapshots under coreMutex. The touch
-// callback only posts a counter; no control task waits for microphone I/O.
-inline std::atomic<uint32_t> touches{0};
+// Latch the first poll until the audio worker reads it. Repeated polls
+// during a cue must not overwrite the time of a simultaneous tap.
+struct TouchLatch {
+    std::atomic<uint32_t> pending{0};
+    void post(uint32_t now){
+        uint32_t empty=0;
+        pending.compare_exchange_strong(empty,now?now:1,std::memory_order_relaxed);
+    }
+    uint32_t take(){return pending.exchange(0,std::memory_order_relaxed);}
+};
+inline TouchLatch touches;
+struct InputTiming {
+    uint32_t firstTouch=0; // low 32 bits of app_now(), zero if unavailable
+    bool drained=false;    // recorded PCM has already skipped the DMA tail
+};
 
 enum class Mode { Idle, Check, Roast };
 struct Request {
@@ -374,7 +386,7 @@ public:
     // stale DMA after a pause, touch vibrations, queued speaker echoes
     // and gaps by masking them. Earlier pops stay in the cluster: people
     // adjust heat and fan most just when first crack is beginning.
-    bool input(const Request& req, uint64_t now, uint32_t touch, const int16_t* samples) {
+    bool input(const Request& req, uint64_t now, uint32_t touch, const int16_t* samples, InputTiming timing={}) {
         if(req.mode==Mode::Idle) { interrupt(); return false; }
         const bool same=req.mode==running.mode && req.session==running.session &&
                         req.revision==running.revision && req.origin==running.origin;
@@ -385,13 +397,19 @@ public:
                 session=req.session;origin=req.origin;
             }
             interrupt();
-            running=req;finger=touch;resume=now+350;nextMeter=resume+200;
+            running=req;finger=touch;resume=timing.drained?now:now+350;nextMeter=resume+200;
         }else if(now<lastRead || now-lastRead>150){
             // Missing audio. Drain stale DMA and settle, as after a restart,
             // but a gap does not make the pops before it untrue.
-            if(finger!=touch)retract(time);
+            if(finger!=touch){
+                // Unsigned subtraction handles device uptime wrapping at 2^32 ms.
+                const auto age=uint32_t(now)-timing.firstTouch;
+                const auto at=timing.firstTouch && now>=req.origin && age<=now-req.origin
+                    ?uint32_t(now-req.origin-age):time;
+                retract(std::max(time,at));
+            }
             relearn();split={};carry={};
-            finger=touch;resume=now+350;
+            finger=touch;resume=timing.drained?now:now+350;
         }else{
             // Mask a tap, including the time just before it was polled. A tap
             // on a fan or drum control changes both of these at once.

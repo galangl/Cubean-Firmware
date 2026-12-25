@@ -1,3 +1,4 @@
+#include "fc_replay_rows.hpp"
 // Rules the first-crack path must keep. Synthetic impulses, not roast audio.
 #include "../main/crack_monitor.hpp"
 #include "../main/crack_gauge.hpp"
@@ -9,7 +10,7 @@ using namespace crack;
 struct Rig{
     Stream s;Request req{Mode::Roast,1,1,0,true,1};
     std::mt19937 rng{7};std::normal_distribution<float> n{0,1};
-    uint32_t t=120000,touch=0;
+    uint32_t t=120000,touch=0,firstTouch=0;
     int16_t pcm[2*frames]{};
     std::vector<uint32_t> pops;
     float amp=9000;
@@ -24,12 +25,51 @@ struct Rig{
                 }
                 pcm[2*i]=int16_t(std::clamp(x,-32767.f,32767.f));
             }
-            s.input(req,t,touch,pcm);
+            s.input(req,t,touch,pcm,{firstTouch});firstTouch=0;
         }
     }
 };
 int main(){
     static_assert(Detector::delayMs==40);
+    for(uint32_t tap:{126000u,126700u}){
+        Rig r;r.req.level=2;r.pops={125000,125900,130600};r.run(126000);
+        r.s.pause();r.t+=900;
+        TouchLatch latch;latch.post(tap);latch.post(126850);
+        r.firstTouch=latch.take();++r.touch;
+        assert(r.firstTouch==tap && !latch.take());
+        r.run(131000);
+        if(tap==126000)assert(!r.s.value.alert);
+        else assert(r.s.value.alert && r.s.value.first<125100 && r.s.value.heard()==3);
+    }
+    {   // A 500 ms outage plus 352 ms drain on a 4 ms block grid.
+        Rig live;live.pops={127752,128652};
+        Stream replay;ReplayRows csv;cubean::Core core;
+        const std::vector<Row> rows={{120000,2,NAN,0,0,352},{125000,2,NAN,0,0,852}};
+        while(live.t<131000){
+            const auto t=live.t;
+            if(t==125000){live.t+=500;continue;}
+            live.run(t+4);
+            if(csv.advance(rows,t,core,t))csv.input(replay,live.req,t,live.pcm);
+        }
+        assert(live.s.value.alert && live.s.value.first<127850);
+        assert(replay.value.alert==live.s.value.alert && replay.value.first==live.s.value.first);
+    }
+    for(bool blank:{false,true}){
+        Rig r;r.pops={125000,125900};
+        ReplayRows csv;cubean::Core core;core.running=true;core.started=1000;
+        Panel panel;panel.toggle();
+        const std::vector<Row> rows={{120000,0,190,40,1,0},{122000,0,190,40,1,0},
+            {124800,0,190,40,1,0},{124900,0,blank?NAN:190.f,40,1,0}};
+        Stream replay;
+        while(r.t<127700){
+            const auto t=r.t;const auto now=core.started+t;
+            r.run(t+4);csv.advance(rows,t,core,now);
+            auto req=panel.request(core,now);
+            if(t==124900)assert(core.fresh(now)!=blank);
+            csv.input(replay,req,now,r.pcm);
+        }
+        assert(bool(replay.value.alert)!=blank);
+    }
     assert(Background::required(0)==3 && Background::required(1.f/6)==3);
     assert(Background::required(1)==6 && Background::required(14)==27);
     assert(metronomic(700,700) && metronomic(700,1400) && metronomic(1210,1180) && !metronomic(400,610));

@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
-struct Row{uint32_t ms;int kind;float bt;int fan,drum;uint32_t len;}; // 0 sample, 1 touch, 2 gap
+#include "fc_replay_rows.hpp"
 int main(int argc,char** argv){
     if(argc!=3){std::fprintf(stderr,"usage: fc_replay roast.wav roast_fc.csv\n");return 2;}
     FILE* w=std::fopen(argv[1],"rb");uint8_t h[44];
@@ -43,22 +43,16 @@ int main(int argc,char** argv){
             if(level==2)t.rejected=3;else t.at[1]=t.at[2]=0;
             book.add(t);
         }
-        size_t next=0;uint32_t taps=0,skip=0;int early=0;bool done=false;
+        ReplayRows replay;int early=0;bool done=false;
         std::printf("%-9s",levelName(level));
         for(size_t k=0;(k+1)*frames<=pcm.size();k++){
             const uint32_t ms=uint32_t(k*frameMs);const uint64_t now=core.started+ms+frameMs;
-            for(;next<rows.size() && rows[next].ms<=ms;next++){
-                const auto& r=rows[next];
-                if(r.kind==1)++taps;
-                else if(r.kind==2)skip=r.ms+r.len;
-                else{core.fan=r.fan;core.drum=r.drum;if(std::isfinite(r.bt)){core.temp=r.bt;core.lastRx=now;}}
-            }
-            if(ms<skip)continue;
+            if(!replay.advance(rows,ms,core,now))continue;
             int16_t block[2*frames]{};
             for(int i=0;i<frames;i++)block[2*i]=pcm[k*frames+i];
             auto req=panel.request(core,now);
             if(req.mode==Mode::Idle){stream.interrupt();continue;}
-            if(stream.input(req,now,taps,block))panel.publish(req,stream.value,0,core,now);
+            if(replay.input(stream,req,now,block))panel.publish(req,stream.value,0,core,now);
             if(!panel.reading.alert)continue;
             const auto r=panel.reading;
             const bool tooSoon=mark && r.alert+12000<mark;
