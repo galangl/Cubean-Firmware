@@ -28,11 +28,22 @@ struct ControlSettings {
 // overrides the configured power ceiling or changes any controller tuning.
 struct PreheatPlan {
  static constexpr int MaxMinutes=15;
+ // Opt-in local preheat. No stored change to roast gains or power limits.
+ bool predictive=false;
+ float horizon(float slew,float applied)const{
+  // Nominal thermal lag plus half the time to shed current output.
+  // This is a design assumption, not a measured sTune delay.
+  return 16.f+.5f*applied/slew;
+ }
+ float forecast(float slew,float applied)const{
+  return std::max(0.f,rise)*horizon(slew,applied);
+ }
+ bool settled()const{return !ramping && std::fabs(rise)<=.05f;}
  bool preferFast=true,fast=false,ramping=false;
  int preferredMinutes=3,minutes=0;
  uint64_t holdUntil=0,lastReading=0;
  float lastBT=0,rise=0,peakRise=0;
- void clear(){minutes=0;fast=ramping=false;holdUntil=lastReading=0;rise=peakRise=0;}
+ void clear(){predictive=false;minutes=0;fast=ramping=false;holdUntil=lastReading=0;rise=peakRise=0;}
  void start(bool useFast,float gap,float bt,uint64_t stamp){
   clear();fast=useFast;ramping=fast&&gap>12;lastBT=bt;lastReading=stamp;
  }

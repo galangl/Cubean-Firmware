@@ -357,9 +357,10 @@ struct Core {
    float dt=lastPid?std::clamp(float(now-lastPid)/1000.f,.1f,2.f):control.periodMs/1000;lastPid=now;
    const float cap=warmup.limit(pidMax);
    if(warmup.ramping&&heat>=.95f*cap)warmup.peakRise=std::max(warmup.peakRise,warmup.rise);
-   const float predicted=warmup.projectedRise(slew,heat);
+   const bool predict=preheating&&warmup.predictive;
+   const float predicted=predict?warmup.forecast(slew,heat):warmup.projectedRise(slew,heat);
    const float gap=setpoint-temp;
-   if(warmup.ramping&&gap<=std::max(12.f,predicted+14.f)){
+   if(warmup.ramping&&gap<=std::max(predict?40.f:12.f,predicted+14.f)){
     // Re-seed the controller from actual output, never integrate during boost.
     warmup.ramping=false;startController(now);
     integral=warmup.bias(heat);
@@ -368,16 +369,24 @@ struct Core {
    double output=0;
    // Fast mode uses a conservative approach to target. Leave the stored
    // gains and ordinary preheat/roasting PID untouched.
-   const float pg=warmup.fast?std::min(kp,1.6f):kp;
-   const float ig=warmup.fast?std::min(ki,.055f):ki;
-   const float dg=warmup.fast?std::min(kd,3.f):kd;
-   const float approach=setpoint-(warmup.fast?8.f*std::max(-.5f,warmup.rise):0.f);
+   // Predictive mode uses capped PI with rise feedback in place of D.
+   const float pg=predict?std::min(kp,.85f):warmup.fast?std::min(kp,1.6f):kp;
+   const float ig=predict?std::min(ki,.0066f):warmup.fast?std::min(ki,.055f):ki;
+   const float dg=predict?0.f:warmup.fast?std::min(kd,3.f):kd;
+   const float approach=predict?setpoint-std::clamp(warmup.rise,-.1f,10.f)*6.f:
+                        setpoint-(warmup.fast?8.f*std::max(-.5f,warmup.rise):0.f);
    if(warmup.ramping)output=cap;
    else if(control.kind==0){
     float error=approach-temp,d=std::isfinite(prevInput)?(temp-prevInput)/dt:0;
     float candidate=std::clamp(integral+ig*error*dt,-cap,cap),u=pg*error+candidate-dg*d;
-    if((u>=0&&u<=cap)||(u>cap&&error<0)||(u<0&&error>0))integral=candidate;
+    // Do not wind up while upward slew or stored heat limits output.
+    const bool constrained=predict&&error>0&&(u>pidSlewOutput+slew*dt || predicted>gap);
+    if(!constrained&&((u>=0&&u<=cap)||(u>cap&&error<0)||(u<0&&error>0)))integral=candidate;
     output=pg*error+integral-dg*d;prevInput=temp;
+    if(predict&&warmup.rise>0){
+     // Taper the request when estimated coasting would cross target.
+     output-=std::max(0.f,predicted-gap)*.12f;
+    }
    }else if(control.kind==1)output=standardPid.step(temp,approach,pg,ig,dg,cap,int(control.periodMs),now);
    else output=adrc.step(temp,setpoint,heat,dt,control);
    if(!std::isfinite(output))raiseFault("Controller calculation invalid - cooling");
@@ -388,13 +397,14 @@ struct Core {
      output=std::min(output,double(cap*(1-trim)));
     }
     output=std::clamp(output,0.,double(cap));pidSlewOutput=std::clamp(pidSlewOutput,0.f,cap);
-    pidSlewOutput=std::clamp(output,double(std::max(0.f,pidSlewOutput-slew*dt)),double(std::min(cap,pidSlewOutput+slew*dt)));
+    const float down=predict&&predicted>gap?std::max(slew,std::min(2*slew,10.f)):slew;
+    pidSlewOutput=std::clamp(output,double(std::max(0.f,pidSlewOutput-down*dt)),double(std::min(cap,pidSlewOutput+slew*dt)));
     heat=uint8_t(pidSlewOutput);
    }
   }
   if(fault){if(fresh(now)&&temp<=faultRestartBelow&&!panelLive(now)&&!maintenance){if(!faultHealthySince)faultHealthySince=now;}else faultHealthySince=0;}
   if(preheating){
-   if(fresh(now)&&std::fabs(temp-setpoint)<=control.readyBand){if(!preheatInBand)preheatInBand=now;preheatReady=now>=preheatInBand&&now-preheatInBand>=uint64_t(control.readySeconds*1000);}
+   if(fresh(now)&&(!warmup.predictive||warmup.settled())&&std::fabs(temp-setpoint)<=control.readyBand){if(!preheatInBand)preheatInBand=now;preheatReady=now>=preheatInBand&&now-preheatInBand>=uint64_t(control.readySeconds*1000);}
    else {preheatInBand=0;preheatReady=false;}
    if(preheatReady&&warmup.minutes&&!warmup.holdUntil)
     warmup.holdUntil=now+uint64_t(warmup.minutes)*60000;
@@ -490,11 +500,14 @@ struct Core {
    if(src!=Source::Local&&src!=Source::Web)return "# ERR use screen or web preheat\r\n";
    // Legacy PREHEAT;target stays PID-only with the original overall timeout.
    // Extended PREHEAT;target;0|80;minutes is an explicit, bounded request.
+   const bool predictive=arg.size()>8 && arg.compare(arg.size()-8,8,";PREDICT")==0;
+   if(predictive&&(src!=Source::Local||control.kind!=0))
+    return "# ERR predictive preheat needs local Cubean PID\r\n";
    const bool extended=arg.find(';')!=std::string::npos;
    float v[3]={};
-   if(!parseControlNumbers(arg,v,extended?3:1)||v[0]<80||v[0]>220)
+   if(!parseControlNumbers(predictive?arg.substr(0,arg.size()-8):arg,v,extended?3:1)||v[0]<80||v[0]>220)
     return "# ERR preheat target 80..220 C\r\n";
-   if((v[1]!=0&&v[1]!=80)||v[2]!=std::floor(v[2])||v[2]<0||v[2]>PreheatPlan::MaxMinutes||
+   if((predictive&&v[1]!=80)||(v[1]!=0&&v[1]!=80)||v[2]!=std::floor(v[2])||v[2]<0||v[2]>PreheatPlan::MaxMinutes||
       v[2]*60+control.readySeconds>=control.timeoutMinutes*60)
     return "# ERR choose 0-15 hold minutes below total preheat limit\r\n";
    const float target=v[0];
@@ -506,8 +519,10 @@ struct Core {
    if(!preheating)preheatStarted=now; // Target edits cannot extend the hard deadline.
    preheatTarget=setpoint=target;preheatInBand=0;preheatReady=false;preheating=true;
    warmup.start(v[1]==80,target-temp,temp,lastRx);
+   warmup.predictive=predictive;
+   if(predictive&&target-temp<=40.f)warmup.ramping=false;
    warmup.minutes=int(v[2]);
-   if(extended){warmup.preferFast=warmup.fast;warmup.preferredMinutes=warmup.minutes;}
+   if(extended&&!predictive){warmup.preferFast=warmup.fast;warmup.preferredMinutes=warmup.minutes;}
    fan=std::max(fan,uint8_t(control.preheatFan));drum=2;startController(now);
    if(warmup.fast&&!warmup.ramping)integral=std::min(float(heat),warmup.limit(pidMax));
    notice="Preheating - Charge returns to manual heat";return applied(true);

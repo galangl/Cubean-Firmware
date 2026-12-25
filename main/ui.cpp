@@ -67,7 +67,7 @@ lv_obj_t *body,*status,*primary[3],*progress,*heatLabel,*fanLabel,*settingsLabel
 lv_obj_t *markerButtons[6],*eventCells[7][2],*graphTicks[6],*graphMarks[6],*graphTags[6];lv_chart_series_t *bt,*rr,*ref;int currentPage=1,historyIndex=0,storedIndex=0;
 std::string shownFile;
 lv_timer_t* refreshTimer;
-bool pickFast=true,editCeiling=false;
+bool pickPredict=false,pickFast=true,editCeiling=false;
 lv_obj_t *ceilingBtn=nullptr;
 int pickHold=3;
 uint32_t reviewEpoch=0,reviewRevision=0;
@@ -75,6 +75,7 @@ lv_obj_t *planLabel=nullptr,*minutesLabel=nullptr,*startHeatBtn=nullptr,*finishC
 bool newBatchNeeded(){return !core.preheating&&(core.running||core.events[Drop]>=0);}
 void openHeatPage(bool confirm){
  reviewEpoch=core.controlEpoch;reviewRevision=core.controlRevision;
+ pickPredict=core.preheating&&core.warmup.predictive;
  pickFast=core.preheating?core.warmup.fast:core.warmup.preferFast;
  pickHold=core.preheating?core.warmup.minutes:core.warmup.preferredMinutes;
  currentPage=confirm?21:11;
@@ -207,10 +208,14 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==8)cmd=core.pid?"PID;OFF":"PID;ON";
  else if(id==9||id==10)cmd="PID;SV;"+std::to_string(std::clamp(core.setpoint+(id==9?-5:5),5.f,220.f));
  else if(id==400||id==403){openHeatPage(id==403||newBatchNeeded());rebuild=true;}
- else if(id==401)cmd="PREHEAT;"+std::string(lv_textarea_get_text(targetInput))+(pickFast?";80;":";0;")+std::to_string(pickHold);
+ else if(id==401)cmd="PREHEAT;"+std::string(lv_textarea_get_text(targetInput))+(pickFast?";80;":";0;")+std::to_string(pickHold)+(pickPredict?";PREDICT":"");
  else if(id==402)cmd="PREHEAT;CANCEL";
  else if(id==404)cmd="NEWROAST";
- else if(id==405)pickFast=!pickFast;
+ else if(id==405){
+  if(pickPredict){pickPredict=false;pickFast=false;}
+  else if(pickFast&&core.control.kind==0)pickPredict=true;
+  else pickFast=!pickFast;
+ }
  else if(id==406)cmd="COOL;0";
  else if(id==407||id==408)pickHold=std::clamp(pickHold+(id==407?-1:1),0,PreheatPlan::MaxMinutes);
  else if(id==409){editCeiling=true;editParameter=4;calEdit=-1;currentPage=12;rebuild=true;}
@@ -645,7 +650,7 @@ void refresh(lv_timer_t*){
   auto seconds=core.warmup.remaining(now);
   if(newBatchNeeded())lv_label_set_text(preheatLabel,"NEW ROAST");
   else if(seconds)lv_label_set_text_fmt(preheatLabel,"%s\n%02u:%02u",core.preheatReady?"READY":"HOLD",unsigned(seconds/60),unsigned(seconds%60));
-  else if(core.preheating)lv_label_set_text_fmt(preheatLabel,"%s\n%.0f C",core.preheatReady?"READY":core.warmup.ramping?"RAMP":"PREHEAT",core.setpoint);
+  else if(core.preheating)lv_label_set_text_fmt(preheatLabel,"%s\n%.0f C",core.preheatReady?"READY":core.warmup.ramping?"RAMP":core.warmup.predictive?(core.preheatInBand?"HOLD":"COAST"):"PREHEAT",core.setpoint);
   else lv_label_set_text(preheatLabel,"PREHEAT");
  }
  if(currentPage==0){
@@ -719,7 +724,7 @@ void refresh(lv_timer_t*){
    lv_label_set_text_fmt(settingsLabel,"Heat ceiling %.4g%%. Lower the step or set Heat ceiling in Advanced PID / ADRC first.",core.pidMax);
   else lv_label_set_text_fmt(settingsLabel,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());
  }else if(currentPage==11){
-  lv_label_set_text(planLabel,pickFast?"Fast ramp: ON":"PID only");
+  lv_label_set_text(planLabel,pickPredict?"Predictive":pickFast?"Fast ramp: ON":"PID only");
   if(pickHold)lv_label_set_text_fmt(minutesLabel,"Hold %d min",pickHold);
   else lv_label_set_text(minutesLabel,"No timer");
   if(core.cooling){lv_obj_add_flag(startHeatBtn,LV_OBJ_FLAG_HIDDEN);lv_obj_remove_flag(finishCoolBtn,LV_OBJ_FLAG_HIDDEN);}

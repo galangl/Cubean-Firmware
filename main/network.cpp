@@ -220,6 +220,12 @@ cJSON *state(Client *c, cJSON *request) {
       boolean(ac,"canPreheat",!core.running&&!core.cooling&&!core.assist.busy()&&core.controllerReady(app_now()));
       boolean(ac,"fast",core.preheating?core.warmup.fast:core.warmup.preferFast);
       boolean(ac,"ramping",core.warmup.ramping);
+      boolean(ac,"predictive",core.preheating&&core.warmup.predictive);
+      if(core.preheating&&core.warmup.predictive){
+        cJSON_AddStringToObject(ac,"preheatPhase",core.preheatReady?"ready":core.warmup.ramping?"ramp":core.preheatInBand?"hold":"coast");
+        number(ac,"filteredRiseCMin",60.f*core.warmup.rise);
+        number(ac,"coastEstimateC",core.warmup.forecast(core.slew,core.heat));
+      }
       number(ac,"holdMinutes",core.preheating?core.warmup.minutes:core.warmup.preferredMinutes);
       number(ac,"holdRemaining",core.warmup.remaining(app_now()));
       boolean(j,"hiBeanHeating",core.bleHeating);
