@@ -34,14 +34,16 @@ struct PreheatPlan {
  bool quick=false;
  float quickTrim=0,quickBias=0;
  float quickCoast(float slew,float applied)const{
-  return std::max(0.f,rise)*(19.f+.5f*applied/slew);
+  return std::max(0.f,rise)*(16.f+.5f*applied/slew);
  }
  float quickStep(float gap,float slew,float applied,float dt,float cap,float kp){
   const float e=gap-quickCoast(slew,applied);
-  const float u=quickBias+std::min(2.8f,kp)*e+quickTrim;
+  // Leave 4% headroom on estimated maintenance power. Unwind positive
+  // trim twice as fast as we accumulate it when coasting above target.
+  const float u=.96f*quickBias+std::min(2.1f,kp)*e+quickTrim;
   ramping=u>=cap;
   if(std::fabs(e)<8&&((e>0&&u<cap)||(e<0&&u>0)))
-   quickTrim=std::clamp(quickTrim+.01f*dt*e,-15.f,15.f);
+   quickTrim=std::clamp(quickTrim+(e < 0 ? .012f : .006f)*dt*e,-15.f,15.f);
   return std::round(std::clamp(u,0.f,cap));
  }
  float horizon(float slew,float applied)const{

@@ -24,7 +24,7 @@ class PreheatLog:
                 self.rows.clear()
                 return
             mode = summary.get('preheat_mode')
-            if mode not in ('fast','pid','predictive'):
+            if mode not in ('fast','pid','predictive','quick_pi'):
                 mode = 'unknown'
             stage = summary.get('preheat_stage')
             if stage not in ('ramp','coast','hold','ready'):
@@ -43,7 +43,7 @@ class PreheatLog:
                 columns=['seconds','bt_c','heat_pct','fan_pct'],observed_at=s.get('observed_at'),
                 preheat_mode=mode,
                 predictive_columns=['stage','filtered_rise_c_min','estimated_coast_rise_c'],
-                predictive_rows=[r[4:] for r in self.rows] if mode=='predictive' else [],
+                predictive_rows=[r[4:] for r in self.rows] if mode in ('predictive','quick_pi') else [],
                 rows=[[round(r[0]-self.rows[0][0],2),*r[1:4]] for r in self.rows])),encoding='utf8')
             temp.replace(self.path)
         except (OSError,TypeError,ValueError,KeyError,AttributeError):

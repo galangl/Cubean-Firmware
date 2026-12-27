@@ -85,6 +85,9 @@ def test_predictive_stages_and_mode_change(tmp_path):
     doc=record(32)
     assert doc['preheat_mode']=='fast' and doc['predictive_rows']==[]
     assert len(doc['rows'])==1 and 'preheat_stage' not in t.report()
+    a['quickPI']=True
+    doc=record(40)
+    assert doc['preheat_mode']=='quick_pi' and doc['predictive_rows']==[['ready',3.4,1.6]]
 
 
 def _run(**data):
