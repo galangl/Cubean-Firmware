@@ -56,6 +56,55 @@ struct ManualModel {
 struct RoastAssist{
  ManualModel manualModel{};
  bool retryModel=false;
+ uint32_t historyMs=0;
+ // An imported trace is historical. Keep the live clock monotonic even
+ // immediately after boot, and never enter the heater step from replay.
+ template<class C>std::string importTrace(C&c,uint64_t now,Trace &rows){
+  CalibrationPlan p;p.selectMethod(true,1);
+  if(rows.size()<1800||rows.size()>2200||canSave())return "Incomplete trace or unsaved verification";
+  size_t start=0,off=0;
+  float maximum=0;
+  for(size_t i=0;i<rows.size();++i){
+   const auto&r=rows[i];
+   if(!std::isfinite(r.bt)||r.bt<0||r.bt>=p.tempLimit||r.fan!=30||r.drum!=2||
+      r.ms/1000!=i)return "Check temperature, timestamps, drum and airflow";
+   maximum=std::max(maximum,r.bt);
+   if(r.stage==uint8_t(CalibrationState::Baseline)&&!start&&r.heat==0)continue;
+   if(r.stage==uint8_t(CalibrationState::Step)&&!off&&r.heat==30){
+    if(!start){if(i<60)return "Missing baseline";start=i;}continue;
+   }
+   if(r.stage==uint8_t(CalibrationState::Observe)&&start&&r.heat==0){
+    if(!off)off=i;
+    continue;
+   }
+   return "Unexpected calibration sequence";
+  }
+  if(!start||!off||start>301||rows[off-1].ms-rows[start-1].ms<600000||
+     rows[off-1].ms-rows[start-1].ms>602000||rows.back().ms-rows[off-1].ms<1197000||
+     rows.back().ms-rows[off-1].ms>1202000)return "Incomplete standard pulse or observation";
+  // Check the original baseline without replacing the last run on failure.
+  auto savedPlan=calPlan;auto oldSpan=stableSpan;auto oldN=baselineN;
+  auto bt=baselineTemp,sd=baselineSd,drift=baselineDrift,slope=baselineSlope,trend=signedBaselineCMin;
+  Trace prior;prior.swap(calSamples);calPlan=p;
+  calSamples.assign(rows.begin(),rows.begin()+start);
+  bool stable=stableBaseline()&&baselineTemp<=60;
+  Pulse input{rows[start-1].ms,rows[off-1].ms,30};
+  ResponseFit prepared;Problems problems;
+  bool ok=stable&&prepared.prepare(rows,start,input,baselineTemp,p,problems,baselineSd);
+  auto newBt=baselineTemp,newSd=baselineSd,newDrift=baselineDrift,newSlope=baselineSlope,newTrend=signedBaselineCMin;
+  auto span=stableSpan;auto count=baselineN;
+  prior.swap(calSamples);calPlan=savedPlan;stableSpan=oldSpan;baselineN=oldN;
+  baselineTemp=bt;baselineSd=sd;baselineDrift=drift;baselineSlope=slope;signedBaselineCMin=trend;
+  if(!ok)return "Recorded baseline or pulse failed validation";
+  auto error=calibrate(c,p,now);
+  if(!error.empty())return error;
+  baselineTemp=newBt;baselineSd=newSd;baselineDrift=newDrift;baselineSlope=newSlope;signedBaselineCMin=newTrend;
+  stableSpan=span;baselineN=count;stepFirst=start;pulse=input;fit=prepared;
+  calSamples.assign(rows.begin(),rows.end());historyMs=rows.back().ms+1;
+  peak=maximum;offPeak=0;for(size_t i=off;i<rows.size();++i)offPeak=std::max(offPeak,rows[i].bt);
+  phase(CalibrationState::Fit,now,"Imported trace. Heat off. Recomputing model");
+  return {};
+ }
  // Only constrain a boundary fit when the early training samples independently
  // support the lag. Fit the training gain and tau without the held-out samples.
  bool constrainDelay(){
@@ -123,7 +172,7 @@ struct RoastAssist{
  void clock(uint64_t now){if(calBusy())calClock=std::max(now,calClock);}
  uint32_t elapsedMs(uint64_t now)const{
   const auto t=calBusy()?now:calEnded;
-  return t>calStarted?uint32_t(t-calStarted):0;
+  return historyMs+(t>calStarted?uint32_t(t-calStarted):0);
  }
  uint32_t phaseLimit()const{
   switch(calState){
@@ -213,7 +262,7 @@ struct RoastAssist{
   if(!p.valid())return "Invalid calibration limits or insufficient total time";
   if(p.stune&&!(p.heat<=c.pidMax))return "sTune step exceeds Heat ceiling. Check Limits / target or lower the step";
   if(!c.canIdle()||c.armed||c.maintenance||c.fault||!c.fresh(now)||c.panelLive(now)||c.temp>60)return "Start empty-drum calibration idle with healthy BT at or below 60 C";
-  retryModel=false;manualModel={};calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
+  historyMs=0;retryModel=false;manualModel={};calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
   failures.clear();fit={};stune={};standardPreview={};stunePreview={};pulse={};candidate=PidPreset{};
   beforeCal=PidPreset::capture(c);previousSetpoint=c.setpoint;calPlan=p;
   calStarted=calClock=now;calEnded=0;lastCalSample=0;inBand=0;stepFirst=0;manualChanges=0;
@@ -445,7 +494,7 @@ struct RoastAssist{
   // making up missed samples. Never place a pre-transition BT in a new phase.
   bool sampled=false;
   if(c.lastRx>=phaseStarted&&c.lastRx<=now&&std::isfinite(c.temp)){
-   const uint32_t at=uint32_t(c.lastRx-calStarted);
+   const uint32_t at=historyMs+uint32_t(c.lastRx-calStarted);
    if(calSamples.empty()||at/1000>calSamples.back().ms/1000){
     if(calSamples.size()>=p.capacity)problem(failures,"Samples %u; capacity %u",unsigned(calSamples.size()),unsigned(p.capacity));
     else{
@@ -500,12 +549,19 @@ struct RoastAssist{
     failCalibration(c,"Model computation timed out");return;
    }
    if(fit.pass<3&&!fit.advance(calSamples))return;
+   if(historyMs&&!manualModel.valid()&&fit.full.found()&&fit.train.found()&&
+      fit.full.delay>0&&fit.train.delay==0&&fit.onsetCandidate>0&&
+      std::fabs(fit.full.delay-fit.onsetCandidate)<=4){
+    // Preserve the unrestricted full fit's gain and tau. Require evidence
+    // from the early training samples before fitting again at measured onset.
+    manualModel={fit.full.gain,fit.full.tau,fit.onsetCandidate};
+   }
    if(constrainDelay())return;
    fit.assess(calSamples,p,failures);fitEvaluated=true;
    modelGain=fit.full.gain;modelTau=fit.full.tau;modelDelay=fit.full.delay;
    modelRmse=fit.rmse;modelR2=fit.r2;
    if(!failures.empty()){
-    retryModel=p.stune&&!manualModel.valid();
+    retryModel=!historyMs&&p.stune&&!manualModel.valid();
     failCalibration(c,"Unsupported response; no candidate");return;
    }
    if(manualModel.valid()){

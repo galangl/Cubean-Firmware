@@ -123,7 +123,7 @@ async def test_stune5_plan_and_pulse_are_separate(bridge, controller):
         calibrationPlan=dict(stune=True, heat=30, fan=30),
         identification=dict(pulsePercent=52, signedBaselineCMin=-0.91, evaluated=False)))
     status = await bridge.status()
-    assert status['connect_version'] == '0.4.10'
+    assert status['connect_version'] == '0.4.11'
     check = status['calibration_check']
     assert check['planned_heat_pct'] == 30 and check['commanded_pulse_pct'] == 52
     assert check['baseline_c_per_min'] == -0.91 and check['stune']

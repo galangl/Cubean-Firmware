@@ -153,6 +153,33 @@ inline cJSON* status(const Core&c,uint64_t now,bool detail=false){const auto&a=c
  if(detail){diagnostics(j,a);if(a.saved.hasProfile)cJSON_AddItemToObject(j,"profile",profile(a.saved.profile));cJSON_AddItemToObject(j,"currentPreset",preset(PidPreset::capture(c)));if(a.saved.hasActive)cJSON_AddItemToObject(j,"activePreset",preset(a.saved.active));if(a.saved.hasPrevious)cJSON_AddItemToObject(j,"previousPreset",preset(a.saved.previous));auto*ps=cJSON_AddArrayToObject(j,"presets");for(size_t i=0;i<a.saved.presetCount;i++)cJSON_AddItemToArray(ps,preset(a.saved.presets[i]));cJSON_AddItemToObject(j,"calibrationPlan",plan(a.calPlan));if(a.candidateReady)cJSON_AddItemToObject(j,"candidate",preset(a.candidate));}
  return j;
 }
+// A bounded, RAM-only upload. A revision change or a different transfer
+// invalidates the staged rows. No actuator or preset changes on page upload.
+struct ImportBuffer {
+ Trace rows;std::string token;uint32_t revision=0,epoch=0;uint64_t last=0;
+ std::string page(const cJSON*r,const char*key,uint32_t rev,uint32_t ep,uint64_t now){
+  uint32_t offset=0;auto* block=get(r,"rows");int count=cJSON_GetArraySize(block);
+  if(!counter(r,"offset",offset,0,2200)||!cJSON_IsArray(block)||count<1||count>48||
+     offset+count>2200)return "Invalid page";
+  if(!offset){rows.clear();token=key;revision=rev;epoch=ep;}
+  if(token!=key||revision!=rev||epoch!=ep||offset!=rows.size()||(offset&&now-last>30000))
+   return "Interrupted import. Select the file again";
+  for(int i=0;i<count;++i){
+   auto* row=cJSON_GetArrayItem(block,i);double values[6]{};
+   if(!cJSON_IsArray(row)||cJSON_GetArraySize(row)!=6){token.clear();return "Invalid row";}
+   for(int j=0;j<6;++j){
+    auto*v=cJSON_GetArrayItem(row,j);
+    if(!cJSON_IsNumber(v)||!std::isfinite(v->valuedouble)||v->valuedouble<0||
+       v->valuedouble>(j?255:2200000)||(j!=1&&v->valuedouble!=std::floor(v->valuedouble))){
+     token.clear();return "Invalid reading";
+    }
+    values[j]=v->valuedouble;
+   }
+   rows.push_back({uint32_t(values[0]),float(values[1]),uint8_t(values[2]),uint8_t(values[3]),uint8_t(values[4]),uint8_t(values[5])});
+  }
+  last=now;return {};
+ }
+};
 // Called with the same core mutex held for state validation and application.
 inline cJSON* request(Core&c,const cJSON*r,uint64_t now,bool local=false,const char*controller=nullptr){
  auto*out=cJSON_CreateObject();auto*id=get(r,"id");if(id)cJSON_AddItemToObject(out,"id",cJSON_Duplicate(id,true));char op[40]{};std::string error;bool readonly=false;
@@ -163,7 +190,24 @@ inline cJSON* request(Core&c,const cJSON*r,uint64_t now,bool local=false,const c
  if(error.empty()&&!readonly&&!local){if(!string(r,"operationId",operation,sizeof operation))error="Operation ID required";else if(!cancel&&(!counter(r,"epoch",epoch)||!counter(r,"revision",revision)||epoch!=c.controlEpoch||revision!=c.controlRevision))error="Controls changed; read current status before adjusting";}
  if(error.empty()&&!readonly&&c.maintenance&&!cancel)error="Wait for firmware/network maintenance";
  if(error.empty()){
-  if(!strcmp(op,"get")){}
+  static ImportBuffer upload;
+  if(!strcmp(op,"tracePage")||!strcmp(op,"traceReview")){
+   char key[61]{};
+   if(!string(r,"transfer",key,sizeof key)||!c.canIdle()||c.armed)error="Import requires idle outputs";
+   else if(!strcmp(op,"tracePage")){
+    error=upload.page(r,key,revision,epoch,now);
+    b(out,"ok",error.empty());if(!error.empty())s(out,"error",error.c_str());
+    n(out,"received",upload.rows.size());return out;
+   }else{
+    uint32_t size=0;
+    if(!counter(r,"count",size,1800,2200)||size!=upload.rows.size()||upload.token!=key||
+       upload.revision!=revision||upload.epoch!=epoch||now-upload.last>30000||
+       !cJSON_IsTrue(get(r,"emptyDrumConfirmed"))||!cJSON_IsTrue(get(r,"supervised")))
+     error="Stale trace or missing confirmation";
+    else {upload.token.clear();error=c.assist.importTrace(c,now,upload.rows);Trace{}.swap(upload.rows);}
+   }
+  }
+  else if(!strcmp(op,"get")){}
   else if(!strcmp(op,"calibrationData")){
    uint32_t offset=0,run=0;
    if(get(r,"runId")&&(!counter(r,"runId",run)||run!=c.assist.runId))error="Calibration changed during export";

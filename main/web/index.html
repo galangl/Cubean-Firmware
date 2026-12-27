@@ -188,6 +188,11 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <p id="calTuneHint" class="sub" hidden>Start near room temperature. The sTune PI test waits for a stable BT trend within ±0.15°C/min. It tunes Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
+<details open><summary>Import previous test</summary>
+<p>Use a full Cubean sTune JSON export from this machine. Standard 30% heat, 30% fan, 600 s pulse, 90°C verification. Review runs the fan and drum with heat off. Verification requires a separate confirmation.</p>
+<input id="traceFile" type="file" accept=".json,application/json">
+<button type="button" id="traceLoad">Import and review</button>
+<p id="traceNote" role="status"></p></details>
 <details><summary>Manual sTune model</summary>
 <p>Use a measured model for sTune PI. A fresh test still runs the heat pulse. Recheck uses a failed fit retained since boot and starts the fan and drum with heat off. Verification and saving are separate.</p>
 <label><input type="checkbox" id="useModel"> Use these values for the next sTune test</label>
@@ -1285,6 +1290,7 @@ function forgetDetails(){
  verificationKey='';
 }
 function lostAssist(p){
+ if(p.op==='tracePage'||p.op==='traceReview')traceStop('Connection interrupted. Check the screen before retrying.');
  if(p.op==='get'){
   failedReadKey=p.key;
   readNote('Roast Assist details unavailable. Use Refresh details when connected.');
@@ -1357,9 +1363,58 @@ function assistRequest(op,extra={}){
  }
  return id;
 }
+let traceTransfer=null;
+function parseTrace(d){
+ const p=d?.details?.calibrationPlan,rows=d?.samples;
+ if(d?.schema!==2||d.source!=='Cubean empty-drum test'||d.columns?.join(',')!=='sec,bt,heat,fan,phase,drum'||
+    !p?.stune||p.heat!==30||p.fan!==30||p.stepSeconds!==600||p.baselineSeconds!==60||
+    p.verifyTarget!==90||p.band!==2||p.tempLimit!==140||p.kind!==1||p.dwellSeconds!==30||
+    !Array.isArray(rows)||rows.length!==d.details.calibrationSamples||rows.length>4801)
+  throw Error('Choose a complete standard 30% sTune export from this machine.');
+ const end=rows.findIndex(row=>row[4]===3);
+ if(end<1800||end>2200||rows[end-1][4]!==10)throw Error('Missing heater-off or analysis data.');
+ return rows.slice(0,end).map(row=>{
+  if(!Array.isArray(row)||row.length!==6||!row.every(Number.isFinite))throw Error('Invalid sample.');
+  return [Math.round(row[0]*1000),...row.slice(1)];
+ });
+}
+function traceStop(note){traceTransfer=null;$('#traceNote').textContent=note;}
+function traceNext(){
+ const t=traceTransfer;
+ if(!t||state?.bootId!==t.boot||state.controlRevision!==t.rev||!$('#calEmpty').checked||!$('#calSupervised').checked)
+  return traceStop('State changed. Import stopped.');
+ const part=t.rows.slice(t.offset,t.offset+48);
+ $('#traceNote').textContent='Received '+t.offset+' / '+t.rows.length+' readings';
+ const transfer=t.key;
+ t.id=part.length?assistRequest('tracePage',{transfer,rows:part,offset:t.offset}):
+  assistRequest('traceReview',{transfer,count:t.rows.length,emptyDrumConfirmed:true,supervised:true});
+ if(!t.id)traceStop('Upload interrupted. Try again when idle.');
+}
+$('#traceLoad').onclick=async()=>{
+ try{
+  const file=$('#traceFile').files[0];
+  if(!file||file.size>1048576)throw Error('Choose the original calibration JSON (up to 1 MB).');
+  const rows=parseTrace(JSON.parse(await file.text()));
+  if(assistBlocked()||!assistConnected()||!$('#calEmpty').checked||!$('#calSupervised').checked)
+   throw Error('Check connection and confirm empty drum and supervision.');
+  if(!confirm('Same machine and probes? Replace the trace in RAM and start drum and fan at 30% airflow? Heat stays off. Review target 90°C, heater limit 30%.'))return;
+  traceTransfer={rows,offset:0,boot:state.bootId,rev:state.controlRevision,key:'trace-'+Date.now()+'-'+Math.random().toString(36).slice(2)};
+  traceNext();
+ }catch(e){$('#traceNote').textContent=e.message}
+};
 function assistReply(r){
  const pending=assistPending.get(r.id);if(!pending)return !!r.assist;
  assistPending.delete(r.id);
+ if(traceTransfer?.id===r.id){
+  const t=traceTransfer;
+  if(!r.ok||pending.boot!==state?.bootId){traceStop(r.error||'Connection changed.');return true}
+  if(pending.op==='tracePage'){
+   if(r.received!==Math.min(t.rows.length,t.offset+48))traceStop('Incomplete transfer.');
+   else {t.offset=r.received;traceNext()}
+   return true;
+  }
+  traceStop('Trace imported. Wait for the model checks before verification.');
+ }
  if(pending.boot!==state?.bootId)return true;
  if(pending.op==='get'&&pending.key!==detailsKey(state.assist)){readNote('');return true}
  if(r.ok&&r.assist&&pending.op!=='calibrationData'){
