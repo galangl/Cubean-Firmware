@@ -331,7 +331,7 @@ struct Core {
   char b[256];std::snprintf(b,sizeof b,"CONTROL;CONFIG;%d;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g",control.kind,kp,ki,kd,pidMax,slew,control.periodMs,control.b0,control.wc,control.wo,control.preheatFan,control.readyBand,control.readySeconds,control.timeoutMinutes);return b;
  }
  bool mark(Event e,uint64_t now){
-  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;ror=NAN;trace.total=trace.lost=0;logDecoder(now,DecoderLog::Start);notice="Recording roast";return true;}
+  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){if(warmup.quick)heat=0;pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;ror=NAN;trace.total=trace.lost=0;logDecoder(now,DecoderLog::Start);notice="Recording roast";return true;}
   if(!running||events[e]>=0){notice="Start roast or milestone already marked";return false;}
   if((e==FCe||e==SCs)&&events[FCs]<0){notice="Mark first crack start first";return false;}
   if(e==Dry&&events[FCs]>=0){notice="Dry end must precede first crack";return false;}
@@ -349,6 +349,8 @@ struct Core {
   if(panelLive(now)&&(heat||pid)){stop();notice="Original panel active; ESP output paused";}
   if(pid&&(temp>240||(preheating&&temp>setpoint+20)))raiseFault("Automatic temperature limit exceeded - cooling",(preheating?std::min(240.f,setpoint+20):240.f)-5);
   if(preheating&&now>=preheatStarted&&now-preheatStarted>=uint64_t(control.timeoutMinutes*60000)){stop(true);notice="Preheat time limit reached - cooling";}
+  if(preheating&&warmup.quick&&temp>setpoint+5)
+   raiseFault("Quick PI exceeded target + 5 C - cooling",setpoint);
   if(preheating&&warmup.fast)warmup.observe(temp,lastRx);
   if(preheating&&warmup.holdUntil&&now>=warmup.holdUntil){
    stop(true);notice="Preheat hold finished - heat off; cooling";
@@ -360,7 +362,7 @@ struct Core {
    const bool predict=preheating&&warmup.predictive;
    const float predicted=predict?warmup.forecast(slew,heat):warmup.projectedRise(slew,heat);
    const float gap=setpoint-temp;
-   if(warmup.ramping&&gap<=std::max(predict?40.f:12.f,predicted+14.f)){
+   if(!warmup.quick&&warmup.ramping&&gap<=std::max(predict?40.f:12.f,predicted+14.f)){
     // Re-seed the controller from actual output, never integrate during boost.
     warmup.ramping=false;startController(now);
     integral=warmup.bias(heat);
@@ -375,7 +377,9 @@ struct Core {
    const float dg=predict?0.f:warmup.fast?std::min(kd,3.f):kd;
    const float approach=predict?setpoint-std::clamp(warmup.rise,-.1f,10.f)*6.f:
                         setpoint-(warmup.fast?8.f*std::max(-.5f,warmup.rise):0.f);
-   if(warmup.ramping)output=cap;
+   if(preheating&&warmup.quick)
+    output=warmup.quickStep(gap,slew,heat,dt,cap,kp);
+   else if(warmup.ramping)output=cap;
    else if(control.kind==0){
     float error=approach-temp,d=std::isfinite(prevInput)?(temp-prevInput)/dt:0;
     float candidate=std::clamp(integral+ig*error*dt,-cap,cap),u=pg*error+candidate-dg*d;
@@ -404,7 +408,7 @@ struct Core {
   }
   if(fault){if(fresh(now)&&temp<=faultRestartBelow&&!panelLive(now)&&!maintenance){if(!faultHealthySince)faultHealthySince=now;}else faultHealthySince=0;}
   if(preheating){
-   if(fresh(now)&&(!warmup.predictive||warmup.settled())&&std::fabs(temp-setpoint)<=control.readyBand){if(!preheatInBand)preheatInBand=now;preheatReady=now>=preheatInBand&&now-preheatInBand>=uint64_t(control.readySeconds*1000);}
+   if(fresh(now)&&(!(warmup.predictive||warmup.quick)||warmup.settled())&&std::fabs(temp-setpoint)<=control.readyBand){if(!preheatInBand)preheatInBand=now;preheatReady=now>=preheatInBand&&now-preheatInBand>=uint64_t(control.readySeconds*1000);}
    else {preheatInBand=0;preheatReady=false;}
    if(preheatReady&&warmup.minutes&&!warmup.holdUntil)
     warmup.holdUntil=now+uint64_t(warmup.minutes)*60000;
@@ -500,17 +504,37 @@ struct Core {
    if(src!=Source::Local&&src!=Source::Web)return "# ERR use screen or web preheat\r\n";
    // Legacy PREHEAT;target stays PID-only with the original overall timeout.
    // Extended PREHEAT;target;0|80;minutes is an explicit, bounded request.
+   const bool quick=arg.size()>6&&arg.compare(arg.size()-6,6,";QUICK")==0;
    const bool predictive=arg.size()>8 && arg.compare(arg.size()-8,8,";PREDICT")==0;
    if(predictive&&(src!=Source::Local||control.kind!=0))
     return "# ERR predictive preheat needs local Cubean PID\r\n";
    const bool extended=arg.find(';')!=std::string::npos;
    float v[3]={};
-   if(!parseControlNumbers(predictive?arg.substr(0,arg.size()-8):arg,v,extended?3:1)||v[0]<80||v[0]>220)
+   if(!parseControlNumbers(quick?arg.substr(0,arg.size()-6):predictive?arg.substr(0,arg.size()-8):arg,v,extended?3:1)||v[0]<80||v[0]>220)
     return "# ERR preheat target 80..220 C\r\n";
    if((predictive&&v[1]!=80)||(v[1]!=0&&v[1]!=80)||v[2]!=std::floor(v[2])||v[2]<0||v[2]>PreheatPlan::MaxMinutes||
       v[2]*60+control.readySeconds>=control.timeoutMinutes*60)
     return "# ERR choose 0-15 hold minutes below total preheat limit\r\n";
    const float target=v[0];
+   // For sTune PI, b0=K/tau and Ki=1/(1.2*tau). Only accept
+   // matching verified preheat gains, even if the operating ceiling changed.
+   float quickGain=0;
+   if(quick){
+    bool matched=false;
+    for(unsigned i=0;i<assist.saved.presetCount;++i){
+     const auto &p=assist.saved.presets[i];
+     if(p.verified&&p.control.kind==1&&!std::strcmp(p.scope,"preheat")&&
+        std::fabs(p.kp-kp)<.00001f&&std::fabs(p.ki-ki)<.00000051f&&p.kd==kd&&
+        std::fabs(p.control.b0-control.b0)<.00000051f&&
+        p.testedFan==control.preheatFan){matched=true;break;}
+    }
+    if(!matched||v[1]!=80||control.kind!=1||ki<=0||kd!=0||kp<2||
+       control.periodMs!=1000||slew<5||target<180||target>210||temp>=target||
+       fan>control.preheatFan||fault||pid||heat)
+     return "# ERR Quick PI needs idle, verified sTune PI, matching fan, 1 s period and 180-210 C above BT\r\n";
+    quickGain=control.b0/(1.2f*ki);
+    if(!(quickGain>=4.5f&&quickGain<=7.5f))return "# ERR Quick PI model outside tested range\r\n";
+   }
    if(assist.busy())return "# ERR finish or stop the profile/calibration first\r\n";
    if(running||cooling)return "# ERR finish the roast and cooling before preheating\r\n";
    if(!controllerReady(now))return "# ERR wait for healthy temperature and configure the selected controller\r\n";
@@ -520,12 +544,16 @@ struct Core {
    preheatTarget=setpoint=target;preheatInBand=0;preheatReady=false;preheating=true;
    warmup.start(v[1]==80,target-temp,temp,lastRx);
    warmup.predictive=predictive;
+   if(quick){
+    warmup.quick=true;
+    warmup.quickBias=(target-25.f)/quickGain;
+   }
    if(predictive&&target-temp<=40.f)warmup.ramping=false;
    warmup.minutes=int(v[2]);
-   if(extended&&!predictive){warmup.preferFast=warmup.fast;warmup.preferredMinutes=warmup.minutes;}
+   if(extended&&!predictive&&!quick){warmup.preferFast=warmup.fast;warmup.preferredMinutes=warmup.minutes;}
    fan=std::max(fan,uint8_t(control.preheatFan));drum=2;startController(now);
    if(warmup.fast&&!warmup.ramping)integral=std::min(float(heat),warmup.limit(pidMax));
-   notice="Preheating - Charge returns to manual heat";return applied(true);
+   notice=quick?"Quick PI - CHARGE turns heat off":"Preheating - Charge returns to manual heat";return applied(true);
   }
   if(cmd=="CONTROL"){
    if(src!=Source::Local&&src!=Source::Web)return "# ERR use screen or web advanced controls\r\n";

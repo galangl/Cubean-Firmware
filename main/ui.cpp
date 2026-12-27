@@ -67,7 +67,7 @@ lv_obj_t *body,*status,*primary[3],*progress,*heatLabel,*fanLabel,*settingsLabel
 lv_obj_t *markerButtons[6],*eventCells[7][2],*graphTicks[6],*graphMarks[6],*graphTags[6];lv_chart_series_t *bt,*rr,*ref;int currentPage=1,historyIndex=0,storedIndex=0;
 std::string shownFile;
 lv_timer_t* refreshTimer;
-bool pickPredict=false,pickFast=true,editCeiling=false;
+bool pickQuick=false,pickPredict=false,pickFast=true,editCeiling=false;
 lv_obj_t *ceilingBtn=nullptr;
 int pickHold=3;
 uint32_t reviewEpoch=0,reviewRevision=0;
@@ -75,6 +75,7 @@ lv_obj_t *planLabel=nullptr,*minutesLabel=nullptr,*startHeatBtn=nullptr,*finishC
 bool newBatchNeeded(){return !core.preheating&&(core.running||core.events[Drop]>=0);}
 void openHeatPage(bool confirm){
  reviewEpoch=core.controlEpoch;reviewRevision=core.controlRevision;
+ pickQuick=core.preheating&&core.warmup.quick;
  pickPredict=core.preheating&&core.warmup.predictive;
  pickFast=core.preheating?core.warmup.fast:core.warmup.preferFast;
  pickHold=core.preheating?core.warmup.minutes:core.warmup.preferredMinutes;
@@ -96,7 +97,7 @@ int advancedTab=0,editParameter=1;bool updatingDropdown=false;
 const int parameterTabs[4][4]={{1,2,3,14},{7,8,9,-1},{10,11,12,13},{4,5,6,14}};
 const char*parameterNames[]={"Controller","Kp","Ki","Kd","Heat ceiling (%)","Heat slew (%/s)","Sample interval (ms)","ADRC process gain b0","ADRC control bandwidth","ADRC observer bandwidth","Minimum preheat fan (%)","Ready band (+/- C)","Ready dwell (seconds)","Preheat limit (minutes)","Hold target (C)"};
 void controlValues(float*v){float a[]={float(core.control.kind),core.kp,core.ki,core.kd,core.pidMax,core.slew,core.control.periodMs,core.control.b0,core.control.wc,core.control.wo,core.control.preheatFan,core.control.readyBand,core.control.readySeconds,core.control.timeoutMinutes,core.setpoint};std::copy(a,a+15,v);}
-std::string changeParameter(int index,float value){float v[15];controlValues(v);v[index]=value;if(index==14)return "PID;SV;"+std::to_string(value);std::string line="CONTROL;CONFIG";for(int i=0;i<14;i++)line+=';'+std::to_string(v[i]);return line;}
+std::string changeParameter(int index,float value){float v[15];controlValues(v);v[index]=value;if(index==14)return "PID;SV;"+std::to_string(value);std::string line="CONTROL;CONFIG";for(int i=0;i<14;i++){char buf[32];std::snprintf(buf,sizeof buf,";%.9g",v[i]);line+=buf;}return line;}
 
 lv_obj_t *infoBox=nullptr,*infoText=nullptr,*drumLabel,*coolLabel,*displaySummary,*tempSummary,*controlSummary,*restartSummary;
 Palette colors(){return palettes[std::clamp(themeId,0,3)];}
@@ -209,11 +210,13 @@ void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string
  else if(id==8)cmd=core.pid?"PID;OFF":"PID;ON";
  else if(id==9||id==10)cmd="PID;SV;"+std::to_string(std::clamp(core.setpoint+(id==9?-5:5),5.f,220.f));
  else if(id==400||id==403){openHeatPage(id==403||newBatchNeeded());rebuild=true;}
- else if(id==401)cmd="PREHEAT;"+std::string(lv_textarea_get_text(targetInput))+(pickFast?";80;":";0;")+std::to_string(pickHold)+(pickPredict?";PREDICT":"");
+ else if(id==401)cmd="PREHEAT;"+std::string(lv_textarea_get_text(targetInput))+(pickFast?";80;":";0;")+std::to_string(pickHold)+(pickQuick?";QUICK":pickPredict?";PREDICT":"");
  else if(id==402)cmd="PREHEAT;CANCEL";
  else if(id==404)cmd="NEWROAST";
  else if(id==405){
-  if(pickPredict){pickPredict=false;pickFast=false;}
+  if(pickQuick){pickQuick=false;pickFast=false;}
+  else if(pickFast&&core.control.kind==1)pickQuick=true;
+  else if(pickPredict){pickPredict=false;pickFast=false;}
   else if(pickFast&&core.control.kind==0)pickPredict=true;
   else pickFast=!pickFast;
  }
@@ -765,7 +768,7 @@ void refresh(lv_timer_t*){
                         CalibrationPlan::stuneBaselineLimit,screenCal.verifyLimit(),unsigned(screenCal.review/60));
   else lv_label_set_text_fmt(settingsLabel,"%s | Empty drum, start <= 60 C | Verification stops above %.0f C",calibrationLabel(screenCal),screenCal.verifyLimit());
  }else if(currentPage==11){
-  lv_label_set_text(planLabel,pickPredict?"Predictive":pickFast?"Fast ramp: ON":"PID only");
+  lv_label_set_text(planLabel,pickQuick?"Quick PI":pickPredict?"Predictive":pickFast?"Fast ramp: ON":"PID only");
   if(pickHold)lv_label_set_text_fmt(minutesLabel,"Hold %d min",pickHold);
   else lv_label_set_text(minutesLabel,"No timer");
   if(core.cooling){lv_obj_add_flag(startHeatBtn,LV_OBJ_FLAG_HIDDEN);lv_obj_remove_flag(finishCoolBtn,LV_OBJ_FLAG_HIDDEN);}
@@ -776,7 +779,7 @@ void refresh(lv_timer_t*){
   else lv_obj_add_flag(ceilingBtn,LV_OBJ_FLAG_HIDDEN);
   char msg[232];
   std::snprintf(msg,sizeof msg,"%s   |   %.0f%% max   |   Fan %.0f%%+\n%s\n%s",controllerName(ControllerKind(core.control.kind)),pickFast?std::min(80.f,core.pidMax):core.pidMax,core.control.preheatFan,
-   core.cooling?"Finish cooling before starting heat.":pickFast&&core.pidMax<80?"80% ramp limited by Heat ceiling.":"CHARGE keeps heat, switches to manual.",
+   core.cooling?"Finish cooling before starting heat.":pickQuick?"180-210 C | CHARGE turns heat off":pickFast&&core.pidMax<80?"80% ramp limited by Heat ceiling.":"CHARGE keeps heat, switches to manual.",
    pickHold?"Timer starts at READY, then cools.":"Only the overall preheat limit applies.");
   lv_label_set_text(settingsLabel,msg);
  }

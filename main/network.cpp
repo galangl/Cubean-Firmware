@@ -221,10 +221,11 @@ cJSON *state(Client *c, cJSON *request) {
       boolean(ac,"fast",core.preheating?core.warmup.fast:core.warmup.preferFast);
       boolean(ac,"ramping",core.warmup.ramping);
       boolean(ac,"predictive",core.preheating&&core.warmup.predictive);
-      if(core.preheating&&core.warmup.predictive){
+      boolean(ac,"quickPI",core.preheating&&core.warmup.quick);
+      if(core.preheating&&(core.warmup.predictive||core.warmup.quick)){
         cJSON_AddStringToObject(ac,"preheatPhase",core.preheatReady?"ready":core.warmup.ramping?"ramp":core.preheatInBand?"hold":"coast");
         number(ac,"filteredRiseCMin",60.f*core.warmup.rise);
-        number(ac,"coastEstimateC",core.warmup.forecast(core.slew,core.heat));
+        number(ac,"coastEstimateC",core.warmup.quick?core.warmup.quickCoast(core.slew,core.heat):core.warmup.forecast(core.slew,core.heat));
       }
       number(ac,"holdMinutes",core.preheating?core.warmup.minutes:core.warmup.preferredMinutes);
       number(ac,"holdRemaining",core.warmup.remaining(app_now()));
@@ -422,10 +423,12 @@ esp_err_t websocket(httpd_req_t *r) {
         tc="PREHEAT;"+std::to_string(v->valuedouble);
         auto *fast=cJSON_GetObjectItemCaseSensitive(req,"fast");
         auto *hold=cJSON_GetObjectItemCaseSensitive(req,"holdMinutes");
+        auto *quick=cJSON_GetObjectItemCaseSensitive(req,"quickPI");
+        if(quick&&(!cJSON_IsTrue(quick)||!cJSON_IsTrue(fast)||c->source!=Source::Web))ok=false;
         if(fast||hold){
           if(!cJSON_IsBool(fast)||!cJSON_IsNumber(hold)||!std::isfinite(hold->valuedouble)||
              hold->valuedouble!=hold->valueint||hold->valueint<0||hold->valueint>PreheatPlan::MaxMinutes)ok=false;
-          else tc+=std::string(cJSON_IsTrue(fast)?";80;":";0;")+std::to_string(hold->valueint);
+          else tc+=std::string(cJSON_IsTrue(fast)?";80;":";0;")+std::to_string(hold->valueint)+(quick?";QUICK":"");
         }
       }
     } else if(command=="newRoast"&&c->source==Source::Web&&cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(req,"confirm"))){
@@ -439,7 +442,7 @@ esp_err_t websocket(httpd_req_t *r) {
     } else if(command=="controlConfig"){
       const char*fields[]={"kind","kp","ki","kd","limit","slew","period","b0","wc","wo","fan","band","dwell","timeout"};
       tc="CONTROL;CONFIG";
-      for(auto key:fields){auto*n=cJSON_GetObjectItemCaseSensitive(req,key);if(!cJSON_IsNumber(n)||!std::isfinite(n->valuedouble)){ok=false;break;}tc+=';'+std::to_string(n->valuedouble);}
+      for(auto key:fields){auto*n=cJSON_GetObjectItemCaseSensitive(req,key);if(!cJSON_IsNumber(n)||!std::isfinite(n->valuedouble)){ok=false;break;}char buf[32];std::snprintf(buf,sizeof buf,";%.9g",n->valuedouble);tc+=buf;}
     } else if (command == "stop") tc = "ESTOP";
     else if (command == "off") tc = "OFF";
     else if ((command=="confirmCrack" || command=="falseCrack" || command=="dismissCrack") && c->source==Source::Web) {

@@ -154,7 +154,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <p id="assistReadNote" class="sub" role="status" hidden></p>
 <p id="assistStatus" class="auto-status" aria-live="polite">Reading controller…</p>
 <div class="actions auto-form-actions"><button id="assistRefresh">Refresh details</button><button data-assist-op="profileStart" class="accent">Start profile</button><button data-assist-op="profilePause">Pause to manual</button><button data-assist-op="profileResume">Resume at current time</button><button id="assistStop" class="danger">STOP + COOL</button></div>
-<p class="sub">CHARGE keeps your current heat in manual control. Start profile is separate. A heat, fan or drum adjustment pauses automatic following. The screen continues running a profile if the browser or Connect disconnects. Use the touchscreen to pause or stop.</p>
+<p class="sub">CHARGE turns heat off after Quick PI. Other modes retain current heat in manual control. Start profile is separate. A heat, fan or drum adjustment pauses automatic following. The screen continues running a profile if the browser or Connect disconnects. Use the touchscreen to pause or stop.</p>
 <article id="arcBox" class="card auto-card" hidden>
 <div class="arcRow"><h2>Adaptive Roast Control</h2><b id="arcBadge">Observer</b></div>
 <dl class="arcStats">
@@ -315,7 +315,7 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <p id="resetCard"></p><p id="resetStatus" role="status"></p>
 <div class="actions"><button id="keepBatch">Keep current roast</button><button class="accent" id="endBatch">Confirm new roast</button></div>
 <button id="resetStop" class="danger">STOP + COOL</button></dialog>
-<dialog id="preheatDialog" class="preheat-dialog" aria-labelledby="preheatTitle"><div class="dialog-heading"><h2 id="preheatTitle">Preheat your roaster</h2><button id="closePreheat" aria-label="Close preheat dialog">Close</button></div><p class="sub">Choose a target, then start. CHARGE switches to manual and keeps the current heat output.</p><label>Target temperature (°C)<input id="preheatTarget" type="number" inputmode="decimal" min="80" max="220" step="1" value="200"></label><div class="presets"><button data-preheat-preset="180">180°C</button><button data-preheat-preset="200">200°C</button><button data-preheat-preset="210">210°C</button></div><div class="auto-fields"><label>Warm-up<select id="fastRamp"><option value="on">Fast · 80% cap</option><option value="off">Normal</option></select></label>
+<dialog id="preheatDialog" class="preheat-dialog" aria-labelledby="preheatTitle"><div class="dialog-heading"><h2 id="preheatTitle">Preheat your roaster</h2><button id="closePreheat" aria-label="Close preheat dialog">Close</button></div><p class="sub">Choose a target, then start. Quick PI requires verified sTune and a target of 180–210°C. CHARGE turns heat off in Quick PI and retains current heat in other modes.</p><label>Target temperature (°C)<input id="preheatTarget" type="number" inputmode="decimal" min="80" max="220" step="1" value="200"></label><div class="presets"><button data-preheat-preset="180">180°C</button><button data-preheat-preset="200">200°C</button><button data-preheat-preset="210">210°C</button></div><div class="auto-fields"><label>Warm-up<select id="fastRamp"><option value="on">Fast · 80% cap</option><option value="quick">Quick PI · sTune</option><option value="off">Normal</option></select></label>
 <label>Hold after ready (min)<input id="heatMinutes" type="number" min="0" max="15" step="1" required value="3"></label></div>
 <p id="preheatInfo" class="sub"></p><p id="preheatAvailability" role="status"></p><div class="actions"><button id="startPreheat" class="accent">Start preheat</button><button id="cancelPreheat">Cancel preheat / heat off</button></div><div class="actions"><button id="finishCool" hidden>Finish cooling / COOL off</button><button id="newBatch">New roast</button></div><button id="preheatStop" class="danger">STOP + COOL</button></dialog>
 <script src="/layout.js"></script>
@@ -1045,7 +1045,7 @@ function updateAutoControls(live,editing){
  $('#preheat').disabled=!available;$('#openPreheat').disabled=!available;
  putText('#heatAction',needsNewBatch()?'NEW ROAST':'PREHEAT');
  $('#preheatStatus').textContent=needsNewBatch()?'Reset batch':ac?.preheating?
-  (ac.ready?'Ready · ':ac.ramping?'Ramp · ':'Holding · ')+ac.target+'°C'+(ac.holdRemaining?' · '+time(ac.holdRemaining):''):'Set temperature';
+  (ac.quickPI?'Quick PI · ':'')+(ac.ready?'Ready · ':ac.ramping?'Ramp · ':'Holding · ')+ac.target+'°C'+(ac.holdRemaining?' · '+time(ac.holdRemaining):''):'Set temperature';
  $('#newBatch').disabled=$('#endBatch').disabled=!available||!!resetPending;
  $('#resetStop').disabled=!live||!state?.sharedControl||busyUpdate;
  $('#finishCool').hidden=!state?.data?.Cool;$('#finishCool').disabled=!available||!state?.canControl;
@@ -1058,18 +1058,20 @@ function updateAutoControls(live,editing){
  $('#startPreheat').disabled=!available||!ac?.canPreheat||!!preheatPending;
  $('#startPreheat').textContent=preheatPending?'Applying…':ac?.preheating?'Update target':'Start preheat';
  $('#cancelPreheat').disabled=!available||!ac?.preheating;$('#preheatStop').disabled=!live||!state?.sharedControl||busyUpdate;
- $('#preheatInfo').textContent=ac?`${ac.name} · ${ac.limit}% heat ceiling · fan ≥${ac.fan}%. Ready after ±${ac.band}°C for ${ac.dwell}s. Hold ends in cooling. 0 uses only the ${ac.timeout} min total limit.`+(ac.limit<80?' Raise Heat ceiling in Control to allow 80%.':''):'';
+ $('#preheatInfo').textContent=ac?`${ac.name} · ${ac.limit}% heat ceiling · fan ≥${ac.fan}%. Ready after ±${ac.band}°C for ${ac.dwell}s. Hold ends in cooling. 0 uses only the ${ac.timeout} min total limit.`+(ac.quickPI?' Quick PI active.':ac.limit<80?' Ramp limited by saved heat ceiling.':''):'';
  $('#preheatAvailability').textContent=!live?'Disconnected. Use the touchscreen.':state?.fault&&!state?.faultRestartReady?'Heat stopped. Wait for healthy temperature and cooling, then retry.':state?.running?'A roast is already recording.':state?.data?.Cool?'Finish cooling before preheating.':ac?.kind===2&&ac.b0<=0?'Set a measured ADRC process gain in Control first.':!ac?.canPreheat?state?.controlBlock||'Preheat is unavailable; check device status.':'';
  if(ac&&configRevision===null&&!$('#control').hidden)loadControlForm();
 }
-function openPreheat(){sliders?.cancel();$('#fastRamp').value=state?.autoControl?.fast===false?'off':'on';$('#heatMinutes').value=state?.autoControl?.holdMinutes??3;$('#preheatTarget').value=String(state?.autoControl?.preheatTarget??200);$('#preheatDialog').showModal();controls()}
+function openPreheat(){sliders?.cancel();$('#fastRamp').value=state?.autoControl?.quickPI?'quick':state?.autoControl?.fast===false?'off':'on';$('#heatMinutes').value=state?.autoControl?.holdMinutes??3;$('#preheatTarget').value=String(state?.autoControl?.preheatTarget??200);$('#preheatDialog').showModal();controls()}
 $('#preheat').onclick=()=>needsNewBatch()?reviewBatch():openPreheat();$('#openPreheat').onclick=openPreheat;
 $('#closePreheat').onclick=()=>$('#preheatDialog').close();
 $$('[data-preheat-preset]').forEach(b=>b.onclick=()=>$('#preheatTarget').value=b.dataset.preheatPreset);
 $('#startPreheat').onclick=()=>{
  const input=$('#preheatTarget');if(!input.reportValidity()||!input.value)return;
  const minutes=$('#heatMinutes');if(!minutes.reportValidity())return;
- sliders?.cancel();preheatPending=send('preheat',{value:Number(input.value),fast:$('#fastRamp').value==='on',holdMinutes:Number(minutes.value)});controls();
+ const quick=$('#fastRamp').value==='quick';
+ if(quick&&(state?.autoControl?.active||Number(input.value)<180||Number(input.value)>210))return toast('Quick PI needs idle control and 180–210°C.');
+ sliders?.cancel();preheatPending=send('preheat',{value:Number(input.value),fast:quick||$('#fastRamp').value==='on',holdMinutes:Number(minutes.value),...(quick?{quickPI:true}:{})});controls();
 };
 $('#cancelPreheat').onclick=()=>{sliders?.cancel();send('cancelPreheat')};
 $('#preheatStop').onclick=()=>{sliders?.cancel();send('stop')};

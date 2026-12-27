@@ -24,11 +24,11 @@ class Thermal:
         self.preheat = {}
         mode = None
         if phase == 'preheat':
-            mode = ('predictive' if a.get('predictive') is True else
+            mode = ('quick_pi' if a.get('quickPI') is True else 'predictive' if a.get('predictive') is True else
                     'fast' if a.get('fast') is True else
                     'pid' if a.get('fast') is False else 'unknown')
             self.preheat['preheat_mode'] = mode
-            if mode == 'predictive':
+            if mode in ('predictive','quick_pi'):
                 stage = a.get('preheatPhase')
                 if stage in ('ramp', 'coast', 'hold', 'ready'):
                     self.preheat['preheat_stage'] = stage

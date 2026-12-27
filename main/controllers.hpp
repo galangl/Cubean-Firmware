@@ -30,6 +30,20 @@ struct PreheatPlan {
  static constexpr int MaxMinutes=15;
  // Opt-in local preheat. No stored change to roast gains or power limits.
  bool predictive=false;
+ // Volatile preheat-only PI. Never edit the calibration or raise pidMax.
+ bool quick=false;
+ float quickTrim=0,quickBias=0;
+ float quickCoast(float slew,float applied)const{
+  return std::max(0.f,rise)*(19.f+.5f*applied/slew);
+ }
+ float quickStep(float gap,float slew,float applied,float dt,float cap,float kp){
+  const float e=gap-quickCoast(slew,applied);
+  const float u=quickBias+std::min(2.8f,kp)*e+quickTrim;
+  ramping=u>=cap;
+  if(std::fabs(e)<8&&((e>0&&u<cap)||(e<0&&u>0)))
+   quickTrim=std::clamp(quickTrim+.01f*dt*e,-15.f,15.f);
+  return std::round(std::clamp(u,0.f,cap));
+ }
  float horizon(float slew,float applied)const{
   // Nominal thermal lag plus half the time to shed current output.
   // This is a design assumption, not a measured sTune delay.
@@ -43,7 +57,7 @@ struct PreheatPlan {
  int preferredMinutes=3,minutes=0;
  uint64_t holdUntil=0,lastReading=0;
  float lastBT=0,rise=0,peakRise=0;
- void clear(){predictive=false;minutes=0;fast=ramping=false;holdUntil=lastReading=0;rise=peakRise=0;}
+ void clear(){quick=false;quickTrim=quickBias=0;predictive=false;minutes=0;fast=ramping=false;holdUntil=lastReading=0;rise=peakRise=0;}
  void start(bool useFast,float gap,float bt,uint64_t stamp){
   clear();fast=useFast;ramping=fast&&gap>12;lastBT=bt;lastReading=stamp;
  }

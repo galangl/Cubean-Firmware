@@ -123,7 +123,7 @@ async def test_stune5_plan_and_pulse_are_separate(bridge, controller):
         calibrationPlan=dict(stune=True, heat=30, fan=30),
         identification=dict(pulsePercent=52, signedBaselineCMin=-0.91, evaluated=False)))
     status = await bridge.status()
-    assert status['connect_version'] == '0.4.11'
+    assert status['connect_version'] == '0.4.12'
     check = status['calibration_check']
     assert check['planned_heat_pct'] == 30 and check['commanded_pulse_pct'] == 52
     assert check['baseline_c_per_min'] == -0.91 and check['stune']
@@ -319,3 +319,13 @@ def test_legacy_review_uses_only_exact_failure_for_that_version():
     old.pop('identification')
     assert calibration_check(old, _REVIEW, firmware=_FC10)['review_expired']
     assert 'review_expired' not in calibration_check(old, _REVIEW, firmware=_STUNE5)
+
+def test_quick_pi_mode():
+    t=Thermal()
+    s=dict(autoControl=dict(preheating=True,target=200,quickPI=True,fast=True,
+                           preheatPhase='coast',filteredRiseCMin=2,coastEstimateC=1),
+           session=1,fresh=True,fault=False,updating=False,
+           data=dict(Heat=30,Fan=30,Cool=0,Drum=1,BT=190))
+    t.observe(s,1,1)
+    assert t.report()['preheat_mode']=='quick_pi'
+    assert t.report()['preheat_stage']=='coast'
