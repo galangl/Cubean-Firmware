@@ -190,7 +190,7 @@ async def test_stune5_status_result_read_only(endpoint, controller):
                             heldOffRmse=6.7500, rmseLimit=4.5000)))
     async with client(endpoint) as session:
         reply = await session.call_tool('get_roast_status', {})
-        assert not reply.isError and reply.structuredContent['connect_version'] == '0.4.9'
+        assert not reply.isError and reply.structuredContent['connect_version'] == '0.4.10'
         check = reply.structuredContent['calibration_check']
         assert check['held_off_exceeded'] and check['stune']
         assert check['planned_heat_pct'] == check['commanded_pulse_pct'] == 52
