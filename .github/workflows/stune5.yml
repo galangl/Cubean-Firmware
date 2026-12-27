@@ -1,7 +1,7 @@
-name: VIEWE S31 sTune6 calibration tests and OTA
+name: VIEWE S31 sTune7 calibration tests and OTA
 on:
   push:
-    branches: [feature/s31-stune5-fc10]
+    branches: [feature/s31-stune7-manual]
 permissions:
   contents: read
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check sTune6, FC10 and browser compatibility on loopback
+      - name: Check sTune7, FC10 and browser compatibility on loopback
         working-directory: connect
         run: |
           sudo apt-get update -qq
@@ -72,8 +72,9 @@ jobs:
           python - <<'PY'
           import pathlib
           image = pathlib.Path('cubean_viewe_full.bin').read_bytes()
+          assert b'manualRefit' in image
           assert image[0] == 0xe9 and int.from_bytes(image[12:14], 'little') == 32
-          assert image[48:80].split(b'\0')[0] == b'0.11.17-stune6-viewe-full'
+          assert image[48:80].split(b'\0')[0] == b'0.11.18-stune7-viewe-full'
           assert image.count(b'CUBEAN-LMK-SLOT:UNPAIRED-000000\x00') == 1
           assert image[80:112].split(b'\0')[0] == b'cubean_viewe_full'
           assert b";PREDICT" in image and b"Predictive" in image
@@ -84,12 +85,12 @@ jobs:
           assert b'sTune pulse too short' in image and b'calHeatLabel' in image
           assert b'onsetDelaySeconds' in image and b'first sustained rise' in image
           PY
-          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.17-stune6_Unpaired_OTA.bin
-          sha256sum Cubean_VIEWE_S31_0.11.17-stune6_Unpaired_OTA.bin > SHA256SUMS.txt
+          mv cubean_viewe_full.bin Cubean_VIEWE_S31_0.11.18-stune7_Unpaired_OTA.bin
+          sha256sum Cubean_VIEWE_S31_0.11.18-stune7_Unpaired_OTA.bin > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Cubean-VIEWE-S31-stune6-Unpaired-OTA
+          name: Cubean-VIEWE-S31-stune7-Unpaired-OTA
           path: |
-            build/Cubean_VIEWE_S31_0.11.17-stune6_Unpaired_OTA.bin
+            build/Cubean_VIEWE_S31_0.11.18-stune7_Unpaired_OTA.bin
             build/SHA256SUMS.txt
           if-no-files-found: error

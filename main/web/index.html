@@ -188,6 +188,14 @@ nav{flex-wrap:wrap}.auto-grid{display:grid;grid-template-columns:repeat(2,minmax
 <p id="calTuneHint" class="sub" hidden>Start near room temperature. The sTune PI test waits for a stable BT trend within ±0.15°C/min. It tunes Standard PID_v1. After the full heater-off check, the simulated hold must pass before verification. Verification stops if BT rises above the selected band. Heat may continue to raise BT after cutoff. Saving applies the tested heat cap.</p>
 <pre id="calReview" style="white-space:pre-wrap;font:inherit"></pre>
 <label><input type="checkbox" id="calEmpty"> Drum is empty</label><label><input type="checkbox" id="calSupervised"> I reviewed this plan and will supervise the test</label>
+<details><summary>Manual sTune model</summary>
+<p>Use a measured model for sTune PI. A fresh test still runs the heat pulse. Recheck uses a failed fit retained since boot and starts the fan and drum with heat off. Verification and saving are separate.</p>
+<label><input type="checkbox" id="useModel"> Use these values for the next sTune test</label>
+<label>Load model JSON <input id="readModel" type="file" accept=".json,application/json"></label>
+<label>Gain (°C/%) <input type="number" step="any" id="mGain"></label>
+<label>Time constant (s) <input type="number" step="any" id="mTau"></label>
+<label>Delay (s) <input type="number" step="any" id="mDelay"></label>
+<button type="button" id="refitModel" disabled>Recheck retained trace</button></details>
 <div class="actions auto-form-actions"><button id="calStart" class="accent">Start reviewed test</button><button data-assist-op="calibrationCancel">Cancel test + cool</button><button data-assist-op="calibrationSave">Save verified candidate</button></div>
 <div id="calVerification" hidden><h3 id="calDecision" tabindex="-1">Review target hold</h3>
 <pre id="calVerifyPlan" style="white-space:pre-wrap;font:inherit"></pre>
@@ -1325,6 +1333,7 @@ function gateAssist(live){
    (op==='profileResume'&&a.profileState!=='paused')||(op==='profilePause'&&a.profileState!=='running')||
    (op==='calibrationSave'&&!a.canSaveCalibration);
  });
+ $('#refitModel').disabled=!ready||a.busy||!a.retryModel||state.running;
  $('#calStart').disabled=$('#profileStage').disabled=!ready||a.busy||state.running;
  $('#assistBatch').disabled=!ready;
  $('#presetSave').disabled=!ready||!assistDetail?.currentPreset;
@@ -1405,6 +1414,7 @@ function renderAssistDetails(){
  const result=[a.calibrationState+': '+a.message];
  const f=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
  if(a.runId){
+  if(a.manualModel)result.push('Manual PI · check the proposed gains before verification. The independent sTune estimate is shown for comparison.');
   result.push('Run '+a.runId+(a.calibrationPlan?.stune?' · sTune PI (test)':'')+' · '+f(a.calibrationSeconds,1)+' s · '+a.calibrationSamples+' samples');
   if(a.calibrationPlan?.stune){
    const pulse=Number.isFinite(d.pulsePercent)?(d.pulsePercent>0?d.pulsePercent+'%':'none'):'unknown';
@@ -1457,7 +1467,32 @@ $('#profilePreview').onclick=()=>{try{previewProfile()}catch(e){toast(e.message)
 $('#profileStage').onclick=()=>{try{assistRequest('profileStage',{profile:previewProfile()})}catch(e){toast(e.message)}};
 $('#profileExport').onclick=()=>{try{downloadJSON(previewProfile(),'Cubean_profile_draft.json')}catch(e){toast(e.message)}};
 $('#assistRefresh').onclick=()=>assistRequest('get');$('#assistStop').onclick=()=>send('stop');$$('[data-assist-op]').forEach(b=>b.onclick=()=>assistRequest(b.dataset.assistOp));
-$('#calStart').onclick=()=>{try{if(!$('#calEmpty').checked||!$('#calSupervised').checked)throw Error('Confirm the empty drum and reviewed, supervised plan.');const plan=reviewedPlan();if(assistRequest('calibrationStart',{plan,emptyDrumConfirmed:true,supervised:true}))calReview();}catch(e){toast(e.message)}};
+$('#readModel').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ $('#useModel').checked=false;
+ try{
+  if(file.size>4096)throw Error('Choose a small model JSON file.');
+  const m=JSON.parse(await file.text());
+  if(![m.gain,m.tau,m.delay].every(Number.isFinite))throw Error('Need numeric gain, tau, delay.');
+  $('#mGain').value=m.gain;$('#mTau').value=m.tau;$('#mDelay').value=m.delay;
+  readManualModel();toast('Loaded for review. No controls changed.');
+ }catch(err){for(const id of ['mGain','mTau','mDelay'])$('#'+id).value='';toast(err.message)}
+ e.target.value='';
+};
+function readManualModel(){
+ const gain=Number($('#mGain').value),tau=Number($('#mTau').value),delay=Number($('#mDelay').value);
+ if(!(gain>0&&gain<30&&tau>15&&tau<2400&&delay>0&&delay<60))throw Error('Require gain 0–30, tau 15–2400 s and delay 0–60 s, excluding endpoints.');
+ return {gain,tau,delay};
+}
+$('#refitModel').onclick=()=>{try{
+ const manualModel=readManualModel();
+ if(!$('#calEmpty').checked||!$('#calSupervised').checked)throw Error('Confirm empty drum and supervision first.');
+ if(confirm('Recheck run '+state.assist.runId+'? Fan and drum will start. Heat stays off.'))
+  assistRequest('manualRefit',{runId:state.assist.runId,manualModel,emptyDrumConfirmed:true,supervised:true});
+}catch(e){toast(e.message)}};
+$('#calStart').onclick=()=>{try{if(!$('#calEmpty').checked||!$('#calSupervised').checked)throw Error('Confirm the empty drum and reviewed, supervised plan.');const plan=reviewedPlan();const manualModel=$('#useModel').checked?readManualModel():undefined;
+if(manualModel&&!plan.stune)throw Error('Select sTune or clear the manual model checkbox.');
+if(assistRequest('calibrationStart',{plan,manualModel,emptyDrumConfirmed:true,supervised:true}))calReview();}catch(e){toast(e.message)}};
 $('#presetSave').onclick=()=>{const p=assistDetail?.currentPreset;if(!p){toast('Refresh current settings first.');return}assistRequest('presetSave',{preset:{...p,name:$('#presetName').value,scope:$('#presetScope').value,revision:Math.max(0,...(assistDetail.presets||[]).map(p=>p.revision))+1}})};
 $('#assistBatch').onclick=()=>assistRequest('batch',{beans:$('#assistBeans').value,notes:$('#assistNotes').value,weight:+$('#profileWeight').value});
 $('#calExport').onclick=()=>{

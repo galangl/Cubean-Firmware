@@ -15,7 +15,7 @@ static void restored(const Core& c) {
     assert(c.kp == 11 && c.ki == 1.25f && c.kd == 3);
 }
 
-static void simulate(Trial trial, unsigned waitMs=5000, bool extended=false) {
+static void simulate(Trial trial, unsigned waitMs=5000, bool extended=false, ManualModel model={}) {
     CalibrationPlan p;
     if (extended) p.selectMethod(true,1);
     else p.stune = true; // Original 300 s review, including older clients.
@@ -35,6 +35,7 @@ static void simulate(Trial trial, unsigned waitMs=5000, bool extended=false) {
     assert(!a.calibrate(c, p, start).empty() && c.canIdle() && !c.armed);
     c.pidMax = 65; c.slew = 8;
     assert(a.calibrate(c, p, start).empty());
+    a.manualModel=model;
     assert(!a.verify(c, start, a.runId).empty());
 
     // Closed-loop simulation using the actual capped, integer heat commands.
@@ -84,7 +85,10 @@ static void simulate(Trial trial, unsigned waitMs=5000, bool extended=false) {
                 // sTune 2.4.0 NoOvershoot_PI with seconds, degrees C and heat percent.
                 assert(std::fabs(s.kp - .35 * s.tau / (s.gain * s.delay)) < 1e-5);
                 assert(std::fabs(s.ki - 1. / (1.2 * s.tau)) < 1e-7);
-                assert(a.candidate.kp == s.kp && a.candidate.ki == s.ki);
+                if(model.valid()) {
+                    assert(std::fabs(a.candidate.kp-.35*model.tau/(model.gain*model.delay))<1e-5);
+                    assert(std::fabs(a.candidate.ki-1./(1.2*model.tau))<1e-7);
+                } else assert(a.candidate.kp == s.kp && a.candidate.ki == s.ki);
                 assert(s.baselineKp > 0 && s.baselineKi > 0 && s.kp != s.baselineKp);
                 assert(!a.saveCandidate(c).empty());
                 assert(!a.verify(c, now, a.runId + 1).empty());
@@ -235,6 +239,16 @@ static void highPower() {
 }
 
 int main() {
+    ManualModel measured{7.4f,1000,18};
+    assert(measured.valid());
+    assert((!ManualModel{NAN,1000,18}.valid()));
+    assert((!ManualModel{7,1000,0}.valid()));
+    assert((!ManualModel{7,2400,4}.valid()));
+    Core idle;
+    assert(!idle.assist.retryManual(idle,100,1,measured).empty());
+    assert(!idle.heat&&!idle.armed&&!idle.assist.canSave());
+    simulate(Trial::Save,5000,false,measured);
+    simulate(Trial::NoRise,5000,false,measured);
     highPower();
     CalibrationPlan p;
     assert(!p.stune && p.valid());

@@ -141,7 +141,7 @@ inline cJSON* arcStatus(const Arc&a){
 inline cJSON* status(const Core&c,uint64_t now,bool detail=false){const auto&a=c.assist;auto*j=cJSON_CreateObject();n(j,"schema",1);s(j,"profileState",profileStateName(a.profileState));s(j,"calibrationState",calibrationStateName(a.calState));s(j,"message",a.message.c_str());n(j,"manualChanges",a.manualChanges);n(j,"runId",a.runId);n(j,"calibrationSeconds",a.elapsedMs(now)*.001);n(j,"calibrationSamples",a.calSamples.size());b(j,"busy",a.busy());b(j,"canSaveCalibration",a.canSave()&&a.saved.presetCount<a.saved.presets.size());
  cJSON_AddItemToObject(j,"arc",arcStatus(a.arc));n(j,"chargeBT",c.eventTemps[0]);
  n(j,"calibrationSchema",2);n(j,"phaseRemaining",a.phaseLeft(now));n(j,"sampleCapacity",CalibrationPlan::capacity);
- b(j,"canVerify",a.canVerify(c,now));b(j,"candidateReady",a.candidateReady);b(j,"candidateSaved",a.candidateSaved);
+ b(j,"canVerify",a.canVerify(c,now));b(j,"manualModel",a.manualModel.valid());b(j,"retryModel",a.retryModel);b(j,"candidateReady",a.candidateReady);b(j,"candidateSaved",a.candidateSaved);
  b(j,"persistPending",a.persistDirty);b(j,"persistFailed",a.persistFailed);n(j,"savedRevision",a.savedRevision);s(j,"profileName",a.saved.hasProfile?a.saved.profile.name:"");s(j,"profileId",a.saved.hasProfile?a.saved.profile.id:"");n(j,"profileRevision",a.saved.hasProfile?a.saved.profile.revision:0);n(j,"target",a.saved.hasProfile?a.saved.profile.at(c.elapsed(now)).bt:0);n(j,"baseHeat",a.saved.hasProfile?a.saved.profile.at(c.elapsed(now)).heat:0);b(j,"tracking",a.tracking&&a.profileActive());s(j,"lastOperation",a.lastOperation.c_str());s(j,"lastOutcome",a.lastOutcome.c_str());
  auto*m=cJSON_AddObjectToObject(j,"model");n(m,"gain",a.modelGain);n(m,"tau",a.modelTau);n(m,"delay",a.modelDelay);n(m,"rmse",a.modelRmse);n(m,"r2",a.modelR2);n(m,"verificationPeak",a.verificationPeak);b(m,"verified",a.verifiedCandidate);
  if(!detail&&a.runId){
@@ -204,7 +204,19 @@ inline cJSON* request(Core&c,const cJSON*r,uint64_t now,bool local=false,const c
   else if(!strcmp(op,"profileStart"))error=c.assist.start(c,now);
   else if(!strcmp(op,"profileResume"))error=c.assist.start(c,now,true);
   else if(!strcmp(op,"profilePause"))error=c.assist.pause(c);
-  else if(!strcmp(op,"calibrationStart")){CalibrationPlan p;if(!cJSON_IsTrue(get(r,"emptyDrumConfirmed"))||!cJSON_IsTrue(get(r,"supervised")))error="Confirm empty drum and supervision of the reviewed test";else if(!plan(get(r,"plan"),p))error="Invalid calibration plan";else error=c.assist.calibrate(c,p,now);}
+  else if(!strcmp(op,"calibrationStart")||!strcmp(op,"manualRefit")){
+   CalibrationPlan p;ManualModel m;uint32_t run=0;
+   const auto* model=get(r,"manualModel");bool retry=!strcmp(op,"manualRefit");
+   if(!cJSON_IsTrue(get(r,"emptyDrumConfirmed"))||!cJSON_IsTrue(get(r,"supervised")))
+    error="Confirm empty drum and supervision of the reviewed test";
+   else if((retry||model)&&(!field(model,"gain",m.gain,0,30)||!field(model,"tau",m.tau,15,2400)||
+            !field(model,"delay",m.delay,0,60)||!m.valid()))error="Invalid manual thermal model";
+   else if(retry){
+    if(!counter(r,"runId",run,1))error="Missing run ID";
+    else error=c.assist.retryManual(c,now,run,m);
+   }else if(!plan(get(r,"plan"),p)||(model&&!p.stune))error="Invalid calibration plan";
+   else {error=c.assist.calibrate(c,p,now);if(error.empty())c.assist.manualModel=m;}
+  }
   else if(!strcmp(op,"calibrationVerify")){
    uint32_t run=0;
    if(!counter(r,"runId",run,1)||!cJSON_IsTrue(get(r,"emptyDrumConfirmed"))||

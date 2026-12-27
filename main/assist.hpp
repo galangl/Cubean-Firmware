@@ -46,7 +46,44 @@ struct AssistPersist{
  PidPreset active,previous;std::array<PidPreset,8> presets{};uint32_t presetCount=0;
  bool valid()const{if(schema!=1||presetCount>presets.size()||(hasProfile&&!profile.valid())||(hasActive&&!active.valid())||(hasPrevious&&!previous.valid()))return false;for(size_t i=0;i<presetCount;i++)if(!presets[i].valid())return false;return true;}
 };
+struct ManualModel {
+ float gain=0,tau=0,delay=0;
+ bool valid()const{
+  return gain>0&&gain<30&&tau>ResponseFit::minTau&&tau<ResponseFit::maxTau&&
+         delay>0&&delay<ResponseFit::maxDelay;
+ }
+};
 struct RoastAssist{
+ ManualModel manualModel{};
+ bool retryModel=false;
+ // Only constrain a boundary fit when the early training samples independently
+ // support the lag. Fit the training gain and tau without the held-out samples.
+ bool constrainDelay(){
+  if(!manualModel.valid()||fit.onsetDelay>0||fit.onsetCandidate<=0||
+     std::fabs(fit.onsetCandidate-manualModel.delay)>2||
+     (fit.train.delay!=0&&fit.full.delay!=0))return false;
+  fit.onsetDelay=fit.onsetCandidate;
+  fit.full=fit.train=fit.seed={};fit.pass=fit.trial=0;
+  fit.index=fit.begin;fit.all=fit.training={};
+  return true;
+ }
+ template<class C>std::string retryManual(C&c,uint64_t now,uint32_t run,ManualModel m){
+  if(!m.valid()||!retryModel||run!=runId||calState!=Phase::Failed||!calPlan.stune||
+     !fitEvaluated||fit.end>calSamples.size()||fit.begin>=fit.end)
+   return "Need this session's failed sTune fit and a valid model";
+  if(!c.canIdle()||c.armed||c.maintenance||!c.fresh(now)||c.panelLive(now)||
+     c.temp>60||!(calPlan.heat<=c.pidMax))return "Wait for cool idle, healthy BT and approved heat ceiling";
+  const auto reserve=calPlan.compute+calPlan.review+calPlan.verify+calPlan.cool;
+  if(now<calStarted||now-calStarted>=uint64_t(calPlan.maxSeconds-reserve)*1000)
+   return "Insufficient time left for verification and cooling";
+  retryModel=false;manualModel=m;failures.clear();fitEvaluated=false;
+  beforeCal=PidPreset::capture(c);previousSetpoint=c.setpoint;
+  calClock=now;calEnded=0;++runId;
+  c.clearPreheat();c.manual=0;c.fan=uint8_t(calPlan.fan);c.drum=2;c.armed=true;
+  c.takeLocalControl(now,false);
+  phase(Phase::Fit,now,"Checking manual model against retained trace. Heat off");
+  return {};
+ }
  Arc arc;
  AssistPersist saved;ProfileState profileState=ProfileState::Empty;
  CalibrationState calState=CalibrationState::Idle;CalibrationPlan calPlan;
@@ -176,7 +213,7 @@ struct RoastAssist{
   if(!p.valid())return "Invalid calibration limits or insufficient total time";
   if(p.stune&&!(p.heat<=c.pidMax))return "sTune step exceeds Heat ceiling. Check Limits / target or lower the step";
   if(!c.canIdle()||c.armed||c.maintenance||c.fault||!c.fresh(now)||c.panelLive(now)||c.temp>60)return "Start empty-drum calibration idle with healthy BT at or below 60 C";
-  calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
+  retryModel=false;manualModel={};calSamples.clear();calSamples.reserve(CalibrationPlan::capacity);
   failures.clear();fit={};stune={};standardPreview={};stunePreview={};pulse={};candidate=PidPreset{};
   beforeCal=PidPreset::capture(c);previousSetpoint=c.setpoint;calPlan=p;
   calStarted=calClock=now;calEnded=0;lastCalSample=0;inBand=0;stepFirst=0;manualChanges=0;
@@ -289,6 +326,11 @@ struct RoastAssist{
    stune.baselineKp=candidate.kp;stune.baselineKi=candidate.ki;
    if(!stuneDirectIP(calSamples,fit,calPlan,baselineSd,stune,failures))return;
    candidate.kp=stune.kp;candidate.ki=stune.ki;
+   if(manualModel.valid()){
+    // Same NoOvershoot_PI rule as direct_ip.hpp, with the reviewed model.
+    candidate.kp=(.35f/modelGain)*(modelTau/modelDelay);
+    candidate.ki=1.f/(1.2f*modelTau);
+   }
   }
   candidate.limit=calPlan.heat;candidate.slew=std::min(beforeCal.slew,5.f);
   candidate.control.wc=std::clamp(1/lambda,.001f,.03f);
@@ -296,7 +338,7 @@ struct RoastAssist{
   candidate.control.preheatFan=calPlan.fan;
   candidate.testedLow=calPlan.verifyTarget-calPlan.band;candidate.testedHigh=calPlan.verifyTarget+calPlan.band;
   candidate.testedFan=calPlan.fan;candidate.verified=false;
-  std::snprintf(candidate.name,sizeof candidate.name,"%s %.0f C / %.0f%% fan #%lu",calPlan.stune?"sTune PI (test)":"Empty drum",calPlan.verifyTarget,calPlan.fan,(unsigned long)runId);
+  std::snprintf(candidate.name,sizeof candidate.name,"%s %.0f C / %.0f%% fan #%lu",manualModel.valid()?"Manual PI":calPlan.stune?"sTune PI (test)":"Empty drum",calPlan.verifyTarget,calPlan.fan,(unsigned long)runId);
   std::strcpy(candidate.scope,"preheat");candidate.revision=runId;
   if(!candidate.valid())problem(failures,"Unsupported Kp %.4g Ki %.4g (0..100), b0 %.5g (0.0001..10)",candidate.kp,candidate.ki,candidate.control.b0);
  }
@@ -307,6 +349,13 @@ struct RoastAssist{
     return previewHold(calPlan,plant,baselineTemp,bt,candidate.control.periodMs,candidate.slew,kp,ki);
    };
    auto result=predict(fit.full);
+   if(manualModel.valid()){
+    for(auto plant:{Estimate{0,modelGain,modelTau,modelDelay},fit.train}){
+     const auto v=predict(plant);
+     if(!std::isfinite(v.peak)||!std::isfinite(result.peak)){result.held=false;return result;}
+     result.held=result.held&&v.held;result.peak=std::max(result.peak,v.peak);
+    }
+   }
    if(fit.onsetDelay>0&&stune.delay!=fit.full.delay){
     // sTune's moving average can register the rise later. Treat its
     // timing as a second veto, never as a substitute for the measured fit.
@@ -450,11 +499,23 @@ struct RoastAssist{
     problem(failures,"Computation %.1f s; limit %u s",age*.001,unsigned(p.compute));
     failCalibration(c,"Model computation timed out");return;
    }
-   if(!fit.advance(calSamples))return;
+   if(fit.pass<3&&!fit.advance(calSamples))return;
+   if(constrainDelay())return;
    fit.assess(calSamples,p,failures);fitEvaluated=true;
    modelGain=fit.full.gain;modelTau=fit.full.tau;modelDelay=fit.full.delay;
    modelRmse=fit.rmse;modelR2=fit.r2;
-   if(!failures.empty()){failCalibration(c,"Unsupported response; no candidate");return;}
+   if(!failures.empty()){
+    retryModel=p.stune&&!manualModel.valid();
+    failCalibration(c,"Unsupported response; no candidate");return;
+   }
+   if(manualModel.valid()){
+    auto test=fit;
+    test.full={0,manualModel.gain,manualModel.tau,manualModel.delay};
+    test.assess(calSamples,p,failures);
+    if(!failures.empty()){failCalibration(c,"Manual model rejected by trace");return;}
+    modelGain=manualModel.gain;modelTau=manualModel.tau;modelDelay=manualModel.delay;
+    modelRmse=test.rmse;modelR2=test.r2;
+   }
    modelSupported=true;propose();
    if(!failures.empty()){failCalibration(c,"Unsupported controller settings");return;}
    if(!checkStune(std::min(c.temp,p.verifyTarget-p.band))){
