@@ -1,3 +1,11 @@
+# Cubean Connect 0.4.15 • Phase 3 Windows test
+
+Exit the old app, extract into a fresh folder and launch CubeanConnect.exe. Open Forecast in the header. During a supervised roast the panel shows 15/30/45/60 second BT and RoR projections from the displayed graph time. Requires 120 s elapsed and 41 valid consecutive readings. The panel expires after 12 seconds without a poll. Older firmware graphs, faults and gaps may suppress output.
+
+Refresh MCP tools and call get_live_forecast or get_roast_status. Use backtest_forecasts(limit=3) to score recent completed roasts locally against recorded BT and RoR. Scores are mean absolute errors on overlapping windows, not confidence bounds. ThermalReplay.pyw also scores the selected CSV with a recorded ror_c_per_min column.
+
+The forecast uses the latest recorded RoR and its trailing slope, clamped to ±0.2 °C/min per second and damped exponentially over 35 seconds. BT integrates that trend. Independent of Phase 2 calibration, firmware ARC, and PID. Sudden control changes and crack events can invalidate it. Read-only and experimental.
+
 # Connect 0.4.14 • Offline thermal replay
 
 Exit the old app, extract into a fresh folder and launch CubeanConnect.exe. Refresh MCP tools. Ask for thermal_replay with no arguments to test your latest complete saved roast. Earlier matching controller, firmware, decoder, bean and weight runs train a ridge model. Otherwise it holds out the last 30% of usable windows with a separation gap. Ten-second predictions use recorded BT, prior rise and lagged settings from 120 s onward. Windows overlap. Compare mae_c against constant_slope_mae_c. Coefficients are associations, not isolated physical effects. No live control, PID updates or saved model writes.

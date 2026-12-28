@@ -1,7 +1,7 @@
-name: Connect Phase 2 Windows
+name: Connect Phase 3 Windows
 on:
   push:
-    branches: [feature/cubean-phase2-thermal]
+    branches: [feature/cubean-phase3-forecast]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-test.txt
-      - run: python -m pytest -q tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
+      - run: python -m pytest -q tests/test_forecast.py tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
       - run: python -c "import cubean_connect.desktop, cubean_roast_mcp.server"
       - run: python -m py_compile ThermalReplay.pyw
       - shell: cmd
@@ -31,6 +31,6 @@ jobs:
           Get-FileHash CubeanConnect.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: Cubean_Connect_Windows_v0.4.14
+          name: Cubean_Connect_Windows_v0.4.15
           path: connect/
           if-no-files-found: error

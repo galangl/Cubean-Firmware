@@ -2,6 +2,7 @@
 from __future__ import annotations
 import asyncio
 from .thermal import Thermal, calibration, calibration_check
+from .forecast import live
 from . import first_crack
 from collections import OrderedDict, deque
 from dataclasses import dataclass
@@ -286,6 +287,7 @@ class Bridge:
             assist = dict(assist, arc=raw)
         return {"ok": True, "connected": True, "observed_at": utc(), "firmware": self.version,
                 "connect_version": __version__, "arc_status": arc_summary,
+                "forecast": live(state, self._history_session, self._history),
                 "thermal_dynamics": self.thermal.report(), "temperature_units": "C", "bt_c": data["BT"] if state["fresh"] else None,
                 "ror_c_per_min": ror if state["fresh"] else None,
                 "fresh": state["fresh"], "running": state["running"], "elapsed_seconds": state.get("elapsed"),
@@ -316,6 +318,11 @@ class Bridge:
                     "fresh": state["fresh"], "fault": state["fault"],
                     "thermal_dynamics": self.thermal.report(trace=True),
                     "calibration": calibration(detail, state_packet=state, firmware=self.version)}
+
+    async def forecast(self):
+        async with self._lock:
+            state = await self._read()
+            return {"ok": True, "forecast": live(state, self._history_session, self._history)}
 
     async def status(self) -> dict:
         async with self._lock:

@@ -206,6 +206,10 @@ class Desktop:
         ttk.Label(top, text='Your screen, connected.', font=(FONT, 24, 'bold')).pack(anchor='w', pady=(6, 3))
         self.arc_line = ttk.Label(top, text='Connect your roaster screen and ChatGPT.', style='Muted.TLabel')
         self.arc_line.pack(anchor='w')
+        self.forecast_text = tk.StringVar(value="Waiting for an active roast")
+        self.forecast_timer = None
+        self.forecast_window = None
+        ttk.Button(top, text="Forecast", command=self.open_forecast).place(relx=1, x=-2, y=2, anchor="ne")
         cards = ttk.Frame(body)
         cards.pack(fill='x', pady=(19, 16))
         self.cards = {}
@@ -469,6 +473,37 @@ class Desktop:
                 self.crack_line.configure(text='Check live review status on the S31.', foreground=MUTED)
             self.review_timer = self.root.after(min(12, check['phase_remaining_s']) * 1000, clear)
 
+    def open_forecast(self):
+        if self.forecast_window and self.forecast_window.winfo_exists():
+            self.forecast_window.lift()
+            return
+        win = self.forecast_window = tk.Toplevel(self.root)
+        win.title("Cubean | Live forecast")
+        box = ttk.Frame(win, padding=20)
+        box.pack(fill="both", expand=True)
+        ttk.Label(box, text="Bean temperature and RoR", font=(FONT, 15, "bold")).pack(anchor="w")
+        ttk.Label(box, textvariable=self.forecast_text, font=("Consolas", 12),
+                  width=46, wraplength=435, justify="left").pack(anchor="w", pady=14)
+        ttk.Label(box, text="Updates with Connect polls. Trend assumes no new adjustments.").pack(anchor="w")
+
+    def show_forecast(self, data):
+        if self.forecast_timer is not None:
+            self.root.after_cancel(self.forecast_timer)
+            self.forecast_timer = None
+        fc = data.get("forecast") or {}
+        if not data.get("ok") or not fc.get("available"):
+            self.forecast_text.set(fc.get("reason", "Waiting for fresh telemetry"))
+            return
+        lines = [f"Graph time {fc['as_of_s']} s", "", " Ahead        BT         RoR"]
+        for p in fc["points"]:
+            lines.append(f" +{p['ahead_s']:2} s   {p['bt_c']:7.2f} °C   {p['ror_c_per_min']:6.2f} °C/min")
+        self.forecast_text.set("\n".join(lines))
+        self.forecast_timer = self.root.after(12000, self.expire_forecast)
+
+    def expire_forecast(self):
+        self.forecast_timer = None
+        self.forecast_text.set("Forecast expired. Waiting for a fresh poll.")
+
     def tick(self):
         try:
             for _ in range(300):
@@ -494,6 +529,7 @@ class Desktop:
                     self.choose_screen(data)
                 elif kind == 'stopped':
                     self.busy(False)
+                    self.show_forecast({})
                     self.last_status = {}
                     self.arc_line.configure(text='Connect your roaster screen and ChatGPT.')
                     self.show_advisory({})
@@ -503,6 +539,7 @@ class Desktop:
                     if not self.error_visible:
                         self.phase.configure(text='Disconnected. Your screen controls are unchanged.', foreground=MUTED)
                 elif kind == 'status':
+                    self.show_forecast(data)
                     self.last_status = data
                     self.arc_line.configure(text=arc_label(data))
                     self.show_advisory(data)

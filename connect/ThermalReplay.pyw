@@ -3,6 +3,7 @@ import csv
 import json
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
+from cubean_roast_mcp.forecast import evaluate
 from cubean_roast_mcp.thermal_replay import replay
 
 
@@ -23,13 +24,13 @@ def run():
                 samples = list(csv.DictReader(stream))
             if not any(r.get("event") == "DROP" for r in samples):
                 raise ValueError("Choose a complete Cubean roast CSV with DROP, not a controls log.")
-            rows = [[float(r["elapsed_seconds"]), float(r["bt_c"]), None,
+            rows = [[float(r["elapsed_seconds"]), float(r["bt_c"]), float(r["ror_c_per_min"]) if r.get("ror_c_per_min") else None,
                      float(r["heat_percent"]), float(r["fan_percent"])]
                     for r in samples if r.get("bt_c") and r.get("heat_percent") and r.get("fan_percent")]
             if any(rows == prev for _, prev in batches):
                 raise ValueError("Duplicate roast data")
             batches.append(("target" if not i else "older "+str(i), rows))
-        report = replay(batches, [cal])
+        report = {"forecast_errors": evaluate(batches[0][1]), "thermal_replay": replay(batches, [cal])}
         output.delete("1.0", "end")
         output.insert("end", json.dumps(report, indent=2))
     except Exception as exc:
@@ -37,7 +38,7 @@ def run():
 
 
 root = tk.Tk()
-root.title("Cubean Connect 0.4.14 | Thermal replay")
+root.title("Cubean Connect 0.4.15 | Thermal replay")
 tk.Label(root, text="Offline test • Select calibration, target roast, then optional older roasts.\nUse the same machine, beans, batch weight and firmware. Lower MAE is better.", pady=12).pack()
 tk.Button(root, text="Choose files and replay", command=run).pack()
 output = scrolledtext.ScrolledText(root, width=84, height=30)

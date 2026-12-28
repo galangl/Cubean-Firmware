@@ -8,6 +8,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from .analysis import summarize
 from .thermal_replay import archived
+from .forecast import history as forecast_history
 from .bridge import Bridge, BridgeError
 from . import __version__, arc_supervision
 from .roast_files import for_bridge
@@ -197,6 +198,16 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
     async def thermal_replay(roast_id: Annotated[str, Field(min_length=24, max_length=24)] | None = None) -> CallToolResult:
         """Replay the latest complete local roast or selected ID against earlier matched runs and local calibration. Offline only."""
         return await invoke(asyncio.to_thread(archived, store, roast_id))
+
+    @mcp.tool(annotations=READ)
+    async def get_live_forecast() -> CallToolResult:
+        """Read current BT and RoR projections 15, 30, 45 and 60 seconds ahead. No controls."""
+        return await invoke(bridge.forecast())
+
+    @mcp.tool(annotations=READ)
+    async def backtest_forecasts(limit: Annotated[int, Field(strict=True, ge=1, le=12)] = 3) -> CallToolResult:
+        """Score predictions against completed Connect roasts. Read-only, no device access."""
+        return await invoke(asyncio.to_thread(forecast_history, store, limit))
 
     async def stored(method, *args):
         if store is None: return result({"ok":False,"message":"Start Cubean Connect with persistent recording enabled."}, error=True)
