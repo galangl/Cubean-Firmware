@@ -22,6 +22,13 @@ static_assert(BSP_LCD_H_RES == cubean::PanelOrientation::width &&
 uint8_t *logicalFrame = nullptr;
 }
 
+bool board_cast_copy(uint8_t *out) {
+    if (!lvgl_port_lock(5)) return false;
+    const bool ok = orientation.castCopy(out);
+    lvgl_port_unlock();
+    return ok;
+}
+
 bool board_flipped() { return orientation.flipped(); }
 
 bool board_flip(bool flipped) {
