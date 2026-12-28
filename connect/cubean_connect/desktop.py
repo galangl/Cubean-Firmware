@@ -208,6 +208,7 @@ class Desktop:
         self.arc_line.pack(anchor='w')
         self.forecast_text = tk.StringVar(value="Waiting for an active roast")
         self.forecast_timer = None
+        self.obs_relay = None
         self.forecast_window = None
         self.supervisor = None
         ttk.Button(top, text="Supervise", command=self.open_supervisor).place(relx=1, x=-112, y=2, anchor="ne")
@@ -314,12 +315,22 @@ class Desktop:
         except ConnectError as exc:
             messagebox.showinfo('OBS browser source', str(exc), parent=self.root)
             return
-        url = f'http://{host}/cast'
+        from .obs_relay import Relay
+        try:
+            if self.obs_relay and self.obs_relay.host != host:
+                self.obs_relay.close()
+                self.obs_relay = None
+            if not self.obs_relay:
+                self.obs_relay = Relay(host)
+        except OSError:
+            messagebox.showerror('OBS', 'Local port 8891 unavailable. Close the other relay and try again.', parent=self.root)
+            return
+        url = self.obs_relay.url
         active = self.last_status.get('firmware') == '0.11.21-stune9-obs-viewe-full'
         popup = self.popup('OBS browser source',
             ('Casting firmware detected.' if active else 'Requires the S31 sTune9 OBS firmware.') +
-            ' Use a Browser source on the same trusted LAN. Set width 400 and height 240. '
-            'Enable Shutdown source when not visible. Close the preview before streaming.')
+            ' Use OBS on this PC at 400 × 240. Click OBS once after each Connect restart. '
+            'Replace the old direct URL everywhere. Close any direct /cast previews.')
         field = ttk.Entry(popup.body, width=52)
         field.insert(0, url)
         field.configure(state='readonly')
@@ -334,7 +345,7 @@ class Desktop:
         copy_btn.pack(side='left')
         ttk.Button(row, text='Preview', command=lambda:webbrowser.open(url)).pack(side='left', padx=8)
         ttk.Button(row, text='Close', command=popup.destroy).pack(side='right')
-        ttk.Label(popup.body, text='Read-only view • up to 2 fps • hide this source before opening sensitive settings.',
+        ttk.Label(popup.body, text='Read-only • Delayed means you are seeing a previous frame. Hide sensitive settings.',
                   style='Muted.TLabel').pack(anchor='w', pady=(12,0))
         return popup
 
@@ -639,6 +650,9 @@ class Desktop:
             self.root.iconify()
 
     def exit(self):
+        if self.obs_relay:
+            self.obs_relay.close()
+            self.obs_relay = None
         self.closing = True
         self.scan_cancel.set()
         self.manager.disconnect()

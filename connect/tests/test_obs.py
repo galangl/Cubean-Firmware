@@ -23,6 +23,54 @@ def test_cast_dialog(monkeypatch):
             for button in row.winfo_children():
                 if button.cget("text") == "Preview":
                     button.invoke()
-        assert urls == ["http://192.168.8.194/cast"]
+        assert urls == ["http://127.0.0.1:8891/cast/"]
     finally:
+        if getattr(app,'obs_relay',None):
+            app.obs_relay.close()
         root.destroy()
+
+
+def test_shared_feed_and_stale_frame():
+    import time
+    from http.client import HTTPConnection
+    from cubean_connect.obs_relay import Relay, SIZE
+    calls = []
+    def reader(host):
+        calls.append(host)
+        if len(calls)==2:
+            return None, 'Display busy'
+        return bytes([len(calls)])*SIZE,'Live'
+    relay = Relay('192.168.8.194',0,reader)
+    def get(path='/cast/frame',headers=None):
+        conn = HTTPConnection('127.0.0.1',relay.http.server_port,timeout=3)
+        try:
+            conn.request('GET',path,headers=headers or {})
+            r = conn.getresponse()
+            return r.status,r.read(),r.getheader('X-Frame'),r.getheader('X-State')
+        finally:
+            conn.close()
+    try:
+        assert get('/cast/')[0] == 200 and not calls
+        assert get('/cast/frame',{'Origin':'https://example.org'})[0]==403
+        assert get('/cast/frame',{'Host':'example.org'})[0]==403
+        assert get('/ws')[0]==404 and not calls
+        def wait_for(state, byte):
+            for _ in range(80):
+                code,data,stamp,status = get()
+                if code==200 and state==status and data[0]==byte:
+                    assert len(data)==SIZE
+                    return stamp
+                time.sleep(.05)
+            raise AssertionError(state)
+        stamp = wait_for('Live',1)
+        for _ in range(4):
+            assert get()[2]==stamp
+        assert len(calls)==1
+        assert wait_for('Display busy',1)==stamp
+        assert wait_for('Live',3)!=stamp
+        time.sleep(2)
+        n=len(calls)
+        time.sleep(1)
+        assert len(calls)==n
+    finally:
+        relay.close()
