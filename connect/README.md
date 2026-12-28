@@ -1,3 +1,9 @@
+# Cubean Connect 0.4.18 • VIEWE S31 sTune9 OBS
+
+Use the OBS footer button to copy the browser source URL for the selected S31 address. Connect does not relay video. On the trusted local network add a Browser source with width 400, height 240 and shutdown when hidden. Close other viewers. Capture is read only and includes settings screens. Disable the source when handling sensitive information. Do not expose the dashboard to the internet. A stalled view should show a waiting message. Use the physical display for supervision.
+
+The 0.11.21 OBS image reads the pairing from the verified previous paired sTune7, sTune8 or sTune9 partition at each boot. Install once by app OTA from the working paired release. Do not erase, flash via full USB, or install twice. Keep your private paired OTA for recovery. Confirm CHARGE AUTO with an empty, cold machine and verify your saved settings before operation. If the old image is missing or invalid, automatic chute communication stays off. Reinstall the private paired OTA to recover.
+
 # Cubean Connect 0.4.17 • Supervised Windows test build
 
 Exit the old app and extract into a new folder. Start CubeanConnect.exe. No firmware is installed. Select Supervise after connecting. Start with read-only analysis and replay. The current session panel shows S31 mode, profile state, evaluation status and advisory forecasts. Use Backtest for recent completed local records. Historical reports do not authorize control.

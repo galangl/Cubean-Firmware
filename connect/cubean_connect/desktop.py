@@ -257,6 +257,7 @@ class Desktop:
         ttk.Button(footer, text='Learning review', command=lambda: webbrowser.open('http://127.0.0.1:8880/review')).pack(side='left', padx=10)
         ttk.Button(footer, text='Details', command=self.show_details).pack(side='left')
         ttk.Button(footer, text='Add desktop shortcut', command=self.shortcut).pack(side='left', padx=10)
+        ttk.Button(footer, text='OBS', command=self.open_obs).pack(side='left')
         ttk.Button(footer, text='Exit', command=self.exit).pack(side='right')
         if self.demo:
             self.phase.configure(text='Preview - no screen or tunnel is contacted.')
@@ -306,6 +307,36 @@ class Desktop:
             self.card(name, 'Connecting', 'Checking connection...')
         self.busy(True)
         self.manager.start(replace(self.settings), key)
+
+    def open_obs(self):
+        try:
+            host = private_host(self.host.get())
+        except ConnectError as exc:
+            messagebox.showinfo('OBS browser source', str(exc), parent=self.root)
+            return
+        url = f'http://{host}/cast'
+        active = self.last_status.get('firmware') == '0.11.21-stune9-obs-viewe-full'
+        popup = self.popup('OBS browser source',
+            ('Casting firmware detected.' if active else 'Requires the S31 sTune9 OBS firmware.') +
+            ' Use a Browser source on the same trusted LAN. Set width 400 and height 240. '
+            'Enable Shutdown source when not visible. Close the preview before streaming.')
+        field = ttk.Entry(popup.body, width=52)
+        field.insert(0, url)
+        field.configure(state='readonly')
+        field.pack(fill='x')
+        row = ttk.Frame(popup.body)
+        row.pack(fill='x', pady=(16,0))
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(url)
+            copy_btn.configure(text='Copied')
+        copy_btn = ttk.Button(row, text='Copy URL', command=copy)
+        copy_btn.pack(side='left')
+        ttk.Button(row, text='Preview', command=lambda:webbrowser.open(url)).pack(side='left', padx=8)
+        ttk.Button(row, text='Close', command=popup.destroy).pack(side='right')
+        ttk.Label(popup.body, text='Read-only view • up to 2 fps • hide this source before opening sensitive settings.',
+                  style='Muted.TLabel').pack(anchor='w', pady=(12,0))
+        return popup
 
     def open_dashboard(self):
         try:
