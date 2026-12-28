@@ -1,0 +1,50 @@
+name: S31 sTune9 OBS OTA
+on:
+  push:
+    branches: [feature/s31-stune9-obs]
+    paths: ['main/**','CMakeLists.txt','tests/**','.github/workflows/obs-ota.yml']
+permissions:
+  contents: read
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build VIEWE S31 and check OTA
+        shell: bash
+        run: |
+          set -e
+          . "$IDF_PATH/export.sh"
+          idf.py -DIDF_TARGET=esp32s31 build
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          b=Path('build/cubean_viewe_full.bin').read_bytes()
+          assert b[0]==233 and int.from_bytes(b[12:14],'little')==32 and len(b)<=6291456
+          assert b[48:80].split(b'\0')[0]==b'0.11.21-stune9-obs-viewe-full'
+          assert b[80:112].split(b'\0')[0]==b'cubean_viewe_full'
+          assert b[-32:]==hashlib.sha256(b[:-32]).digest()
+          for token in [b'/cast/frame',b'Quick PI',b';QUICK',b'CHARGE',b'0.11.18-stune7-viewe-full',b'CUBEAN-LMK-SLOT:UNPAIRED-000000']:
+              assert token in b,token
+          print('OTA_BYTES',len(b),'OTA_SHA256',hashlib.sha256(b).hexdigest())
+          Path('Cubean_S31_0.11.21-stune9-obs_OTA.bin').write_bytes(b)
+          PY
+      - name: Check migration and control regressions
+        shell: bash
+        run: |
+          set -e
+          cj=managed_components/espressif__cjson/cJSON
+          gcc -c "$cj/cJSON.c" -o /tmp/cj.o
+          for t in obs_pair fc_context assist_protocol fc_robustness; do
+            g++ -std=c++17 -O2 -I main -I "$cj" tests/${t}_test.cpp main/vendor/pid_v1/PID_v1.cpp /tmp/cj.o -o /tmp/test
+            /tmp/test
+            echo "PASS $t"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean_S31_0.11.21-stune9-obs_OTA
+          path: Cubean_S31_0.11.21-stune9-obs_OTA.bin
+          if-no-files-found: error

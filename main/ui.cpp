@@ -1116,3 +1116,5 @@ void uiService(lv_timer_t*){
  if(displayDirty||uint32_t(lv_tick_get()-lastRefresh)>=250){displayDirty=false;lastRefresh=lv_tick_get();refresh(nullptr);}
 }
 void ui_start(){render();refreshTimer=lv_timer_create(uiService,20,nullptr);lv_timer_create(idleTick,50,nullptr);}
+
+void obs_restore_chute(){ chute::restorePreviousPairing(); }

@@ -11,6 +11,9 @@
 #include "esp_app_format.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
+extern bool board_cast_copy(uint8_t *out);
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
@@ -56,6 +59,32 @@ struct Lock {
   Lock() { xSemaphoreTake(coreMutex, portMAX_DELAY); }
   ~Lock() { xSemaphoreGive(coreMutex); }
 };
+// Experimental LAN-only cast: demand-driven, no persistent capture task.
+esp_err_t castPage(httpd_req_t *r) {
+  static const char page[] = R"CAST(<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{width:100vw;height:100vh;object-fit:contain}</style><canvas width="400" height="240"></canvas><script>
+let lastOK=performance.now();const c=document.querySelector('canvas').getContext('2d'), im=c.createImageData(400,240);
+setInterval(()=>{if(performance.now()-lastOK>4000){c.fillStyle='#10151c';c.fillRect(0,0,400,240);c.fillStyle='#fff';c.font='18px sans-serif';c.fillText('Waiting for Cubean screen',85,124);}},1000);
+async function tick(){try{const r=await fetch('/cast/frame',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(r.ok){const b=new Uint8Array(await r.arrayBuffer());if(b.length===288000){for(let i=0,j=0;i<b.length;i+=3,j+=4){im.data[j]=b[i+2];im.data[j+1]=b[i+1];im.data[j+2]=b[i];im.data[j+3]=255;}c.putImageData(im,0,0);lastOK=performance.now();}}}catch(e){}setTimeout(tick,500);}tick();
+</script>)CAST";
+  httpd_resp_set_hdr(r,"Cache-Control","no-store");
+  httpd_resp_set_type(r,"text/html");
+  return httpd_resp_send(r,page,HTTPD_RESP_USE_STRLEN);
+}
+esp_err_t castFrame(httpd_req_t *r) {
+  static int64_t last=0;
+  const int64_t now=esp_timer_get_time();
+  if(now-last<500000){httpd_resp_set_status(r,"429 Too Many Requests");return httpd_resp_send(r,nullptr,0);}
+  last=now;
+  constexpr size_t n=400*240*3;
+  auto *p=static_cast<uint8_t *>(heap_caps_malloc(n,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  if(!p || !board_cast_copy(p)){
+    free(p);httpd_resp_set_status(r,"503 Service Unavailable");return httpd_resp_send(r,nullptr,0);
+  }
+  httpd_resp_set_type(r,"application/octet-stream");
+  httpd_resp_set_hdr(r,"Cache-Control","no-store");
+  const auto e=httpd_resp_send(r,reinterpret_cast<const char *>(p),n);
+  free(p);return e;
+}
 struct Config {
   char ssid[33]{}, password[65]{};
   bool toggle = false;
@@ -995,7 +1024,7 @@ void task(void *) {
   }
   boot_checkpoint("Starting web server");
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
-  hc.max_uri_handlers = 15;
+  hc.max_uri_handlers = 17;
   hc.max_open_sockets = 7;
   hc.stack_size = 12288;
   hc.keep_alive_enable = true;
@@ -1023,6 +1052,8 @@ void task(void *) {
       return httpd_register_uri_handler(server, &u);
     };
     err = route("/", HTTP_GET, index);
+    if (err == ESP_OK) err = route("/cast", HTTP_GET, castPage);
+    if (err == ESP_OK) err = route("/cast/frame", HTTP_GET, castFrame);
     if (err == ESP_OK)
       err = route("/layout.js", HTTP_GET, layoutScript);
     if (err == ESP_OK)
