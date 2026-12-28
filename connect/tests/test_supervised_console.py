@@ -76,3 +76,47 @@ def test_panel():
         panel.close()
     finally:
         root.destroy()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["heat","hybrid"])
+async def test_console_through_mcp_and_bridge(bridge,controller,monkeypatch,mode):
+    import asyncio
+    from test_arc_supervision import enable
+    from cubean_roast_mcp.server import create_server
+    profile = enable(bridge, controller)
+    server = create_server(bridge)
+    original = bridge._request
+    writes = []
+
+    async def profile_detail(state):
+        return {"profile":profile}
+
+    async def simulated(ws,q,**kwargs):
+        if q.get("op") != "arcStart":
+            return await original(ws,q,**kwargs)
+        writes.append(q)
+        s = controller.state
+        assert kwargs["write"] and q["mode"] == mode and q["reviewed"] and q["supervised"]
+        assert s["controlRevision"] == q["revision"]
+        s["controlRevision"] += 1
+        s["pid"] = True
+        s["assist"]["arc"]["mode"] = mode
+        s["assist"].update(profileState="running",lastOperation=q["operationId"],lastOutcome="applied")
+        return dict(ok=True,epoch=s["controlEpoch"],revision=s["controlRevision"],assist=s["assist"])
+
+    monkeypatch.setattr(bridge,"_profile_detail",profile_detail)
+    monkeypatch.setattr(bridge,"_request",simulated)
+    loop = asyncio.get_running_loop()
+
+    def send(name,**kw):
+        reply = asyncio.run_coroutine_threadsafe(server.call_tool(name,kw),loop).result(10)
+        assert not reply.isError, reply.structuredContent
+        return reply.structuredContent
+
+    review = await asyncio.to_thread(send,"review_arc_profile",mode=mode)
+    assert not writes
+    ticket = Approval(review,mode)
+    result = await asyncio.to_thread(ticket.start,True,send)
+    assert "acknowledged" in result and len(writes)==1
+    assert not controller.writes  # intercepted before the websocket
