@@ -166,3 +166,10 @@ void board_run_ui() {
     lvgl_port_unlock();
     app_brightness();
 }
+
+bool board_native_copy(uint8_t *out, bool &flip) {
+    if (!lvgl_port_lock(5)) return false;
+    const bool ok = orientation.nativeCopy(out,flip);
+    lvgl_port_unlock();
+    return ok;
+}

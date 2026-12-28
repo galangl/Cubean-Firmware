@@ -27,6 +27,13 @@ public:
     bool flipped() const { return flipped_; }
 
     // Caller holds LVGL lock; copy only the stable, submitted front buffer.
+    bool nativeCopy(uint8_t *out, bool &flip) const {
+        if (!front_ || switching_ || !ready_) return false;
+        std::memcpy(out, front_, bytes);
+        flip = flipped_;
+        return true;
+    }
+
     bool castCopy(uint8_t *out) const {
         if (!front_ || switching_ || !ready_) return false;
         for (int y=0; y<height/2; ++y) for (int x=0; x<width/2; ++x) {

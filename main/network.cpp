@@ -13,6 +13,8 @@
 #include "esp_http_server.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
+#include "obs_rle.hpp"
+extern bool board_native_copy(uint8_t *,bool &);
 extern bool board_cast_copy(uint8_t *out);
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
@@ -70,8 +72,44 @@ async function tick(){try{const r=await fetch('/cast/frame',{cache:'no-store',si
   httpd_resp_set_type(r,"text/html");
   return httpd_resp_send(r,page,HTTPD_RESP_USE_STRLEN);
 }
+static int64_t lastCastUs=0;
+esp_err_t nativeFrame(httpd_req_t *r) {
+  const auto start=esp_timer_get_time();
+  if(start-lastCastUs<500000) {
+    httpd_resp_set_status(r,"429 Too Many Requests");
+    return httpd_resp_send(r,nullptr,0);
+  }
+  lastCastUs=start;
+  const uint32_t caps=MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT;
+  const size_t cap=obs::bytes-1;
+  auto *raw=static_cast<uint8_t*>(heap_caps_malloc(obs::bytes,caps));
+  auto *packed=static_cast<uint8_t*>(heap_caps_malloc(cap,caps));
+  bool flip=false;
+  const auto before=esp_timer_get_time();
+  if(!raw || !packed || !board_native_copy(raw,flip)){
+    free(raw); free(packed);
+    httpd_resp_set_status(r,"503 Service Unavailable");
+    return httpd_resp_send(r,nullptr,0);
+  }
+  const auto copied=esp_timer_get_time();
+  const size_t n=obs::encode(raw,packed,cap);
+  char stats[112];
+  snprintf(stats,sizeof(stats),"%lld,%lld,%u,%u",(long long)(copied-before),
+      (long long)(esp_timer_get_time()-copied),unsigned(heap_caps_get_free_size(caps)),
+      unsigned(heap_caps_get_largest_free_block(caps)));
+  httpd_resp_set_type(r,"application/octet-stream");
+  httpd_resp_set_hdr(r,"Cache-Control","no-store");
+  httpd_resp_set_hdr(r,"X-Cubean-Encoding",n?"rle1":"bgr");
+  httpd_resp_set_hdr(r,"X-Cubean-Flip",flip?"1":"0");
+  httpd_resp_set_hdr(r,"X-Cubean-Stats",stats);
+  free(n?raw:packed);
+  auto *payload=n?packed:raw;
+  const auto result=httpd_resp_send(r,reinterpret_cast<const char*>(payload),n?n:obs::bytes);
+  free(payload);
+  return result;
+}
 esp_err_t castFrame(httpd_req_t *r) {
-  static int64_t last=0;
+  auto &last=lastCastUs;
   const int64_t now=esp_timer_get_time();
   if(now-last<500000){httpd_resp_set_status(r,"429 Too Many Requests");return httpd_resp_send(r,nullptr,0);}
   last=now;
@@ -1024,7 +1062,7 @@ void task(void *) {
   }
   boot_checkpoint("Starting web server");
   httpd_config_t hc = HTTPD_DEFAULT_CONFIG();
-  hc.max_uri_handlers = 17;
+  hc.max_uri_handlers = 18;
   hc.max_open_sockets = 7;
   hc.stack_size = 12288;
   hc.keep_alive_enable = true;
@@ -1053,6 +1091,7 @@ void task(void *) {
     };
     err = route("/", HTTP_GET, index);
     if (err == ESP_OK) err = route("/cast", HTTP_GET, castPage);
+    if (err == ESP_OK) err = route("/cast/native", HTTP_GET, nativeFrame);
     if (err == ESP_OK) err = route("/cast/frame", HTTP_GET, castFrame);
     if (err == ESP_OK)
       err = route("/layout.js", HTTP_GET, layoutScript);
