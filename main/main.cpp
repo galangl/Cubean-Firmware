@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 
+void obs_restore_chute();
 extern "C" void app_main(void)
 {
     esp_log_level_set("*", ESP_LOG_NONE);
@@ -10,7 +11,6 @@ extern "C" void app_main(void)
     diagnostics_load();
     boot_begin();
     diagnostics_note("Display initialization");
-    extern void obs_restore_chute();
     obs_restore_chute();
     board_init();
     runtime_start();
