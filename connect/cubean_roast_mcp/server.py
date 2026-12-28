@@ -6,6 +6,7 @@ from pydantic import Field
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from .analysis import summarize
 from .bridge import Bridge, BridgeError
 from . import __version__, arc_supervision
 from .roast_files import for_bridge
@@ -90,7 +91,27 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
     @mcp.tool(annotations=READ)
     async def get_recent_roast_data(samples: SampleCount = 120) -> CallToolResult:
         """Read up to 900 historical graph samples plus recorded RoastSense rows from the current/last firmware roast. This is not a continuous monitoring subscription."""
-        return await invoke(bridge.recent_data(samples))
+        async def recent():
+            packet = await bridge.recent_data(samples)
+            return {**packet, "window_analysis": summarize(packet.get("samples", []))}
+        return await invoke(recent())
+
+    @mcp.tool(annotations=READ)
+    async def analyze_roast(samples: SampleCount = 120,
+                            roast_id: Annotated[str, Field(min_length=24, max_length=24)] | None = None) -> CallToolResult:
+        """Summarize the latest firmware graph window or an entire saved Connect roast by ID. Historical only. No controls."""
+        async def read_summary():
+            if roast_id is None:
+                packet = await bridge.recent_data(samples)
+                return {"ok": True, "source": "current_or_last_graph",
+                        "session": packet.get("session"),
+                        "summary": summarize(packet["samples"])}
+            if store is None:
+                raise ValueError("Persistent recording is unavailable")
+            saved = await asyncio.to_thread(store.roast, roast_id, True)
+            return {"ok": True, "source": "saved", "roast_id": roast_id,
+                    "status": saved.get("status"), "summary": summarize(saved["samples"])}
+        return await invoke(read_summary())
 
     @mcp.tool(annotations=READ)
     def get_recent_control_actions(limit: ActionCount = 20) -> CallToolResult:

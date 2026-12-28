@@ -1,4 +1,8 @@
-# Cubean Connect for Windows v0.4.9
+# Cubean Connect for Windows v0.4.13 (Phase 1 test)
+
+Exit the previous app and extract to a new folder. Open CubeanConnect.exe with your existing Python installation. Refresh the MCP tool list after connecting. Try analyze_roast(samples=60) or use list_roast_history and pass a saved roast_id to analyze_roast for the whole record. get_recent_roast_data also includes window_analysis. No new desktop panel or automatic adjustments. Null RoR windows mean insufficient continuous data. Incomplete saved runs cover recorded samples only.
+
+## Earlier release notes
 
 ## Empty-drum calibration
 
