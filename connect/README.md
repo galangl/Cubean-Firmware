@@ -1,3 +1,9 @@
+# Connect 0.4.14 • Offline thermal replay
+
+Exit the old app, extract into a fresh folder and launch CubeanConnect.exe. Refresh MCP tools. Ask for thermal_replay with no arguments to test your latest complete saved roast. Earlier matching controller, firmware, decoder, bean and weight runs train a ridge model. Otherwise it holds out the last 30% of usable windows with a separation gap. Ten-second predictions use recorded BT, prior rise and lagged settings from 120 s onward. Windows overlap. Compare mae_c against constant_slope_mae_c. Coefficients are associations, not isolated physical effects. No live control, PID updates or saved model writes.
+
+For exports, double-click ThermalReplay.pyw using Python 3.11+ with Tk. Select a Cubean empty-drum JSON, a complete roast CSV with DROP, then optional older matching CSVs or Cancel. No uploads. A failed trace can supply only an exploratory step timing proxy. The fallback is 10 seconds.
+
 # Cubean Connect for Windows v0.4.13 (Phase 1 test)
 
 Exit the previous app and extract to a new folder. Open CubeanConnect.exe with your existing Python installation. Refresh the MCP tool list after connecting. Try analyze_roast(samples=60) or use list_roast_history and pass a saved roast_id to analyze_roast for the whole record. get_recent_roast_data also includes window_analysis. No new desktop panel or automatic adjustments. Null RoR windows mean insufficient continuous data. Incomplete saved runs cover recorded samples only.

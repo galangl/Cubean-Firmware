@@ -7,6 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from .analysis import summarize
+from .thermal_replay import archived
 from .bridge import Bridge, BridgeError
 from . import __version__, arc_supervision
 from .roast_files import for_bridge
@@ -191,6 +192,11 @@ def create_server(bridge: Bridge, port: int = 8879, store=None) -> FastMCP:
         """Send firmware STOP + COOL: heat off, cooling on, exhaust and drum running. Bypasses normal state checks and slow reads. Does not mark DROP."""
         return await invoke(bridge.emergency())
 
+
+    @mcp.tool(annotations=READ)
+    async def thermal_replay(roast_id: Annotated[str, Field(min_length=24, max_length=24)] | None = None) -> CallToolResult:
+        """Replay the latest complete local roast or selected ID against earlier matched runs and local calibration. Offline only."""
+        return await invoke(asyncio.to_thread(archived, store, roast_id))
 
     async def stored(method, *args):
         if store is None: return result({"ok":False,"message":"Start Cubean Connect with persistent recording enabled."}, error=True)
