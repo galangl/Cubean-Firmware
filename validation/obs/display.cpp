@@ -15,6 +15,11 @@ int main(){
   assert(!panel.castCopy(out.data()));
   callback(&display,&full,flip?canvas.data():b.data());
   assert(panel.castCopy(out.data()));
+  std::vector<uint8_t> raw(Panel::bytes);
+  bool inverted=false;
+  assert(panel.nativeCopy(raw.data(),inverted) && inverted==flip);
+  for(int i=0;i<Panel::bytes;i+=3)
+   assert(!memcmp(raw.data()+(flip?Panel::bytes-i-3:i),canvas.data()+i,3));
   for(int y=0;y<240;++y) for(int x=0;x<400;++x)
    assert(!memcmp(&out[(y*400+x)*3], &canvas[(2*y*800+2*x)*3],3));
  }

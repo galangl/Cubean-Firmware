@@ -1,7 +1,7 @@
 name: OBS frame and browser checks
 on:
   push:
-    branches: [feature/s31-stune9-obs]
+    branches: [feature/s31-native-obs]
 permissions:
   contents: read
 jobs:
