@@ -1,2 +1,2 @@
 """Cubean Connect desktop companion."""
-__version__ = '0.4.19'
+__version__ = '0.4.20'

@@ -1,7 +1,7 @@
 name: Connect OBS Windows
 on:
   push:
-    branches: [feature/connect-obs-relay]
+    branches: [feature/s31-native-obs]
     paths: ['connect/**','.github/workflows/connect-analysis.yml']
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
           Get-FileHash CubeanConnect.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: Cubean_Connect_Windows_v0.4.19
+          name: Cubean_Connect_Windows_v0.4.20
           path: connect/
           if-no-files-found: error

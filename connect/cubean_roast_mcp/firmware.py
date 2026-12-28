@@ -6,6 +6,7 @@ _FULL = re.compile(r'([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([a-z0-9-]+))?-viewe-full')
 
 # Only known board builds. Feature checks remain separate.
 _TAGS = {
+    (0, 11, 22): {'stune9-hd'},
     (0, 11, 21): {'stune9-obs'},
     (0, 11, 2): {'fc1', 'fc2', 'fc3', 'fc4'},
     (0, 11, 9): {'fc6', 'fc6-web1'},

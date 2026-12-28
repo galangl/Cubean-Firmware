@@ -326,11 +326,24 @@ class Desktop:
             messagebox.showerror('OBS', 'Local port 8891 unavailable. Close the other relay and try again.', parent=self.root)
             return
         url = self.obs_relay.url
-        active = self.last_status.get('firmware') == '0.11.21-stune9-obs-viewe-full'
+        active = self.last_status.get('firmware') == '0.11.22-stune9-hd-viewe-full'
         popup = self.popup('OBS browser source',
-            ('Casting firmware detected.' if active else 'Requires the S31 sTune9 OBS firmware.') +
-            ' Use OBS on this PC at 400 × 240. Click OBS once after each Connect restart. '
+            ('Casting firmware detected.' if active else 'Native mode requires S31 0.11.22.') +
+            ' Use OBS on this PC at 800 × 480. Click OBS once after each Connect restart. '
             'Replace the old direct URL everywhere. Close any direct /cast previews.')
+        relay = self.obs_relay
+        meter = ttk.Label(popup.body, text='Waiting for OBS', style='Muted.TLabel')
+        meter.pack(anchor='w', pady=6)
+        def refresh_meter():
+            if relay is not self.obs_relay:
+                meter.configure(text='Relay stopped')
+                return
+            import time
+            idle = time.monotonic() >= relay.until
+            text = 'Waiting for viewer' if idle else (getattr(relay.reader,'details','') if relay.state=='Live' else relay.state)
+            meter.configure(text=text)
+            popup.after(1000, refresh_meter)
+        refresh_meter()
         field = ttk.Entry(popup.body, width=52)
         field.insert(0, url)
         field.configure(state='readonly')
