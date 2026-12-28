@@ -26,6 +26,16 @@ public:
 
     bool flipped() const { return flipped_; }
 
+    // Caller holds LVGL lock; copy only the stable, submitted front buffer.
+    bool castCopy(uint8_t *out) const {
+        if (!front_ || switching_ || !ready_) return false;
+        for (int y=0; y<height/2; ++y) for (int x=0; x<width/2; ++x) {
+            const int p = flipped_ ? (height-1-2*y)*width + width-1-2*x : (2*y)*width+2*x;
+            std::memcpy(out+3*(y*(width/2)+x), front_+3*p, 3);
+        }
+        return true;
+    }
+
     // Transform GT911 contacts before LVGL receives pointer and gesture data.
     // Releases carry no new coordinates and must not rotate the last point again.
     void mapPoints(uint16_t *x, uint16_t *y, uint8_t count) const {
@@ -68,7 +78,7 @@ private:
     lv_indev_t *touch_ = nullptr;
     uint8_t *front_ = nullptr, *back_ = nullptr;
     lv_display_flush_cb_t submit_ = nullptr;
-    bool flipped_ = false, switching_ = false;
+    bool flipped_ = false, switching_ = false, ready_ = false;
     static inline PanelOrientation *instance_ = nullptr;
 
     void mark(const lv_area_t &area) {
@@ -114,6 +124,7 @@ private:
         if (last) {
             std::swap(panel.front_, panel.back_);
             panel.switching_ = false;
+            panel.ready_ = true;
         }
     }
 
