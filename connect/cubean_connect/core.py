@@ -285,6 +285,8 @@ class ConnectionManager:
         self.emit('log', redact(line, self.secret))
 
     def spawn(self, args, *, env=None):
+        if Path(args[0]).name == 'tunnel-client.exe' and not Path(args[0]).is_file():
+            raise ConnectError('Missing bin/tunnel-client.exe. Extract the complete Windows ZIP into a fresh folder and check Windows Security protection history.')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         child = subprocess.Popen(args, cwd=self.root, env=env or clean_env(), stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

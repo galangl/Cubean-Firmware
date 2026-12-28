@@ -1,4 +1,4 @@
-# Cubean Connect 0.4.16 • Supervised Windows test build
+# Cubean Connect 0.4.17 • Supervised Windows test build
 
 Exit the old app and extract into a new folder. Start CubeanConnect.exe. No firmware is installed. Select Supervise after connecting. Start with read-only analysis and replay. The current session panel shows S31 mode, profile state, evaluation status and advisory forecasts. Use Backtest for recent completed local records. Historical reports do not authorize control.
 
@@ -141,7 +141,7 @@ The app reconnects after ordinary network interruptions without replaying adjust
 - The runtime key is stored only when requested, using Windows Credential Manager under `CubeanConnect/OpenAI/runtime-key`, scoped to this Windows account on this PC. It is passed to the tunnel through the child-process environment, not command arguments, shell history or JSON settings.
 - **Forget saved key** removes that credential. Expired or revoked keys must be replaced.
 - Recent diagnostics are held in memory and redact key material. They are not automatically written to disk.
-- The app uses the official OpenAI tunnel client v0.0.22, included with its original license notices. It does not expose the controller's unauthenticated endpoint to the public internet.
+- The app uses the official OpenAI tunnel client v0.0.23, included with its original license notices. It does not expose the controller's unauthenticated endpoint to the public internet.
 - Automatic startup is off by default. Enabling it adds one current-user Windows Run entry; disabling it removes that entry. No administrator rights are needed.
 
 ## Troubleshooting

@@ -17,6 +17,83 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Bundle and verify official Windows tunnel client
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod https://api.github.com/repos/openai/tunnel-client/releases/tags/v0.0.23
+          $assets = @($release.assets | Where-Object { $_.name -match 'windows' -and $_.name -match 'amd64|x86_64|x64' })
+          $assets | Format-Table name,digest
+          $asset = $assets | Where-Object { $_.name -match '\.(zip|tar\.gz|exe) install -r requirements-test.txt
+      - run: python -m pytest -q tests/test_supervised_console.py tests/test_arc_supervision.py tests/test_forecast.py tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
+      - run: python -c "import cubean_connect.desktop, cubean_roast_mcp.server"
+      - run: python -m py_compile ThermalReplay.pyw
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /O1 /MT native\launcher.c /Fe:CubeanConnect.exe /link /SUBSYSTEM:WINDOWS user32.lib
+      - run: |
+          Remove-Item launcher.obj -ErrorAction SilentlyContinue
+          Get-ChildItem -Directory -Recurse -Force | Where-Object Name -in '__pycache__','.pytest_cache' | Remove-Item -Recurse -Force
+          Get-FileHash CubeanConnect.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean_Connect_Windows_v0.4.17
+          path: connect/
+          if-no-files-found: error
+ } | Sort-Object { $_.name -notmatch '\.zip install -r requirements-test.txt
+      - run: python -m pytest -q tests/test_supervised_console.py tests/test_arc_supervision.py tests/test_forecast.py tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
+      - run: python -c "import cubean_connect.desktop, cubean_roast_mcp.server"
+      - run: python -m py_compile ThermalReplay.pyw
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /O1 /MT native\launcher.c /Fe:CubeanConnect.exe /link /SUBSYSTEM:WINDOWS user32.lib
+      - run: |
+          Remove-Item launcher.obj -ErrorAction SilentlyContinue
+          Get-ChildItem -Directory -Recurse -Force | Where-Object Name -in '__pycache__','.pytest_cache' | Remove-Item -Recurse -Force
+          Get-FileHash CubeanConnect.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean_Connect_Windows_v0.4.17
+          path: connect/
+          if-no-files-found: error
+ }, { $_.name.Length } | Select-Object -First 1
+          if (!$asset -or !$asset.digest) { throw 'Missing Windows x64 asset or checksum' }
+          $file = Join-Path $env:RUNNER_TEMP $asset.name
+          Invoke-WebRequest $asset.browser_download_url -OutFile $file
+          if ("sha256:$((Get-FileHash $file).Hash)" -ne $asset.digest) { throw 'Digest mismatch' }
+          $dir = New-Item -ItemType Directory "$env:RUNNER_TEMP\client"
+          if ($file -match '\.exe install -r requirements-test.txt
+      - run: python -m pytest -q tests/test_supervised_console.py tests/test_arc_supervision.py tests/test_forecast.py tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
+      - run: python -c "import cubean_connect.desktop, cubean_roast_mcp.server"
+      - run: python -m py_compile ThermalReplay.pyw
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /O1 /MT native\launcher.c /Fe:CubeanConnect.exe /link /SUBSYSTEM:WINDOWS user32.lib
+      - run: |
+          Remove-Item launcher.obj -ErrorAction SilentlyContinue
+          Get-ChildItem -Directory -Recurse -Force | Where-Object Name -in '__pycache__','.pytest_cache' | Remove-Item -Recurse -Force
+          Get-FileHash CubeanConnect.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cubean_Connect_Windows_v0.4.17
+          path: connect/
+          if-no-files-found: error
+) { Copy-Item $file "$dir\tunnel-client.exe" }
+          else { tar -xf $file -C $dir; if ($LASTEXITCODE) { throw 'Extraction failed' } }
+          $exe = @(Get-ChildItem $dir -File -Recurse -Filter '*.exe' | Where-Object Name -match 'tunnel-client')
+          if ($exe.Count -ne 1) { throw 'Expected one client' }
+          New-Item -ItemType Directory bin -Force
+          Copy-Item $exe[0].FullName bin\tunnel-client.exe
+          Get-ChildItem $dir -File -Recurse | Where-Object Name -match 'license|notice|copyright' | Copy-Item -Destination bin
+          if (!(Get-ChildItem bin -Filter '*LICENSE*')) { Invoke-WebRequest https://raw.githubusercontent.com/openai/tunnel-client/v0.0.23/LICENSE -OutFile bin\LICENSE }
+          Get-FileHash bin\tunnel-client.exe
+          $help = & .\bin\tunnel-client.exe run --help 2>&1 | Out-String
+          if ($LASTEXITCODE) { throw 'Tunnel client failed to launch' }
+          foreach ($flag in 'control-plane.tunnel-id','control-plane.api-key','mcp.server-url','health.listen-addr','log.format') {
+            if (!$help.Contains($flag)) { throw "Missing flag $flag" }
+          }
       - run: python -m pip install -r requirements-test.txt
       - run: python -m pytest -q tests/test_supervised_console.py tests/test_arc_supervision.py tests/test_forecast.py tests/test_thermal_replay.py tests/test_analysis.py tests/test_bridge.py tests/test_firmware_compatibility.py
       - run: python -c "import cubean_connect.desktop, cubean_roast_mcp.server"
@@ -31,6 +108,6 @@ jobs:
           Get-FileHash CubeanConnect.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: Cubean_Connect_Windows_v0.4.16
+          name: Cubean_Connect_Windows_v0.4.17
           path: connect/
           if-no-files-found: error
