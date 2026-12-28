@@ -1,0 +1,19 @@
+name: OBS frame and browser checks
+on:
+  push:
+    branches: [feature/s31-stune9-obs]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          g++ -std=c++17 -O2 -fsanitize=address,undefined -no-pie -Imain -Ivalidation/obs validation/obs/display.cpp -o /tmp/screen
+          /tmp/screen
+          g++ -std=c++17 -O2 -fsanitize=address,undefined -no-pie -Imain tests/obs_pair_test.cpp -o /tmp/pair
+          /tmp/pair
+          node validation/obs/browser.cjs

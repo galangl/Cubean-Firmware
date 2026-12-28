@@ -2,6 +2,7 @@ name: Connect OBS Windows
 on:
   push:
     branches: [feature/s31-stune9-obs]
+    paths: ['connect/**','.github/workflows/connect-analysis.yml']
 permissions:
   contents: read
 jobs:
