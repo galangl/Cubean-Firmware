@@ -55,3 +55,26 @@ def test_mcp(tmp_path):
         b = await server.call_tool("backtest_forecasts", {})
         assert b.structuredContent["roasts"] == [{"id":"a","scores":evaluate(rows)}]
     asyncio.run(check())
+
+
+def test_windows_panel():
+    import sys
+    if sys.platform != "win32":
+        import pytest
+        pytest.skip("Windows desktop")
+    import tkinter as tk
+    from cubean_connect.desktop import Desktop
+    root = tk.Tk()
+    try:
+        view = Desktop(root, demo=True)
+        view.open_forecast()
+        view.show_forecast({"ok": True, "forecast": live(state,3,rows)})
+        root.update_idletasks()
+        assert all(f"+{h} s" in view.forecast_text.get() for h in [15,30,45,60])
+        root.after_cancel(view.forecast_timer)
+        view.expire_forecast()
+        assert "expired" in view.forecast_text.get()
+        view.show_forecast({"ok": True, "forecast": live(dict(state, running=False),3,rows)})
+        assert "No active roast" in view.forecast_text.get()
+    finally:
+        root.destroy()
