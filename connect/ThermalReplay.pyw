@@ -38,7 +38,7 @@ def run():
 
 
 root = tk.Tk()
-root.title("Cubean Connect 0.4.15 | Thermal replay")
+root.title("Cubean Connect 0.4.16 | Thermal replay")
 tk.Label(root, text="Offline test • Select calibration, target roast, then optional older roasts.\nUse the same machine, beans, batch weight and firmware. Lower MAE is better.", pady=12).pack()
 tk.Button(root, text="Choose files and replay", command=run).pack()
 output = scrolledtext.ScrolledText(root, width=84, height=30)

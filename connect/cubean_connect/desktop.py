@@ -209,6 +209,8 @@ class Desktop:
         self.forecast_text = tk.StringVar(value="Waiting for an active roast")
         self.forecast_timer = None
         self.forecast_window = None
+        self.supervisor = None
+        ttk.Button(top, text="Supervise", command=self.open_supervisor).place(relx=1, x=-112, y=2, anchor="ne")
         ttk.Button(top, text="Forecast", command=self.open_forecast).place(relx=1, x=-2, y=2, anchor="ne")
         cards = ttk.Frame(body)
         cards.pack(fill='x', pady=(19, 16))
@@ -473,6 +475,13 @@ class Desktop:
                 self.crack_line.configure(text='Check live review status on the S31.', foreground=MUTED)
             self.review_timer = self.root.after(min(12, check['phase_remaining_s']) * 1000, clear)
 
+    def open_supervisor(self):
+        from .supervised import Console
+        if self.supervisor and self.supervisor.win.winfo_exists():
+            self.supervisor.win.lift()
+            return
+        self.supervisor = Console(self)
+
     def open_forecast(self):
         if self.forecast_window and self.forecast_window.winfo_exists():
             self.forecast_window.lift()
@@ -487,6 +496,8 @@ class Desktop:
         ttk.Label(box, text="Updates with Connect polls. Trend assumes no new adjustments.").pack(anchor="w")
 
     def show_forecast(self, data):
+        if self.supervisor and self.supervisor.win.winfo_exists():
+            self.supervisor.poll(data)
         if self.forecast_timer is not None:
             self.root.after_cancel(self.forecast_timer)
             self.forecast_timer = None
@@ -508,7 +519,11 @@ class Desktop:
         try:
             for _ in range(300):
                 kind, data = self.events.get_nowait()
-                if kind == 'log':
+                if kind == 'supervised':
+                    console, action, result = data
+                    if console.win.winfo_exists():
+                        console.finish(action, result)
+                elif kind == 'log':
                     self.logs.append(data)
                     if self.details_window is not None and self.details_window.winfo_exists():
                         self.detail_text.configure(state='normal')

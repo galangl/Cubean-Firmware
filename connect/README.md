@@ -1,3 +1,13 @@
+# Cubean Connect 0.4.16 • Supervised Windows test build
+
+Exit the old app and extract into a new folder. Start CubeanConnect.exe. No firmware is installed. Select Supervise after connecting. Start with read-only analysis and replay. The current session panel shows S31 mode, profile state, evaluation status and advisory forecasts. Use Backtest for recent completed local records. Historical reports do not authorize control.
+
+For Phase 4, use the existing S31 or Connect tools to stage a compatible profile and load a trusted compatible ARC model before the roast. Thermal replay coefficients are experimental and cannot be loaded as an ARC model. The desktop will not silently stage, charge, start or fall back. If no suitable model exists, keep collecting supervised records.
+
+After actual CHARGE use Review heat or Review hybrid. Check controller, batch, limits, loaded model, profile points and mode. Hybrid needs separate fan evidence. If you are at the machine and intend to run that exact profile, select Start reviewed profile and confirm locally within 30 seconds. A fresh status and the original S31 bridge checks must pass. The S31 runs the bounded control loop. Connect sends one start attempt. On an uncertain result check the S31 immediately. Never assume the machine stopped.
+
+Stay beside the machine. Use local controls for DROP and STOP / COOL. Closing the app, losing the link or pausing a profile can leave heat on. Manual changes can disarm ARC. Forecasts never issue commands. No remote unattended scheduling.
+
 # Cubean Connect 0.4.15 • Phase 3 Windows test
 
 Exit the old app, extract into a fresh folder and launch CubeanConnect.exe. Open Forecast in the header. During a supervised roast the panel shows 15/30/45/60 second BT and RoR projections from the displayed graph time. Requires 120 s elapsed and 41 valid consecutive readings. The panel expires after 12 seconds without a poll. Older firmware graphs, faults and gaps may suppress output.
