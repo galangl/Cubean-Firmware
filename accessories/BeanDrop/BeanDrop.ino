@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include <esp_mac.h>
 #include "door.hpp"
 using namespace door;
 WebServer web(80);
@@ -122,9 +123,11 @@ void setup(){
  if(!prefs.begin("beandrop",false))return;
  if(prefs.isKey("cfg")&&(prefs.getBytes("cfg",&cfg,sizeof(cfg))!=sizeof(cfg)||!sane(cfg)))return;
  inbox=xQueueCreate(8,sizeof(Frame));
- if(!inbox||!WiFi.mode(WIFI_AP_STA)||esp_wifi_set_mac(WIFI_IF_STA,mac)!=ESP_OK||
+ if(!inbox||esp_iface_mac_addr_set(mac,ESP_MAC_WIFI_STA)!=ESP_OK||!WiFi.mode(WIFI_AP_STA)||
  !WiFi.softAP("CubeanDrop",password,cfg.channel,0,1)||esp_now_init()!=ESP_OK||
  esp_now_register_recv_cb(receiveDoor)!=ESP_OK){inbox=nullptr;return;}
+ uint8_t actual[6];
+ if(esp_wifi_get_mac(WIFI_IF_STA,actual)!=ESP_OK||memcmp(actual,mac,6)){inbox=nullptr;return;}
  WiFi.setSleep(false);
  web.on("/",HTTP_GET,page);
  snprintf(nonce,sizeof(nonce),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
