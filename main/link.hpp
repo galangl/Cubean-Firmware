@@ -1,4 +1,5 @@
 #pragma once
+#include "door.hpp"
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_random.h>
@@ -52,8 +53,13 @@ constexpr uint32_t magic=0x43553631;
 enum Kind:uint32_t {Discover=1,Status,Load,Close};
 struct Msg {uint32_t tag=magic,kind=0,token=0,pulse=0,left=0,error=0;int32_t pa=9999;};
 struct Rx {Msg m;uint8_t from[6];bool broadcast;};
-static QueueHandle_t q;
+static QueueHandle_t q,doorQ;
 inline void receive(const esp_now_recv_info_t* i,const uint8_t* data,int n){
+ if(n==sizeof(door::Packet)&&doorQ&&!memcmp(i->src_addr,door::mac,6)&&i->des_addr[0]!=255){
+  door::Packet p;memcpy(&p,data,sizeof(p));
+  if(p.magic==door::tag&&p.kind==door::Report)xQueueOverwrite(doorQ,&p);
+  return;
+ }
  if(n!=sizeof(Msg)||!q)return;
  Rx r{};memcpy(&r.m,data,n);if(r.m.tag!=magic)return;
  memcpy(r.from,i->src_addr,6);r.broadcast=memcmp(i->des_addr,all,6)==0;
@@ -65,7 +71,8 @@ inline bool peer(const uint8_t* mac,bool encrypted){
  return esp_now_add_peer(&p)==ESP_OK;
 }
 inline bool begin(){
- q=xQueueCreate(8,sizeof(Rx));
+ if(!q)q=xQueueCreate(8,sizeof(Rx));
+ if(!doorQ)doorQ=xQueueCreate(1,sizeof(door::Packet));
  return q && esp_now_init()==ESP_OK && esp_now_register_recv_cb(receive)==ESP_OK;
 }
 inline bool send(const uint8_t* mac,const Msg &m){

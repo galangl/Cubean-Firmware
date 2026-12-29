@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "door.hpp"
 #include "controllers.hpp"
 #include "assist.hpp"
 #include "decoder_log.hpp"
@@ -277,6 +278,8 @@ struct Core {
  void raiseFault(const char*message,float restartBelow=235){if(owner==Source::Ble){owner=Source::Local;++controlEpoch;}faultRestartBelow=fault?std::min(faultRestartBelow,restartBelow):restartBelow;fault=true;faultHealthySince=0;stop(true);notice=message;}
  bool recoverFault(Source src,uint64_t now){if(!fault)return true;if((src!=Source::Local&&src!=Source::Web)||!faultRestartReady(now))return false;fault=false;faultHealthySince=0;faultRestartBelow=235;notice="Temperature recovered - control resumed by user";return true;}
  // Only the UI task owns the ESP-NOW state. Never replay a delayed request.
+ door::Gate beanDoor;
+ uint64_t releaseAt=0;
  bool chutePending=false;
  bool chuteAllowed(uint64_t now)const{
   return running && !fault && !maintenance && !cooling && drum && fresh(now)
@@ -331,7 +334,13 @@ struct Core {
   char b[256];std::snprintf(b,sizeof b,"CONTROL;CONFIG;%d;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g;%.6g",control.kind,kp,ki,kd,pidMax,slew,control.periodMs,control.b0,control.wc,control.wo,control.preheatFan,control.readyBand,control.readySeconds,control.timeoutMinutes);return b;
  }
  bool mark(Event e,uint64_t now){
-  if(e==Charge){if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){if(warmup.quick)heat=0;pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;ror=NAN;trace.total=trace.lost=0;logDecoder(now,DecoderLog::Start);notice="Recording roast";return true;}
+  if(e==Charge){
+#ifdef ESP_PLATFORM
+   beanDoor.enabled=true;
+#endif
+   if(!beanDoor.canCharge(now)){notice="Check door, tap LOCK then confirm closed";return false;}
+   beanDoor.confirmed=false;releaseAt=0;
+   if(assist.calBusy()){notice="Finish calibration before charging";return false;}if(running){notice="Roast already recording";return false;}if(preheating){if(warmup.quick)heat=0;pid=false;manual=heat;clearPreheat();++controlRevision;}events.fill(-1);count=0;eventTemps.fill(NAN);turning=-1;turningTemp=NAN;started=now;lastSample=now;running=true;assist.manualChanges=0;++session;assist.arc.charge(session);++controlRevision;events[Charge]=0;eventTemps[Charge]=fresh(now)?temp:NAN;ror=NAN;trace.total=trace.lost=0;logDecoder(now,DecoderLog::Start);notice="Recording roast";return true;}
   if(!running||events[e]>=0){notice="Start roast or milestone already marked";return false;}
   if((e==FCe||e==SCs)&&events[FCs]<0){notice="Mark first crack start first";return false;}
   if(e==Dry&&events[FCs]>=0){notice="Dry end must precede first crack";return false;}
@@ -573,6 +582,11 @@ struct Core {
     if(arg==e){
      if(!mark(Event(i),now))return "# ERR "+notice+"\r\n";
      // Local touchscreen and web (including Cubean Connect) share this path.
+     if(i==Drop&&beanDoor.enabled&&(src==Source::Local||src==Source::Web)){
+      beanDoor.confirmed=false;
+      if(beanDoor.online(now)&&!beanDoor.waiting)releaseAt=now;
+      else {beanDoor.missed=true;notice="Door offline - release manually";}
+     }
      if(i==Charge)chutePending=(src==Source::Local||src==Source::Web)&&chuteAllowed(now);
      return i==Drop?applied(true):std::string{};
     }

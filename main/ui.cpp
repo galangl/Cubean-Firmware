@@ -64,6 +64,7 @@ const char* themeNames[]={"Vader","Jedi Linen","Cyberpunk","Cat Cafe"};
 const char* pages[]={"Details","Roast","History","Connect","Settings"};
 lv_obj_t *beanInput,*noteInput,*weightInput,*keyboard;
 lv_obj_t *body,*status,*primary[3],*progress,*heatLabel,*fanLabel,*settingsLabel,*diagnostics,*historyLabel,*chart;
+lv_obj_t *doorLabel,*doorInfo;
 lv_obj_t *markerButtons[6],*eventCells[7][2],*graphTicks[6],*graphMarks[6],*graphTags[6];lv_chart_series_t *bt,*rr,*ref;int currentPage=1,historyIndex=0,storedIndex=0;
 std::string shownFile;
 lv_timer_t* refreshTimer;
@@ -148,6 +149,20 @@ void panel(int x,int y,int w,int h){auto*o=lv_obj_create(body);lv_obj_set_pos(o,
 
 lv_obj_t* button(lv_obj_t*p,const char*s,int x,int y,int w,int id,bool danger=false,int h=48){auto*o=lv_button_create(p);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);lv_obj_set_style_pad_all(o,3,0);lv_obj_set_style_radius(o,themeId==2?2:7,0);lv_obj_set_style_bg_color(o,lv_color_hex(danger?0xa81d35:colors().panel),0);lv_obj_set_style_border_color(o,lv_color_hex(danger?0xff4055:colors().accent),0);lv_obj_set_style_border_width(o,1,0);if(themeId==2&&(id==0||id==1))lv_obj_set_style_bg_color(o,lv_color_hex(colors().other),0);auto*l=lv_label_create(o);lv_label_set_text(l,s);lv_obj_set_style_text_color(l,lv_color_hex(danger?0xffffff:themeId==2&&(id==0||id==1)?0x140b12:colors().text),0);lv_obj_set_style_text_font(l,(id>=0&&id<4)?&lv_font_montserrat_28:&lv_font_montserrat_16,0);lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(l);lv_obj_add_event_cb(o,action,LV_EVENT_CLICKED,(void*)intptr_t(id));return o;}
 void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string cmd;bool rebuild=false,save=false;int hist=-2;
+ if(id==700){currentPage=24;pendingRender=true;return;}
+ if(id>=701&&id<=703){
+  xSemaphoreTake(coreMutex,portMAX_DELAY);
+  auto &g=core.beanDoor;
+  const auto t=app_now();
+  if(!core.running&&!core.maintenance&&!core.assist.busy()&&!core.releaseAt&&!g.waiting&&g.online(t)){
+   if(id==703&&g.position==door::Lock&&!g.missed){
+    g.confirmed=true;currentPage=1;pendingRender=true;
+   }else if(id!=703&&!core.heat&&!core.pid&&!core.preheating&&!core.cooling&&!core.drum){
+    chute::driveDoor(g,id==701?door::Lock:door::Release,t);
+   }
+  }
+  xSemaphoreGive(coreMutex);return;
+ }
  if(id==200 && chute::online() && chute::latest.left){chute::closeNow();return;}
  uint32_t commandEpoch=0,commandRevision=0;
  if(id>=601&&id<=605){
@@ -514,6 +529,7 @@ void showRecording(){
 void refresh(lv_timer_t*){
  auto meter=rsp::view(app_now());
  xSemaphoreTake(coreMutex,portMAX_DELAY);uint64_t now=app_now();auto sec=core.elapsed(now);
+ if(currentPage==24)lv_label_set_text(doorInfo,chute::doorLabelText(core.beanDoor,now));
  showRecording();
  showCrackPopup(now);
  const char* owner=core.owner==Source::Ble?(core.bleHeating?"HiBean + screen (app heat)":"HiBean + screen + web"):sourceName(core.owner);
@@ -680,6 +696,7 @@ void refresh(lv_timer_t*){
   lv_label_set_text_fmt(heatLabel,"Heat %u%%",core.heat);lv_label_set_text_fmt(fanLabel,"Fan %u%%",core.fan);
   lv_label_set_text_fmt(drumLabel,"DRUM\n%s",core.drum?"ON":"OFF");lv_label_set_text_fmt(coolLabel,"COOL\n%s",core.cooling?"ON":"OFF");
   showCrack(now);
+  lv_label_set_text(doorLabel,chute::doorLabelText(core.beanDoor,now));
   lv_label_set_text(lv_obj_get_child(markerButtons[0],0),chute::label());
   for(int i=0;i<6;i++){if(i==FCs)continue;bool marked=core.events[i]>=0;if(markerState[i]==int(marked))continue;markerState[i]=int(marked);lv_obj_set_style_border_width(markerButtons[i],marked?3:1,0);lv_obj_set_style_border_color(markerButtons[i],lv_color_hex(marked?colors().other:colors().accent),0);}
   const float viewT=core.temp,viewR=core.ror;
@@ -794,8 +811,10 @@ void controls(){
  auto*c=button(body,"COOL",684,211,98,5,false,60);coolLabel=lv_obj_get_child(c,0);
  button(body,"STOP + COOL",578,279,204,6,true,48);
  const char*labels[]={"CHARGE","DRY\nEND","FC\nSTART","FC\nEND","SC\nSTART","DROP"};
- auto*preheat=button(body,"PREHEAT",8,348,106,400,false,60);preheatLabel=lv_obj_get_child(preheat,0);lv_obj_set_style_text_font(preheatLabel,&lv_font_montserrat_14,0);
- for(int i=0;i<6;i++)markerButtons[i]=button(body,labels[i],120+i*112,348,106,200+i,i==5,60);
+ auto*preheat=button(body,"PREHEAT",6,348,94,400,false,60);preheatLabel=lv_obj_get_child(preheat,0);lv_obj_set_style_text_font(preheatLabel,&lv_font_montserrat_14,0);
+ doorLabel=lv_obj_get_child(button(body,"DOOR",105,348,94,700,false,60),0);
+ lv_obj_set_style_text_font(doorLabel,&lv_font_montserrat_14,0);
+ for(int i=0;i<6;i++)markerButtons[i]=button(body,labels[i],204+i*99,348,94,200+i,i==5,60);
  if(themeId==3){
   auto*cat=lv_image_create(body);lv_image_set_src(cat,catImage());lv_image_set_pivot(cat,0,0);lv_image_set_scale(cat,146);lv_obj_set_pos(cat,122,328);lv_obj_remove_flag(cat,LV_OBJ_FLAG_CLICKABLE);
   catPaw=lv_obj_create(body);lv_obj_remove_style_all(catPaw);lv_obj_set_pos(catPaw,142,350);lv_obj_set_size(catPaw,22,13);lv_obj_set_style_radius(catPaw,7,0);lv_obj_set_style_bg_color(catPaw,lv_color_hex(0xffe3b2),0);lv_obj_set_style_bg_opa(catPaw,255,0);lv_obj_set_style_border_width(catPaw,1,0);lv_obj_set_style_border_color(catPaw,lv_color_hex(0x80502b),0);lv_obj_remove_flag(catPaw,LV_OBJ_FLAG_CLICKABLE);lv_obj_remove_flag(catPaw,LV_OBJ_FLAG_SCROLLABLE);
@@ -966,6 +985,17 @@ void render(){
   micNote=text(body,"",22,302,754,14);
   button(body,"Roast audio",275,348,250,80,false,56);
  }
+ if(currentPage==24){
+  text(body,"Bean Drop   /   GPIO5",18,4,550,28);
+  doorInfo=text(body,"",600,4,180,16);
+  text(body,"No switch. Status shows the last servo command only.",18,62,765);
+  text(body,"Idle only. Close the door by hand and clear the cam before LOCK.",18,94,765);
+  button(body,"LOCK",18,136,365,701,false,60);
+  button(body,"UNLOCK",405,136,365,702,true,60);
+  text(body,"Check the latch physically before confirming. DROP releases it.",18,218,765);
+  button(body,"I checked the door is locked",18,257,752,703,false,64);
+  button(body,"Roast",275,348,240,101,false,56);
+ }
  if(currentPage==23){
   text(body,"Roast audio",18,6,766,28);
   panel(8,54,784,198);
@@ -1103,6 +1133,7 @@ void uiService(lv_timer_t*){
  chute::poll();
  if(xSemaphoreTake(coreMutex,0)==pdTRUE){
   const auto now=app_now();
+  chute::serviceDoor(core.beanDoor,core.releaseAt,now);
   chute::serviceLoad(core.chuteAllowed(now),core.takeChuteRequest(now));
   crack::pressure=chute::online() ? crack::Pressure{uint64_t(chute::seen),chute::latest.pa}
                                    : crack::Pressure{};
