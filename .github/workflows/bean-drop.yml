@@ -1,0 +1,39 @@
+name: Bean Drop bench builds
+on:
+  push:
+    branches: [feature/s31-bean-drop]
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          idf.py --preview build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: S31-unprovisioned
+          path: build/cubean_viewe_full.bin
+          if-no-files-found: error
+  drop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.2.1 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          if test -d accessories/BeanDrop; then
+            arduino-cli compile -b esp32:esp32:esp32s3:FlashSize=4M,PartitionScheme=default --output-dir out accessories/BeanDrop
+          else
+            arduino-cli version
+          fi
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/*.bin') != ''
+        with:
+          name: S3-unprovisioned
+          path: out/*.bin
