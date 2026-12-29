@@ -11,6 +11,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: g++ -std=c++17 -Imain tests/bean_drop.cpp main/vendor/pid_v1/PID_v1.cpp -o test && ./test
       - run: cmp main/door.hpp accessories/BeanDrop/door.hpp
+      - run: |
+          python - <<'PY'
+          from pathlib import Path
+          ui=Path('main/ui.cpp').read_text()
+          assert 'id==700)' in ui and 'id==701)' in ui
+          assert 'id==2700)' in ui and 'currentPage!=24' in ui
+          assert '94,2700,false' in ui
+          PY
   screen:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1.1

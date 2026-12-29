@@ -149,16 +149,17 @@ void panel(int x,int y,int w,int h){auto*o=lv_obj_create(body);lv_obj_set_pos(o,
 
 lv_obj_t* button(lv_obj_t*p,const char*s,int x,int y,int w,int id,bool danger=false,int h=48){auto*o=lv_button_create(p);lv_obj_set_pos(o,x,y);lv_obj_set_size(o,w,h);lv_obj_set_style_pad_all(o,3,0);lv_obj_set_style_radius(o,themeId==2?2:7,0);lv_obj_set_style_bg_color(o,lv_color_hex(danger?0xa81d35:colors().panel),0);lv_obj_set_style_border_color(o,lv_color_hex(danger?0xff4055:colors().accent),0);lv_obj_set_style_border_width(o,1,0);if(themeId==2&&(id==0||id==1))lv_obj_set_style_bg_color(o,lv_color_hex(colors().other),0);auto*l=lv_label_create(o);lv_label_set_text(l,s);lv_obj_set_style_text_color(l,lv_color_hex(danger?0xffffff:themeId==2&&(id==0||id==1)?0x140b12:colors().text),0);lv_obj_set_style_text_font(l,(id>=0&&id<4)?&lv_font_montserrat_28:&lv_font_montserrat_16,0);lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(l);lv_obj_add_event_cb(o,action,LV_EVENT_CLICKED,(void*)intptr_t(id));return o;}
 void action(lv_event_t*e){int id=intptr_t(lv_event_get_user_data(e));std::string cmd;bool rebuild=false,save=false;int hist=-2;
- if(id==700){currentPage=24;pendingRender=true;return;}
- if(id>=701&&id<=703){
+ if(id==2700){if(pendingRender||currentPage>=2)return;currentPage=24;pendingRender=true;return;}
+ if(id>=2701&&id<=2703){
+  if(pendingRender||currentPage!=24)return;
   xSemaphoreTake(coreMutex,portMAX_DELAY);
   auto &g=core.beanDoor;
   const auto t=app_now();
   if(!core.running&&!core.maintenance&&!core.assist.busy()&&!core.releaseAt&&!g.waiting&&g.online(t)){
-   if(id==703&&g.position==door::Lock&&!g.missed){
+   if(id==2703&&g.position==door::Lock&&!g.missed){
     g.confirmed=true;currentPage=1;pendingRender=true;
-   }else if(id!=703&&!core.heat&&!core.pid&&!core.preheating&&!core.cooling&&!core.drum){
-    chute::driveDoor(g,id==701?door::Lock:door::Release,t);
+   }else if(id!=2703&&!core.heat&&!core.pid&&!core.preheating&&!core.cooling&&!core.drum){
+    chute::driveDoor(g,id==2701?door::Lock:door::Release,t);
    }
   }
   xSemaphoreGive(coreMutex);return;
@@ -812,7 +813,7 @@ void controls(){
  button(body,"STOP + COOL",578,279,204,6,true,48);
  const char*labels[]={"CHARGE","DRY\nEND","FC\nSTART","FC\nEND","SC\nSTART","DROP"};
  auto*preheat=button(body,"PREHEAT",6,348,94,400,false,60);preheatLabel=lv_obj_get_child(preheat,0);lv_obj_set_style_text_font(preheatLabel,&lv_font_montserrat_14,0);
- doorLabel=lv_obj_get_child(button(body,"DOOR",105,348,94,700,false,60),0);
+ doorLabel=lv_obj_get_child(button(body,"DOOR",105,348,94,2700,false,60),0);
  lv_obj_set_style_text_font(doorLabel,&lv_font_montserrat_14,0);
  for(int i=0;i<6;i++)markerButtons[i]=button(body,labels[i],204+i*99,348,94,200+i,i==5,60);
  if(themeId==3){
@@ -990,10 +991,10 @@ void render(){
   doorInfo=text(body,"",600,4,180,16);
   text(body,"No switch. Status shows the last servo command only.",18,62,765);
   text(body,"Idle only. Close the door by hand and clear the cam before LOCK.",18,94,765);
-  button(body,"LOCK",18,136,365,701,false,60);
-  button(body,"UNLOCK",405,136,365,702,true,60);
+  button(body,"LOCK",18,136,365,2701,false,60);
+  button(body,"UNLOCK",405,136,365,2702,true,60);
   text(body,"Check the latch physically before confirming. DROP releases it.",18,218,765);
-  button(body,"I checked the door is locked",18,257,752,703,false,64);
+  button(body,"I checked the door is locked",18,257,752,2703,false,64);
   button(body,"Roast",275,348,240,101,false,56);
  }
  if(currentPage==23){
