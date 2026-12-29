@@ -286,6 +286,9 @@ class Bridge:
                        modelForecast=False, optimizing=False, dh=None, df=None)
             assist = dict(assist, arc=raw)
         return {"ok": True, "connected": True, "observed_at": utc(), "firmware": self.version,
+                "bean_drop": {"online": state.get("doorOnline"), "operator_checked": state.get("doorChecked"),
+                              "check_needed": state.get("doorCheckNeeded"),
+                              "command_only": {12:"lock",13:"unlock"}.get(state.get("doorOutput"), "unknown")},
                 "connect_version": __version__, "arc_status": arc_summary,
                 "forecast": live(state, self._history_session, self._history),
                 "thermal_dynamics": self.thermal.report(), "temperature_units": "C", "bt_c": data["BT"] if state["fresh"] else None,

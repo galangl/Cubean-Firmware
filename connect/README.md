@@ -1,3 +1,9 @@
+# Cubean Connect 0.4.21 / Bean Drop bench build
+
+Use with privately provisioned S31 0.11.23 and a second S3. Keep the original top chute unchanged. A successful local or web DROP now attempts a physical release. Confirm latch by hand on the touchscreen before CHARGE. No switch is installed. MCP bean_drop is read-only and reports commands only. Native OBS remains 800 x 480.
+
+Previous versions follow.
+
 # Cubean Connect 0.4.20 • Native OBS test
 
 Install only the privately paired 0.11.22 S31 app OTA with the machine idle and cold. Keep the previous paired release for recovery. Leave the S3 unchanged and confirm CHARGE AUTO before operation.

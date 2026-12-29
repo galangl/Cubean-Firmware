@@ -326,9 +326,9 @@ class Desktop:
             messagebox.showerror('OBS', 'Local port 8891 unavailable. Close the other relay and try again.', parent=self.root)
             return
         url = self.obs_relay.url
-        active = self.last_status.get('firmware') == '0.11.22-stune9-hd-viewe-full'
+        active = self.last_status.get('firmware') in ('0.11.22-stune9-hd-viewe-full','0.11.23-drop1-hd-viewe-full')
         popup = self.popup('OBS browser source',
-            ('Casting firmware detected.' if active else 'Native mode requires S31 0.11.22.') +
+            ('Casting firmware detected.' if active else 'Native mode requires S31 HD 0.11.22 or Drop 0.11.23.') +
             ' Use OBS on this PC at 800 × 480. Click OBS once after each Connect restart. '
             'Replace the old direct URL everywhere. Close any direct /cast previews.')
         relay = self.obs_relay

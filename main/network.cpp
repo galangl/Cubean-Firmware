@@ -305,6 +305,10 @@ cJSON *state(Client *c, cJSON *request) {
       number(ac,"fan",core.control.preheatFan);number(ac,"band",core.control.readyBand);number(ac,"dwell",core.control.readySeconds);number(ac,"timeout",core.control.timeoutMinutes);
       boolean(j, "pid", core.pid);
       boolean(j, "running", core.running);
+      boolean(j,"doorOnline",core.beanDoor.online(app_now()));
+      boolean(j,"doorChecked",core.beanDoor.confirmed);
+      boolean(j,"doorCheckNeeded",core.beanDoor.missed);
+      number(j,"doorOutput",core.beanDoor.position);
       boolean(j, "layoutIdle",
               !core.running && !core.heat && !core.fan && !core.drum &&
                   !core.cooling && !core.pid && !core.maintenance &&
